@@ -14,6 +14,8 @@ Every AI coding agent and human contributor working in this repository across Ph
 
 ## 2. Strict Daylight Light-Mode UI & Anti-AI-Slop Rules
 
+> **Canonical Design & Brand Reference:** All CSS tokens (`--lg-*`), clean-room SVG brand assets ([`docs/brand/`](docs/brand/)), MapLibre cartographic rules, spectral ramps, agronomic microcopy, and the 10-point visual QA checklist are specified in [`docs/BRAND_AND_UI.md`](docs/BRAND_AND_UI.md).
+
 ### Light Mode Only
 - **LIGHT MODE ONLY.** Never add dark-mode CSS classes (`dark:*`), `prefers-color-scheme: dark` overrides, dark sidebars, dark charts, or dark marketing footers. Every surface is calibrated for outdoor/daylight field readability.
 
@@ -63,6 +65,7 @@ Parcel polygons and farm features rendered over satellite imagery MUST use a cri
   - `F`: Add permanent farm feature
   - `/`: Focus parcel jump / quick search
   - `[` / `]`: Step backward / forward through satellite acquisition dates
+  - `M`: Toggle Methodology & Provenance inspector drawer
   - `Esc`: Close active inspection drawer or cancel active draw mode
 
 ---

@@ -1,0 +1,26 @@
+<!-- Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="LoamGrid parcel mark">
+  <defs>
+    <clipPath id="loamgrid-mark-clip">
+      <rect x="4" y="4" width="56" height="56" rx="13" />
+    </clipPath>
+    <clipPath id="loamgrid-south-clip">
+      <polygon points="2,23.4 62,48.4 62,62 2,62" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#loamgrid-mark-clip)">
+    <!-- North-West parcel -->
+    <polygon points="2,2 31.2,2 40.6,23.2 31.2,32 2,19.8" fill="#155734" />
+    <!-- Active North-East telemetry parcel -->
+    <polygon points="34.8,2 62,2 62,17.8 43.8,22.1" fill="#1DB954" />
+    <!-- East parcel -->
+    <polygon points="44,25.3 62,21.2 62,44.8 34.6,33.4" fill="#0F4227" />
+    <!-- Southern cultivated parcel with contour furrows -->
+    <g clip-path="url(#loamgrid-south-clip)">
+      <polygon points="2,23.4 62,48.4 62,62 2,62" fill="#155734" />
+      <path d="M 2 31 Q 28 43 56 61" fill="none" stroke="#0F4227" stroke-width="2.2" stroke-linecap="round" />
+      <path d="M 2 40 Q 22 50 42 61" fill="none" stroke="#0F4227" stroke-width="2.2" stroke-linecap="round" />
+      <path d="M 2 49 Q 15 55 27 61" fill="none" stroke="#0F4227" stroke-width="2.2" stroke-linecap="round" />
+    </g>
+  </g>
+</svg>

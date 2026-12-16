@@ -29,6 +29,7 @@ LoamGrid uses a **dual-target architecture**: the exact same FastAPI control pla
 
 - [Master Architecture Specification](docs/ARCHITECTURE.md) — System topology, 36-table PostGIS schema, REST/WebSocket contracts, error codes, and UI sitemap.
 - [Canonical Provenance Contract](docs/PROVENANCE_CONTRACT.md) — Mandatory JSON/Pydantic/TypeScript provenance envelope and concrete response examples.
+- [Brand Identity, Cartography & UI/UX Specification](docs/BRAND_AND_UI.md) — Daylight CSS tokens, MapLibre cartography, spectral ramps, agronomic microcopy, and clean-room SVG assets in [`docs/brand/`](docs/brand/).
 - [20-Phase Delivery Tracker](docs/PHASE_TRACKER.md) — Milestone roadmap across Release 1 (Scientific MVP), Release 2 (Field Operations), and Release 3 (Production Hardening).
 - [ADR 0001: Dual-Target Zero-Cost Stack](docs/adr/0001-dual-target-zero-cost-stack.md) — Technical rationale for Neon PostGIS, offloaded workers, Apache-2.0, and daylight UI.
 - [Agent & Engineering Rules](AGENTS.md) — Mandatory coding, scientific integrity, daylight UI, and clean-room IP standards.
