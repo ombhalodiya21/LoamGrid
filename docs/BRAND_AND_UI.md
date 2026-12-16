@@ -45,6 +45,7 @@ All brand assets reside in [`docs/brand/`](brand/) as 100% original, Apache-2.0 
 | **Primary Mark** | [`docs/brand/loamgrid-mark.svg`](brand/loamgrid-mark.svg) | `0 0 64 64` | Rounded-square clip (`x="4" y="4" width="56" height="56" rx="13"`) framing four asymmetric parcel polygons separated by crisp negative-space boundary channels: North-West parcel (`#155734`), active North-East telemetry parcel (`#1DB954`), East parcel (`#0F4227`), and Southern cultivated parcel (`#155734`) with three curved contour furrow lines (`stroke="#0F4227"`, `stroke-width="2.2"`). |
 | **Favicon** | [`docs/brand/loamgrid-favicon.svg`](brand/loamgrid-favicon.svg) | `0 0 32 32` | Simplified 4-parcel grid with contour furrow strokes omitted so boundary channels remain razor-sharp down to `16x16px` browser tabs and PWA home-screen icons. |
 | **Static Wordmark Lockup** | [`docs/brand/loamgrid-wordmark.svg`](brand/loamgrid-wordmark.svg) | `0 0 220 40` | Horizontal lockup pairing the `32x32` parcel mark on the left with `LoamGrid` (`#141C16`, `Plus Jakarta Sans`, `font-weight: 600`, `letter-spacing: -0.02em`) for READMEs, documentation headers, and static vector exports. |
+| **Secondary L Monogram** | [`docs/brand/loamgrid-monogram-l.svg`](brand/loamgrid-monogram-l.svg) | `0 0 64 64` | Secondary display-only `L` parcel mosaic (`#155734`, `#789E7A`, `#1DB954`) for GitHub avatars, email footers, splash screens, and print (`>= 64px` only; never use as a `< 32px` favicon or rail icon). |
 
 > **Web Production Rendering Rule:** In the Next.js application (`apps/web`), render the horizontal wordmark by placing the inline `<svg>` parcel mark (`loamgrid-mark.svg`) beside real HTML text styled with `next/font/google` (`Plus Jakarta Sans`, weight `600`, tracking `-0.02em`) rather than embedding `loamgrid-wordmark.svg` as an `<img>`. Real DOM text guarantees sharp subpixel font rasterization across Windows ClearType, macOS Retina, and mobile displays.
 
@@ -53,6 +54,7 @@ All brand assets reside in [`docs/brand/`](brand/) as 100% original, Apache-2.0 
   - Favicon (`loamgrid-favicon.svg`): `16px x 16px`
   - Left Navigation Rail Mark (`loamgrid-mark.svg`): `28px x 28px`
   - Top Bar / Auth Header Lockup Height: `32px` mark height
+  - Secondary L Monogram (`loamgrid-monogram-l.svg`): `64px x 64px` minimum (thin parcel channels blur below `64px`)
 - **Clear-Space Rule:** Maintain an unobstructed margin of at least **`0.25x` the mark height** on all four sides (e.g., `>= 8px` around a `32px` mark).
 - **Permitted Backgrounds:** Place the color mark exclusively on `#FFFFFF` (Crisp White) or `#F7F8F5` (Warm Alabaster). Never place the mark directly over raw satellite imagery without a `#FFFFFF` badge container (`padding: 4px`, `border: 1px solid #E2E5DD`).
 - **Prohibited Modifications:**
