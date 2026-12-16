@@ -1,0 +1,57 @@
+LoamGrid
+Copyright 2026 Om Bhalodiya (https://github.com/ombhalodiya21)
+
+This product includes software developed by Om Bhalodiya (@ombhalodiya21,
+https://github.com/ombhalodiya21) for LoamGrid
+(https://github.com/ombhalodiya21/loamgrid).
+
+================================================================================
+EXTERNAL SCIENTIFIC & GEOSPATIAL DATA ATTRIBUTIONS
+================================================================================
+
+LoamGrid consumes data from third-party scientific and open-data providers.
+External datasets retain their respective licenses and terms of use and are
+NOT relicensed under the Apache License, Version 2.0.
+
+1. Copernicus Sentinel-2 L2A (via Microsoft Planetary Computer STAC)
+   Attribution: "Contains modified Copernicus Sentinel data [2026]"
+   License / Terms: Copernicus Sentinel Data Policy (free, full, and open access).
+   Non-Endorsement: The European Union, the European Space Agency (ESA), and
+   Copernicus do not endorse LoamGrid or any derivative products generated from
+   Copernicus Sentinel data.
+
+2. Open-Meteo Weather & Forecast APIs
+   Attribution: Weather data by Open-Meteo.com (https://open-meteo.com/)
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+   Commercial Restriction Notice: The Open-Meteo hosted free public API is
+   strictly restricted to non-commercial use. Commercial deployments of LoamGrid
+   MUST obtain a paid Open-Meteo commercial license or self-host Open-Meteo.
+
+3. NASA POWER (Prediction Of Worldwide Energy Resources)
+   Attribution: These data were obtained from the NASA Langley Research Center
+   (LaRC) POWER Project funded through the NASA Earth Science/Applied Science
+   Program (https://power.larc.nasa.gov/).
+   Terms: Public domain / U.S. Government work (acknowledgment requested).
+
+4. ISRIC SoilGrids v2.0
+   Attribution: SoilGrids v2.0, ISRIC - World Soil Information
+   (https://soilgrids.org/, Poggio et al. 2021).
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+   Scientific Notice: SoilGrids v2.0 provides 250 m spatial resolution modeled
+   global soil property predictions with uncertainty quantiles. They are NOT
+   field laboratory measurements and must not be represented as site-specific
+   soil test results or real-time soil moisture readings.
+
+5. OpenStreetMap & Vector Basemap Pipelines
+   Attribution: © OpenStreetMap contributors (https://www.openstreetmap.org/copyright)
+   License: Open Database License (ODbL) v1.0.
+   Delivery: Rendered via open vector tile / PMTiles pipelines (Protomaps /
+   OpenFreeMap / self-hosted PMTiles) with visible copyright attribution in
+   every map viewport.
+
+6. Optional V2 Educational Dataset Placeholder — PlantVillage
+   Notice: If enabled in V2 releases, leaf imagery reference examples derived
+   from the PlantVillage dataset (Hughes & Salathé, 2015; CC0 1.0 Public
+   Domain Dedication) are provided strictly for educational reference and
+   visual comparison. They are NOT diagnostic tools and must never be used to
+   make automated disease-presence or treatment claims.

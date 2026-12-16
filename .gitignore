@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js / Turborepo / Playwright
+node_modules/
+.next/
+out/
+.turbo/
+playwright-report/
+test-results/
+npm-debug.log*
+pnpm-debug.log*
+
+# Environment & secrets (keep example templates)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Local raster, MinIO, Docker, and geospatial data volumes
+data/
+*.tif
+*.tiff
+*.cog
+*.pmtiles
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

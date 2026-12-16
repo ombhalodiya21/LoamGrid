@@ -1,0 +1,179 @@
+# LoamGrid 20-Phase Delivery Tracker
+
+LoamGrid is delivered across **20 incremental phases** organized into three milestone releases:
+- **Release 1 — Scientific MVP:** Phases 1–11 + 15A
+- **Release 2 — Field-Ready Operations & Calibration:** Phases 12–15B
+- **Release 3 — Hardened Public Production:** Phases 16–20
+
+---
+
+## Release 1: Scientific MVP (Phases 1–11 + 15A)
+
+### Phase 1: Clean-Room Governance, Licensing & Canonical Specification
+- **Deliverables:**
+  - [x] `LICENSE` (Apache-2.0, `Copyright 2026 Om Bhalodiya (https://github.com/ombhalodiya21)`)
+  - [x] `NOTICE` (Copernicus Sentinel-2, Open-Meteo CC BY 4.0 non-commercial note, NASA POWER, ISRIC SoilGrids v2.0, OpenStreetMap ODbL, V2 PlantVillage placeholder)
+  - [x] `.gitignore`, `.gitattributes` (LF enforcement with `.ps1` CRLF), `.editorconfig`
+  - [x] `AGENTS.md` and `.github/copilot-instructions.md`
+  - [x] `docs/PROVENANCE_CONTRACT.md` (Pydantic v2, TypeScript, and 5 JSON examples)
+  - [x] `docs/ARCHITECTURE.md` (9 sections, 36 tables, full REST/WS contract, error codes)
+  - [x] `docs/PHASE_TRACKER.md`, `docs/adr/0001-dual-target-zero-cost-stack.md`, `README.md`
+- **Exit Gate (Verified):**
+  - [x] All 4 cross-document consistency checks pass (Schema <-> API, Provenance enums & error codes, Clean-Room & Anti-Slop scan, Attribution parity) with zero application source files created prematurely.
+
+### Phase 2: Monorepo Scaffolding & Dual-Target Local Dev Stack
+- **Deliverables:**
+  - [ ] `apps/web` (Next.js App Router, Node 22+ LTS, Tailwind Daylight tokens, `Plus Jakarta Sans` / `Inter` / `JetBrains Mono`)
+  - [ ] `apps/api` (FastAPI Control Plane with Pydantic v2 `extra="forbid"`, structured JSON logging, `/api/v1/health`)
+  - [ ] `apps/worker` (Python geospatial worker package)
+  - [ ] `compose.yml` (PostGIS 16, MinIO, Redis, Mailpit, API, Worker, Web) + `.env.example`
+  - [ ] CI lint/typecheck workflow (Ruff, mypy, ESLint, TypeScript)
+- **Exit Gate:**
+  - [ ] `docker compose up` boots all services cleanly on Windows/Linux/macOS; `/api/v1/health` reports healthy DB & adapter wiring; zero dark-mode classes or forbidden dependency licenses.
+
+### Phase 3: Database Migrations, Provenance Core & Four Infrastructure Adapters
+- **Deliverables:**
+  - [ ] Alembic migrations implementing the 36-table schema (`SRID 4326`, GiST indexes, `archived_at` soft deletes)
+  - [ ] Shared `ProvenanceEnvelope` Python/TS package matching `docs/PROVENANCE_CONTRACT.md`
+  - [ ] `StorageAdapter`, `JobDispatcher`, `RasterDeliveryAdapter`, and `EmailAdapter` implementations (local + cloud targets)
+- **Exit Gate:**
+  - [ ] Fresh migration up/down passes on PostGIS 16; `pytest` validates all 5 canonical provenance serialization contracts and adapter parity mocks.
+
+### Phase 4: Authentication, Multi-Farm RBAC, BOLA & Quotas
+- **Deliverables:**
+  - [ ] Argon2id signup/login/refresh/logout, email verification (`EmailAdapter`), password reset
+  - [ ] `farms`, `farm_memberships`, `farm_quotas`, and centralized `require_farm_role` BOLA dependency
+  - [ ] Standardized error handler returning all 9 canonical error codes (`400`–`503`)
+- **Exit Gate:**
+  - [ ] Negative BOLA `pytest` suite confirms cross-farm access returns `404 not_found` / `403 insufficient_scope`; quota ceiling tests return `422 quota_exceeded`.
+
+### Phase 5: Parcel GIS, Permanent Farm Features & Daylight Map Shell
+- **Deliverables:**
+  - [ ] Parcel CRUD + GeoJSON/KML upload + topology validation (`400 invalid_geometry`) + geodesic ha/perimeter calculation
+  - [ ] `farm_features` CRUD (borewells, ponds, canals, pump houses, tracks, structures, hazards)
+  - [ ] 3-zone desktop daylight map workspace (`>= 70%` canvas, MapLibre GL JS + PMTiles, 12-color palette, corner lanes, shortcuts `D`, `F`, `/`, `Esc`)
+- **Exit Gate:**
+  - [ ] Authenticated user draws and saves a parcel + farm feature in under 60 seconds; Playwright verifies zero control overlap and strict light-mode styling.
+
+### Phase 6: Crop Presets, Seasons & Zero-Login Public Demo
+- **Deliverables:**
+  - [ ] Global `crop_presets` seed catalog + `seasons` CRUD (`planned`, `active`, `harvested`, `fallow`)
+  - [ ] Zero-login `/demo` workspace seeded with multi-parcel reference farm, indices, soil comparison, and synthetic telemetry
+- **Exit Gate:**
+  - [ ] `/demo` renders full interactive workspace without authentication and blocks mutating API calls cleanly.
+
+### Phase 7: Copernicus Sentinel-2 L2A Worker & Clipped WebP Overlays
+- **Deliverables:**
+  - [ ] Worker STAC search (Planetary Computer), versioned SCL cloud/shadow/snow masking, `valid_pixel_fraction` gating
+  - [ ] Computation of `NDVI`, `NDMI` `(B08-B11)/(B08+B11)`, `EVI`, `NDRE`, and open-water `NDWI`
+  - [ ] Parcel-clipped RGBA WebP generation uploaded via `StorageAdapter` + timeline scrubber (`[` / `]`)
+- **Exit Gate:**
+  - [ ] `pytest` confirms cloud-contaminated scenes return `UNAVAILABLE`, `NDMI` vs `NDWI` separation, and native `20 m` resolution disclosure; FastAPI stays free of `rasterio`.
+
+### Phase 8: Agro-Weather (Open-Meteo + NASA POWER) & Hourly Spray Windows
+- **Deliverables:**
+  - [ ] Open-Meteo 7-day hourly forecast & NASA POWER daily reanalysis sync cached in `provider_cache`
+  - [ ] Hourly spray & workability window classifier (`wind_speed_ms`, `precip_mm`, `delta_t_c`)
+- **Exit Gate:**
+  - [ ] Provider cache hit/miss tests pass; Open-Meteo CC BY 4.0 & NASA POWER citations render on every weather panel.
+
+### Phase 9: FAO-56 Water Balance & Growing Degree Days (GDD)
+- **Deliverables:**
+  - [ ] Daily $ET_0$, $ET_c = K_c \times ET_0$, effective rain, irrigation event integration, root-zone depletion, and cumulative GDD
+  - [ ] Strict `INSUFFICIENT_INPUTS` gate naming missing fields (`season.sowing_date`, `crop_preset.kc_curve`, `soil.available_water_capacity_mm_per_m`)
+- **Exit Gate:**
+  - [ ] Deterministic `pytest` fixtures match FAO-56 worked textbook examples within tolerance and prove zero silent zeros on missing inputs.
+
+### Phase 10: ISRIC SoilGrids v2.0 Baseline vs. Laboratory Soil Assays
+- **Deliverables:**
+  - [ ] Rate-limited (`<= 5 calls/min`) + cell-cached SoilGrids v2.0 worker fetch (`0-5` to `100-200` cm, Q0.05/Q0.50/Q0.95)
+  - [ ] Separate `soil_samples` + `soil_lab_results` manual entry and CSV importer (`lab_measured` / `MEASURED`)
+  - [ ] Side-by-side Baseline vs. Lab UI panel enforcing non-blending rule
+- **Exit Gate:**
+  - [ ] `pytest` verifies map clicks never invoke SoilGrids, rate cap blocks bursts (`429 rate_limited`), and lab values remain isolated from `soil_estimates`.
+
+### Phase 11: IoT Telemetry, Virtual Simulator & WebSocket Live Stream
+- **Deliverables:**
+  - [ ] `devices` CRUD, `X-Device-Key` ingestion endpoint, deterministic virtual probe simulator (`is_simulated=true`, `SYNTHETIC`)
+  - [ ] Authenticated `WS /api/v1/ws` channel with BOLA `farm_id` subscription enforcement
+- **Exit Gate:**
+  - [ ] Live WebSocket updates stream `reading.created` and `job.updated` to authorized members while rejecting unauthorized `farm_id` subscriptions.
+
+### Phase 15A: Scientific MVP Release Readiness, Exports & Methodology Inspector
+- **Deliverables:**
+  - [ ] Presigned parcel provenance export bundles (`parcel_bundle_zip`, `lab_comparison_csv`)
+  - [ ] `/app/research` methodology & formula inspector + `/app/compare` parcel comparison view
+  - [ ] `field_feedback` capture + Legal & Data Attribution pages (`/legal/*`)
+- **Exit Gate:**
+  - [ ] End-to-end Release 1 Playwright + `pytest` suite passes across local Docker and `$0` cloud staging targets.
+
+---
+
+## Release 2: Field-Ready Operations & Calibration (Phases 12–15B)
+
+### Phase 12: Offline-Capable PWA Scouting & EXIF-Stripped Attachments
+- **Deliverables:**
+  - [ ] Offline IndexedDB scouting queue synced via `client_idempotency_key` (`field_events`)
+  - [ ] Direct-to-storage presigned photo upload + worker EXIF GPS/device stripping (`exif_stripped=true`)
+  - [ ] Mobile snap-height bottom sheet (`22%` / `50%` / `90%`) with `>= 44px` outdoor tap targets
+- **Exit Gate:**
+  - [ ] Duplicate offline replay returns idempotent state without double-inserts; uploaded test JPEG contains zero EXIF tags after confirmation.
+
+### Phase 13: Controlled Input Catalog, Inventory Lots, Compliance & Economics
+- **Deliverables:**
+  - [ ] `input_catalog` (PHI/REI intervals), `inventory_lots` stock deduction on spray/fertilization events, compliance journal CSV export
+  - [ ] `cost_items`, `harvests`, gross margin/ha, cost/kg, and Water Use Efficiency (WUE) gated on required inputs
+- **Exit Gate:**
+  - [ ] Missing harvest or cost inputs return `INSUFFICIENT_INPUTS`; compliance journal accurately computes `phi_clear_at` and `rei_clear_at`.
+
+### Phase 14: Cooperative Invitations, Screening Advisories & Task Delegation
+- **Deliverables:**
+  - [ ] `farm_invitations` email invite + acceptance workflow for multi-farm agronomists
+  - [ ] Deterministic screening `advisories` (`PROVISIONAL` badge with visible thresholds) + `field_tasks` assignment & completion linking
+  - [ ] Weekly operational email digest + `notification_preferences`
+- **Exit Gate:**
+  - [ ] Invited agronomist accesses target farm only after token acceptance; advisories display explicit thresholds and non-diagnostic boundary text.
+
+### Phase 15B: Local Parcel Calibration, Residuals & Optional V2 Educational Gallery
+- **Deliverables:**
+  - [ ] `parcel_calibrations` workflow adjusting local $K_c$ multiplier, AWC, or GDD base with before/after residual RMSE plots
+  - [ ] Optional V2 PlantVillage educational leaf-comparison gallery strictly marked non-diagnostic (no automated diagnosis)
+- **Exit Gate:**
+  - [ ] Calibration history records immutable before/after RMSE values; optional educational gallery includes explicit non-diagnostic notice.
+
+---
+
+## Release 3: Hardened Public Production (Phases 16–20)
+
+### Phase 16: Cloud-Target Deployment Wiring ($0 Cloud Topology)
+- **Deliverables:**
+  - [ ] Render 512 MB API service manifest, Cloudflare Pages / Vercel Next.js config, Neon Postgres/PostGIS wiring, GitHub Actions geospatial worker workflow, R2/Neon Object Storage CORS & lifecycle rules
+- **Exit Gate:**
+  - [ ] Full smoke suite passes on live `$0` cloud topology with API peak RSS staying safely below 350 MB.
+
+### Phase 17: Security Hardening, CSP, Audit Trail & Abuse Controls
+- **Deliverables:**
+  - [ ] Strict CSP headers, refresh-token family reuse detection, rate limiting on auth/ingest/sync endpoints, `audit_events` viewer
+  - [ ] SPF/DKIM/DMARC & custom `MAIL FROM` verification runbook for Resend
+- **Exit Gate:**
+  - [ ] Automated OWASP API top-10 & BOLA regression suite passes with zero high/critical findings.
+
+### Phase 18: GDPR / DPDP Data Portability & Account Erasure
+- **Deliverables:**
+  - [ ] Self-service full account export (`account_erasure_json` / ZIP) and irreversible account deletion (`DELETE /api/v1/me`)
+  - [ ] Retention expiry cleanup job for expired `exports`, `provider_cache`, and unconsumed `email_tokens`
+- **Exit Gate:**
+  - [ ] Account deletion removes/anonymizes PII and storage objects while keeping relational audit integrity intact.
+
+### Phase 19: Performance, Accessibility (WCAG AA) & Offline Field Testing
+- **Deliverables:**
+  - [ ] Bundle size audit, PostGIS query `EXPLAIN ANALYZE` verification, WCAG AA daylight contrast audit across all routes
+  - [ ] Playwright end-to-end regression across desktop (`1440x900`) and mobile (`390x844`) viewports
+- **Exit Gate:**
+  - [ ] Zero WCAG AA contrast violations; initial map route interactive within target budget.
+
+### Phase 20: v1.0.0 Open-Source Release, Documentation & Reproducibility Pack
+- **Deliverables:**
+  - [ ] Contributor guide (`CONTRIBUTING.md`), security policy (`SECURITY.md`), self-hosted VPS `compose.prod.yml` guide, release notes, and tagged `v1.0.0` release
+- **Exit Gate:**
+  - [ ] Clean-room license audit (`pip-licenses` / JS license checker), full test suite green, and verified `NOTICE` attributions.
