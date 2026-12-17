@@ -1,0 +1,38 @@
+# Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [
+  "packages/loamgrid_core/src",
+  "apps/api/src",
+  "apps/worker/src",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = [
+  "packages/loamgrid_core/src",
+  "apps/api/src",
+  "apps/worker/src",
+  "tests",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008", "UP042", "UP046"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_configs = true
+mypy_path = [
+  "packages/loamgrid_core/src",
+  "apps/api/src",
+  "apps/worker/src",
+]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["boto3", "botocore.*"]
+ignore_missing_imports = true

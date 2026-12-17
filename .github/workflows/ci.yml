@@ -1,0 +1,74 @@
+# Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  python-quality-and-tests:
+    name: Python Lint, Typecheck, Unit Tests & OpenAPI Drift
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python workspace packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "packages/loamgrid_core[dev]" -e "apps/api[dev]" -e "apps/worker[dev]"
+
+      - name: Run Ruff lint
+        run: ruff check packages apps tests
+
+      - name: Run Mypy typecheck
+        run: mypy packages/loamgrid_core/src apps/api/src apps/worker/src
+
+      - name: Run unit test suite
+        run: pytest tests/unit -v
+
+      - name: Verify offline OpenAPI schema has zero drift
+        run: |
+          python apps/api/scripts/export_openapi.py
+          git diff --exit-code packages/contracts/openapi.json
+
+  web-quality-and-build:
+    name: Web Codegen Drift, Typecheck, Lint & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "apps/web/package-lock.json"
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Verify OpenAPI TypeScript client has zero drift
+        run: |
+          npm run generate:api
+          git diff --exit-code src/lib/api/generated.ts
+
+      - name: Run TypeScript check
+        run: npm run typecheck
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run Next.js production build
+        run: npm run build

@@ -1,0 +1,18 @@
+<!-- Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="LoamGrid favicon">
+  <defs>
+    <clipPath id="loamgrid-favicon-clip">
+      <rect x="2" y="2" width="28" height="28" rx="6.5" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#loamgrid-favicon-clip)">
+    <!-- North-West parcel -->
+    <polygon points="1,1 15.4,1 20.1,11.4 15.4,15.8 1,9.7" fill="#155734" />
+    <!-- Active North-East telemetry parcel -->
+    <polygon points="17.6,1 31,1 31,8.7 22.1,10.8" fill="#1DB954" />
+    <!-- East parcel -->
+    <polygon points="22.2,12.8 31,10.8 31,22.2 17.5,16.6" fill="#0F4227" />
+    <!-- Southern cultivated parcel (simplified for 16x16 legibility) -->
+    <polygon points="1,11.9 31,24.4 31,31 1,31" fill="#155734" />
+  </g>
+</svg>

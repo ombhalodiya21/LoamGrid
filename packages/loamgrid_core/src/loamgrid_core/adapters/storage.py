@@ -1,0 +1,211 @@
+# Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Any
+
+import boto3
+from botocore.client import Config
+from botocore.exceptions import BotoCoreError, ClientError
+from pydantic import BaseModel, ConfigDict
+
+from loamgrid_core.config import Settings
+
+
+class StorageHealth(BaseModel):
+    """Non-secret storage health check output."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    healthy: bool
+    bucket: str
+    internal_endpoint: str
+    public_endpoint: str
+    detail: str
+
+
+class StorageAdapter(ABC):
+    """Swappable object storage adapter interface (SeaweedFS locally, R2/Neon in cloud)."""
+
+    @abstractmethod
+    def ensure_bucket(self) -> None: ...
+
+    @abstractmethod
+    def put_bytes(
+        self, key: str, data: bytes, content_type: str = "application/octet-stream"
+    ) -> str: ...
+
+    @abstractmethod
+    def get_bytes(self, key: str) -> bytes: ...
+
+    @abstractmethod
+    def delete_object(self, key: str) -> None: ...
+
+    @abstractmethod
+    def presign_put(
+        self,
+        key: str,
+        content_type: str = "application/octet-stream",
+        expires_in: int = 300,
+    ) -> str: ...
+
+    @abstractmethod
+    def presign_get(self, key: str, expires_in: int = 300) -> str: ...
+
+    @abstractmethod
+    def health_check(self) -> StorageHealth: ...
+
+
+class S3StorageAdapter(StorageAdapter):
+    """Dual-client S3v4 adapter separating internal I/O from public presigned URL signing."""
+
+    def __init__(
+        self,
+        *,
+        internal_endpoint_url: str,
+        public_endpoint_url: str,
+        region: str,
+        bucket: str,
+        access_key_id: str,
+        secret_access_key: str,
+        force_path_style: bool = True,
+        cors_allow_origins: list[str] | None = None,
+        internal_client: Any | None = None,
+        signing_client: Any | None = None,
+    ) -> None:
+        self.internal_endpoint_url = internal_endpoint_url.rstrip("/")
+        self.public_endpoint_url = public_endpoint_url.rstrip("/")
+        self.region = region
+        self.bucket = bucket
+        self.force_path_style = force_path_style
+        self.cors_allow_origins = list(cors_allow_origins or [])
+
+        s3_cfg = Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path" if force_path_style else "auto"},
+            retries={"max_attempts": 2, "mode": "standard"},
+        )
+
+        self._internal_client = internal_client or boto3.client(
+            "s3",
+            endpoint_url=self.internal_endpoint_url,
+            region_name=self.region,
+            aws_access_key_id=access_key_id,
+            aws_secret_access_key=secret_access_key,
+            config=s3_cfg,
+        )
+        self._signing_client = signing_client or boto3.client(
+            "s3",
+            endpoint_url=self.public_endpoint_url,
+            region_name=self.region,
+            aws_access_key_id=access_key_id,
+            aws_secret_access_key=secret_access_key,
+            config=s3_cfg,
+        )
+
+    def ensure_bucket(self) -> None:
+        """Ensure target S3 bucket exists and configures browser CORS on the internal endpoint."""
+        try:
+            self._internal_client.head_bucket(Bucket=self.bucket)
+        except ClientError as exc:
+            code = str(exc.response.get("Error", {}).get("Code", ""))
+            status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if code in {"404", "NoSuchBucket", "NotFound"} or status == 404:
+                kwargs: dict[str, Any] = {"Bucket": self.bucket}
+                if self.region and self.region != "us-east-1":
+                    kwargs["CreateBucketConfiguration"] = {"LocationConstraint": self.region}
+                self._internal_client.create_bucket(**kwargs)
+            else:
+                raise
+
+        if self.cors_allow_origins:
+            self._internal_client.put_bucket_cors(
+                Bucket=self.bucket,
+                CORSConfiguration={
+                    "CORSRules": [
+                        {
+                            "AllowedHeaders": ["*"],
+                            "AllowedMethods": ["GET", "PUT", "HEAD"],
+                            "AllowedOrigins": self.cors_allow_origins,
+                            "ExposeHeaders": ["ETag"],
+                            "MaxAgeSeconds": 3600,
+                        }
+                    ]
+                },
+            )
+
+    def put_bytes(
+        self, key: str, data: bytes, content_type: str = "application/octet-stream"
+    ) -> str:
+        self._internal_client.put_object(
+            Bucket=self.bucket,
+            Key=key,
+            Body=data,
+            ContentType=content_type,
+        )
+        return key
+
+    def get_bytes(self, key: str) -> bytes:
+        response = self._internal_client.get_object(Bucket=self.bucket, Key=key)
+        body = response["Body"]
+        return bytes(body.read())
+
+    def delete_object(self, key: str) -> None:
+        self._internal_client.delete_object(Bucket=self.bucket, Key=key)
+
+    def presign_put(
+        self,
+        key: str,
+        content_type: str = "application/octet-stream",
+        expires_in: int = 300,
+    ) -> str:
+        return str(
+            self._signing_client.generate_presigned_url(
+                ClientMethod="put_object",
+                Params={"Bucket": self.bucket, "Key": key, "ContentType": content_type},
+                ExpiresIn=expires_in,
+            )
+        )
+
+    def presign_get(self, key: str, expires_in: int = 300) -> str:
+        return str(
+            self._signing_client.generate_presigned_url(
+                ClientMethod="get_object",
+                Params={"Bucket": self.bucket, "Key": key},
+                ExpiresIn=expires_in,
+            )
+        )
+
+    def health_check(self) -> StorageHealth:
+        try:
+            self.ensure_bucket()
+            return StorageHealth(
+                healthy=True,
+                bucket=self.bucket,
+                internal_endpoint=self.internal_endpoint_url,
+                public_endpoint=self.public_endpoint_url,
+                detail="bucket_reachable",
+            )
+        except (ClientError, BotoCoreError, OSError) as exc:
+            return StorageHealth(
+                healthy=False,
+                bucket=self.bucket,
+                internal_endpoint=self.internal_endpoint_url,
+                public_endpoint=self.public_endpoint_url,
+                detail=f"storage_error:{type(exc).__name__}",
+            )
+
+
+def create_storage_adapter(settings: Settings) -> S3StorageAdapter:
+    """Construct the configured S3StorageAdapter from validated settings."""
+    return S3StorageAdapter(
+        internal_endpoint_url=settings.S3_INTERNAL_ENDPOINT_URL,
+        public_endpoint_url=settings.S3_PUBLIC_ENDPOINT_URL,
+        region=settings.S3_REGION,
+        bucket=settings.S3_BUCKET,
+        access_key_id=settings.S3_ACCESS_KEY_ID.get_secret_value(),
+        secret_access_key=settings.S3_SECRET_ACCESS_KEY.get_secret_value(),
+        force_path_style=settings.S3_FORCE_PATH_STYLE,
+        cors_allow_origins=settings.CORS_ALLOW_ORIGINS,
+    )
