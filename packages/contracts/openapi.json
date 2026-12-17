@@ -1,0 +1,466 @@
+{
+  "components": {
+    "schemas": {
+      "DataKind": {
+        "description": "Canonical 7-value data origin classification from PROVENANCE_CONTRACT.md.",
+        "enum": [
+          "observed",
+          "forecast",
+          "reanalysis",
+          "satellite_derived",
+          "global_model",
+          "lab_measured",
+          "simulated"
+        ],
+        "title": "DataKind",
+        "type": "string"
+      },
+      "DatabaseHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "alembic_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alembic Revision"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "healthy": {
+            "title": "Healthy",
+            "type": "boolean"
+          },
+          "postgis_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postgis Version"
+          }
+        },
+        "required": [
+          "healthy",
+          "detail"
+        ],
+        "title": "DatabaseHealth",
+        "type": "object"
+      },
+      "DatasetAttribution": {
+        "additionalProperties": false,
+        "properties": {
+          "attribution": {
+            "title": "Attribution",
+            "type": "string"
+          },
+          "license": {
+            "title": "License",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "terms_note": {
+            "title": "Terms Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "attribution",
+          "license",
+          "terms_note"
+        ],
+        "title": "DatasetAttribution",
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "ErrorEnvelope": {
+        "additionalProperties": false,
+        "description": "Canonical error response envelope matching docs/ARCHITECTURE.md.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "adapters": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Adapters",
+            "type": "object"
+          },
+          "database": {
+            "$ref": "#/components/schemas/DatabaseHealth"
+          },
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "healthy",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/StorageHealth"
+          },
+          "timestamp_utc": {
+            "format": "date-time",
+            "title": "Timestamp Utc",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "worker_queue": {
+            "$ref": "#/components/schemas/WorkerQueueStats"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "environment",
+          "request_id",
+          "timestamp_utc",
+          "database",
+          "storage",
+          "worker_queue",
+          "adapters"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "MethodologyFormula": {
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "data_kind": {
+            "$ref": "#/components/schemas/DataKind"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "method_version": {
+            "title": "Method Version",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "native_resolution_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Resolution M"
+          },
+          "resampling_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resampling Note"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "formula",
+          "method_version",
+          "data_kind"
+        ],
+        "title": "MethodologyFormula",
+        "type": "object"
+      },
+      "MethodologyResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "advisory_boundary": {
+            "title": "Advisory Boundary",
+            "type": "string"
+          },
+          "attributions": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetAttribution"
+            },
+            "title": "Attributions",
+            "type": "array"
+          },
+          "formulas": {
+            "items": {
+              "$ref": "#/components/schemas/MethodologyFormula"
+            },
+            "title": "Formulas",
+            "type": "array"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "timestamp_utc": {
+            "format": "date-time",
+            "title": "Timestamp Utc",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "request_id",
+          "timestamp_utc",
+          "formulas",
+          "attributions",
+          "advisory_boundary"
+        ],
+        "title": "MethodologyResponse",
+        "type": "object"
+      },
+      "StorageHealth": {
+        "additionalProperties": false,
+        "description": "Non-secret storage health check output.",
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "healthy": {
+            "title": "Healthy",
+            "type": "boolean"
+          },
+          "internal_endpoint": {
+            "title": "Internal Endpoint",
+            "type": "string"
+          },
+          "public_endpoint": {
+            "title": "Public Endpoint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "healthy",
+          "bucket",
+          "internal_endpoint",
+          "public_endpoint",
+          "detail"
+        ],
+        "title": "StorageHealth",
+        "type": "object"
+      },
+      "WorkerQueueStats": {
+        "additionalProperties": false,
+        "properties": {
+          "dead_letter": {
+            "title": "Dead Letter",
+            "type": "integer"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "queued": {
+            "title": "Queued",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued",
+          "running",
+          "dead_letter",
+          "detail"
+        ],
+        "title": "WorkerQueueStats",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Map-first farm intelligence control plane with strict scientific provenance.",
+    "title": "LoamGrid API",
+    "version": "0.2.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "operationId": "get_health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Check PostGIS, Alembic, SeaweedFS object store, and worker queue health",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/methodology": {
+      "get": {
+        "operationId": "get_methodology_api_v1_methodology_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MethodologyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Return LoamGrid starter scientific formula registry and dataset attributions",
+        "tags": [
+          "methodology"
+        ]
+      }
+    }
+  }
+}

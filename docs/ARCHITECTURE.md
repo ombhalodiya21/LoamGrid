@@ -57,7 +57,7 @@ LoamGrid shares a single codebase across two deployment targets via four depende
                        v                               v
 +----------------------------------------+   +--------------------------------+
 |  FASTAPI CONTROL PLANE (512 MB Limit)  |   |       OBJECT STORAGE           |
-|  - Auth, RBAC/BOLA, Pydantic v2        |   |  Local: MinIO                  |
+|  - Auth, RBAC/BOLA, Pydantic v2        |   |  Local: SeaweedFS (S3)         |
 |  - PostGIS queries, Provenance wrap    |   |  Cloud: Neon Obj Storage / R2  |
 |  - NO rasterio / NO binary proxying    |   |  - Clipped RGBA WebP overlays  |
 +----+-----------------+-----------------+   |  - EXIF-stripped attachments   |
@@ -82,13 +82,15 @@ LoamGrid shares a single codebase across two deployment targets via four depende
 ### The Four Swappable Adapters
 | Adapter Interface | Local Docker Target (`compose.yml`) | $0 Cloud Target | Responsibility |
 |---|---|---|---|
-| `StorageAdapter` | MinIO (`S3` endpoint via `minio:9000`) | Cloudflare R2 / Neon Object Storage (S3 API) | Generate presigned `PUT`/`GET` URLs; upload worker-generated WebPs, exports, and attachments. Never stream bytes through FastAPI. |
-| `JobDispatcher` | Local Redis queue / DB polling worker container | GitHub Actions `workflow_dispatch` trigger + PostgreSQL `jobs` table (`SKIP LOCKED`) | Enqueue `satellite_sync`, `soilgrids_fetch`, `weather_sync`, `water_balance`, `export_bundle` without holding open HTTP requests. |
-| `RasterDeliveryAdapter` | Local TiTiler (`titiler:8000`) or MinIO clipped WebP | Presigned Object Storage clipped RGBA WebP (+ optional external TiTiler COG endpoint) | Deliver parcel-clipped RGBA WebP overlays + bounding-box coordinates (`[west, south, east, north]`) for crisp MapLibre `image` source rendering. |
+| `StorageAdapter` | SeaweedFS (`chrislusf/seaweedfs`, Apache-2.0; S3 endpoint via `seaweedfs:8333`) | Cloudflare R2 / Neon Object Storage (S3 API) | Generate presigned `PUT`/`GET` URLs; upload worker-generated WebPs, exports, and attachments. Never stream bytes through FastAPI. |
+| `JobDispatcher` | Local DB polling worker container (optional Redis queue on VPS) | GitHub Actions `workflow_dispatch` trigger + PostgreSQL `jobs` table (`SKIP LOCKED`) | Enqueue `satellite_sync`, `soilgrids_fetch`, `weather_sync`, `water_balance`, `export_bundle` without holding open HTTP requests. |
+| `RasterDeliveryAdapter` | Local TiTiler (`titiler:8000`) or SeaweedFS clipped WebP | Presigned Object Storage clipped RGBA WebP (+ optional external TiTiler COG endpoint) | Deliver parcel-clipped RGBA WebP overlays + bounding-box coordinates (`[west, south, east, north]`) for crisp MapLibre `image` source rendering. |
 | `EmailAdapter` | Mailpit SMTP (`mailpit:1025`, UI `:8025`) | Resend HTTPS API | Send email verification, password reset, farm invitations, and weekly operational digests. |
 
+> **Local Object Store Amendment (2026):** Because MinIO Community was archived in April 2026, LoamGrid uses **SeaweedFS (`chrislusf/seaweedfs`, Apache-2.0)** as the local S3-compatible object store while preserving Cloudflare R2 / Neon Object Storage for the `$0` cloud topology.
+
 ### Upgrade Path (Self-Hosted VPS / ARM Cluster)
-Because all external integrations obey the four adapter contracts and PostgreSQL + PostGIS runs over standard TCP (`DATABASE_URL`), migrating from `$0` cloud tiers to a single `€4–€10/mo` ARM/x86 VPS requires only swapping `.env` adapter flags to `docker compose -f compose.prod.yml up -d` (FastAPI + PostGIS + MinIO + Redis + Geospatial Worker + TiTiler + Caddy TLS).
+Because all external integrations obey the four adapter contracts and PostgreSQL + PostGIS runs over standard TCP (`DATABASE_URL`), migrating from `$0` cloud tiers to a single `€4–€10/mo` ARM/x86 VPS requires only swapping `.env` adapter flags to `docker compose -f compose.prod.yml up -d` (FastAPI + PostGIS + SeaweedFS + Redis + Geospatial Worker + TiTiler + Caddy TLS).
 
 ---
 

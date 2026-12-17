@@ -1,0 +1,225 @@
+# Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, Request
+
+from loamgrid_api.deps import get_app_settings
+from loamgrid_api.schemas.methodology import (
+    DatasetAttribution,
+    MethodologyFormula,
+    MethodologyResponse,
+)
+from loamgrid_core.config import Settings
+from loamgrid_core.provenance import DataKind, ErrorEnvelope
+
+router = APIRouter(prefix="/api/v1", tags=["methodology"])
+
+STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
+    MethodologyFormula(
+        id="ndvi",
+        name="Normalized Difference Vegetation Index (NDVI)",
+        category="remote_sensing",
+        formula="(B08 - B04) / (B08 + B04)",
+        method_version="ndvi-scl-v1.0.0",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        native_resolution_m=10.0,
+        resampling_note="Native 10 m NIR (B08) and Red (B04) Sentinel-2 L2A bands; no spatial upsampling required.",
+        assumptions=[
+            "SCL classes 0, 1, 3, 8, 9, 10, 11 excluded prior to parcel aggregation.",
+            "Scenes below valid_pixel_fraction threshold (0.60) are marked UNAVAILABLE without interpolation.",
+        ],
+        limitations=[
+            "Saturates in dense high-LAI canopies and reflects chlorophyll/structure, not direct soil fertility.",
+        ],
+    ),
+    MethodologyFormula(
+        id="ndmi",
+        name="Normalized Difference Moisture Index (NDMI)",
+        category="remote_sensing",
+        formula="(B08 - B11) / (B08 + B11)",
+        method_version="ndmi-scl-v1.0.0",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        native_resolution_m=20.0,
+        resampling_note=(
+            "SWIR band B11 has 20 m native spatial resolution resampled bilinearly to the 10 m B08 grid; "
+            "resampling does not create 10 m spatial detail."
+        ),
+        assumptions=[
+            "Default Sentinel-2 canopy water index; never labeled as NDWI.",
+            "SCL cloud, cirrus, shadow, and snow masking applied before zonal statistics.",
+        ],
+        limitations=[
+            "Indicates relative canopy water content, not direct soil moisture or leaf water potential.",
+        ],
+    ),
+    MethodologyFormula(
+        id="ndwi",
+        name="Normalized Difference Water Index (NDWI, Open Water)",
+        category="remote_sensing",
+        formula="(B03 - B08) / (B03 + B08)",
+        method_version="ndwi-scl-v1.0.0",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        native_resolution_m=10.0,
+        resampling_note="Native 10 m Green (B03) and NIR (B08) bands.",
+        assumptions=[
+            "Reserved strictly for open water body detection (ponds, flooded basins, canals).",
+        ],
+        limitations=[
+            "Must not be substituted for canopy moisture index NDMI.",
+        ],
+    ),
+    MethodologyFormula(
+        id="evi",
+        name="Enhanced Vegetation Index (EVI)",
+        category="remote_sensing",
+        formula="2.5 * (B08 - B04) / (B08 + 6 * B04 - 7.5 * B02 + 1)",
+        method_version="evi-scl-v1.0.0",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        native_resolution_m=10.0,
+        resampling_note=(
+            "Computed on 10 m L2A surface reflectance bands (B02, B04, B08); "
+            "red-edge companions remain 20 m native."
+        ),
+        assumptions=[
+            "Surface reflectance scaled to [0, 1] prior to atmospheric/soil adjustment coefficients.",
+        ],
+        limitations=[
+            "Sensitive to surface reflectance scaling and residual cloud haze not flagged by SCL.",
+        ],
+    ),
+    MethodologyFormula(
+        id="ndre",
+        name="Normalized Difference Red-Edge Index (NDRE)",
+        category="remote_sensing",
+        formula="(B08 - B05) / (B08 + B05)",
+        method_version="ndre-scl-v1.0.0",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        native_resolution_m=20.0,
+        resampling_note=(
+            "Red-edge band B05 has 20 m native spatial resolution resampled bilinearly to 10 m B08; "
+            "resampling does not create 10 m spatial detail."
+        ),
+        assumptions=[
+            "Discloses 20 m native red-edge resolution alongside every zonal summary and raster legend.",
+        ],
+        limitations=[
+            "Small narrow parcels (< 20 m width) experience mixed-pixel boundary effects.",
+        ],
+    ),
+    MethodologyFormula(
+        id="fao56_pm",
+        name="FAO-56 Penman-Monteith Water Balance",
+        category="agronomy_water",
+        formula="ETc = Kc * ET0; Dr,i = Dr,i-1 - (P_eff + I) + ETc + DP",
+        method_version="fao56-wb-v1.0.0",
+        data_kind=DataKind.REANALYSIS,
+        native_resolution_m=None,
+        resampling_note="Meteorological inputs aligned to parcel centroid grid cell.",
+        assumptions=[
+            "Requires explicit sowing_date, crop_preset Kc stage curve, and soil AWC.",
+            "Missing mandatory inputs trigger INSUFFICIENT_INPUTS without silent zero substitution.",
+        ],
+        limitations=[
+            "Single/dual crop coefficient balance is an agronomic model estimate, not a soil-probe measurement.",
+        ],
+    ),
+    MethodologyFormula(
+        id="gdd",
+        name="Growing Degree Days (GDD)",
+        category="agronomy_phenology",
+        formula="GDD_daily = max(0, ((min(Tmax, Tupper) + max(Tmin, Tbase)) / 2) - Tbase)",
+        method_version="gdd-v1.0.0",
+        data_kind=DataKind.REANALYSIS,
+        native_resolution_m=None,
+        resampling_note=None,
+        assumptions=[
+            "Requires crop-specific Tbase (and optional Tupper cap) plus sowing_date.",
+        ],
+        limitations=[
+            "Thermal time alone does not capture photoperiod, drought stress, or cultivar microclimate effects.",
+        ],
+    ),
+    MethodologyFormula(
+        id="soilgrids_baseline",
+        name="ISRIC SoilGrids v2.0 250 m Modeled Soil Baseline",
+        category="soil_baseline",
+        formula="Quantile Random Forest predictions across 6 depth intervals (0-5 to 100-200 cm)",
+        method_version="soilgrids-v2.0",
+        data_kind=DataKind.GLOBAL_MODEL,
+        native_resolution_m=250.0,
+        resampling_note="250 m global prediction grid; stored strictly separate from physical lab_measured assays.",
+        assumptions=[
+            "Includes Q0.05, Q0.50, and Q0.95 uncertainty quantiles.",
+            "Never averaged or blended with soil_samples / soil_lab_results.",
+        ],
+        limitations=[
+            "Static 250 m global model; does not reflect recent management, compost, or current soil moisture.",
+        ],
+    ),
+)
+
+NOTICE_ATTRIBUTIONS: tuple[DatasetAttribution, ...] = (
+    DatasetAttribution(
+        provider="Copernicus Sentinel-2 L2A (Microsoft Planetary Computer STAC)",
+        attribution="Contains modified Copernicus Sentinel data [2026].",
+        license="Copernicus Sentinel Data Policy (open access)",
+        terms_note="EU, ESA, and Copernicus do not endorse LoamGrid or derivative outputs.",
+    ),
+    DatasetAttribution(
+        provider="Open-Meteo",
+        attribution="Weather data by Open-Meteo.com (https://open-meteo.com/).",
+        license="CC BY 4.0",
+        terms_note=(
+            "Hosted free API is strictly non-commercial; "
+            "commercial deployments require a commercial plan or self-hosting."
+        ),
+    ),
+    DatasetAttribution(
+        provider="NASA POWER",
+        attribution="NASA Langley Research Center (LaRC) POWER Project (https://power.larc.nasa.gov/).",
+        license="Public domain / U.S. Government work",
+        terms_note="Acknowledgment required in scientific outputs.",
+    ),
+    DatasetAttribution(
+        provider="ISRIC SoilGrids v2.0",
+        attribution="SoilGrids v2.0, ISRIC - World Soil Information (Poggio et al. 2021, https://soilgrids.org/).",
+        license="CC BY 4.0",
+        terms_note="250 m modeled global soil baseline; not a field laboratory assay.",
+    ),
+    DatasetAttribution(
+        provider="OpenStreetMap",
+        attribution="© OpenStreetMap contributors (https://www.openstreetmap.org/copyright).",
+        license="ODbL v1.0",
+        terms_note="Visible attribution required in every map viewport.",
+    ),
+)
+
+
+@router.get(
+    "/methodology",
+    response_model=MethodologyResponse,
+    responses={
+        422: {"model": ErrorEnvelope},
+        500: {"model": ErrorEnvelope},
+    },
+    summary="Return LoamGrid starter scientific formula registry and dataset attributions",
+)
+def get_methodology(
+    request: Request,
+    settings: Settings = Depends(get_app_settings),
+) -> MethodologyResponse:
+    return MethodologyResponse(
+        version=settings.APP_VERSION,
+        request_id=str(getattr(request.state, "request_id", "unknown")),
+        timestamp_utc=datetime.now(UTC),
+        formulas=list(STARTER_FORMULAS),
+        attributions=list(NOTICE_ATTRIBUTIONS),
+        advisory_boundary=(
+            "LoamGrid provides transparent agronomic decision-support calculations. "
+            "Remote-sensing indices, global soil baselines, and water-balance outputs are estimates "
+            "and must not replace physical field inspection or certified local agronomic advice."
+        ),
+    )

@@ -1,0 +1,20 @@
+{
+  "identities": [
+    {
+      "name": "loamgrid-local",
+      "credentials": [
+        {
+          "accessKey": "loamgrid_local_key",
+          "secretKey": "loamgrid_local_secret"
+        }
+      ],
+      "actions": [
+        "Admin",
+        "Read",
+        "Write",
+        "List",
+        "Tagging"
+      ]
+    }
+  ]
+}

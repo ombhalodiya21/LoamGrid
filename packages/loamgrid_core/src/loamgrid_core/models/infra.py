@@ -1,0 +1,113 @@
+# Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from enum import Enum
+from typing import Any
+
+from sqlalchemy import DateTime, Index, Integer, String, Text, text
+from sqlalchemy.dialects.postgresql import ENUM, JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from loamgrid_core.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class JobStatus(str, Enum):
+    """Execution states for asynchronous geospatial and system jobs."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    DEAD_LETTER = "dead_letter"
+
+
+job_status_enum = ENUM(
+    *[status.value for status in JobStatus],
+    name="job_status",
+    create_type=False,
+)
+
+
+class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Durable PostgreSQL job queue row claimed via FOR UPDATE SKIP LOCKED."""
+
+    __tablename__ = "jobs"
+
+    job_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    farm_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    resource_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    resource_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    dedupe_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status: Mapped[JobStatus] = mapped_column(
+        ENUM(
+            JobStatus,
+            name="job_status",
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+            create_type=False,
+        ),
+        nullable=False,
+        default=JobStatus.QUEUED,
+        server_default=text("'queued'"),
+    )
+    payload: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True, default=None)
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    max_attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=3,
+        server_default=text("3"),
+    )
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        Index("ix_jobs_status_available_at", "status", "available_at"),
+        Index("ix_jobs_farm_id_created_at", "farm_id", "created_at"),
+    )
+
+
+class ProviderCache(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Cached external provider payloads (STAC, weather, SoilGrids) with explicit TTL."""
+
+    __tablename__ = "provider_cache"
+
+    cache_key: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
+    provider: Mapped[str] = mapped_column(String(128), nullable=False)
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True, default=None)
+    object_key: Mapped[str | None] = mapped_column(String(512), nullable=True, default=None)
+    status_code: Mapped[int] = mapped_column(Integer, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
+
+    __table_args__ = (Index("ix_provider_cache_provider_expires_at", "provider", "expires_at"),)

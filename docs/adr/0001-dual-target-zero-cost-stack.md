@@ -30,7 +30,8 @@ We select **Neon Serverless Postgres with PostGIS** for the `$0` cloud database 
 We strictly forbid `rasterio`, GDAL, and binary file proxying inside the `512 MB` FastAPI web process. Instead:
 - FastAPI acts purely as an async JSON/PostGIS control plane.
 - Heavy geospatial, STAC, SoilGrids, FAO-56, and export jobs are dispatched via `JobDispatcher` to an out-of-band Python worker (**GitHub Actions `workflow_dispatch`** in cloud mode; Docker worker container in local mode).
-- The worker clips Sentinel-2 index rasters to the exact parcel polygon, encodes lightweight **RGBA WebP overlays** (`< 100 KB` typical per parcel), and writes them to Object Storage (**Cloudflare R2 / Neon Object Storage** in cloud mode; **MinIO** locally).
+- The worker clips Sentinel-2 index rasters to the exact parcel polygon, encodes lightweight **RGBA WebP overlays** (`< 100 KB` typical per parcel), and writes them to Object Storage (**Cloudflare R2 / Neon Object Storage** in cloud mode; **SeaweedFS (`chrislusf/seaweedfs`, Apache-2.0)** locally).
+  > *2026 Infrastructure Note:* Because MinIO Community was archived in April 2026, local development uses **SeaweedFS** as the Apache-2.0 S3-compatible object store instead of MinIO.
 - Clients fetch overlays, attachments, and exports via short-lived **presigned storage URLs** directly from Object Storage, never passing raster bytes through the API server.
 
 - **Alternatives Rejected:**
@@ -58,6 +59,6 @@ We enforce **Light Mode Only** (`#F7F8F5` Warm Alabaster canvas, `#FFFFFF` surfa
 ## 3. Upgrade Path
 
 Moving off `$0` hosted tiers to dedicated infrastructure (e.g., a single `€5–€15/month` ARM/x86 VPS or managed Kubernetes cluster) requires **zero application refactoring**:
-1. Provision PostGIS, MinIO (or S3), Redis, and TiTiler via `compose.prod.yml`.
+1. Provision PostGIS, SeaweedFS (or S3-compatible object storage), Redis, and TiTiler via `compose.prod.yml`.
 2. Switch the four environment adapter selectors (`STORAGE_ADAPTER`, `JOB_DISPATCHER`, `RASTER_DELIVERY_ADAPTER`, `EMAIL_ADAPTER`) from cloud-free implementations to local/VPS implementations.
 3. For commercial deployments using weather forecasts, replace the non-commercial Open-Meteo free endpoint with a commercial Open-Meteo API key or self-hosted Open-Meteo instance.
