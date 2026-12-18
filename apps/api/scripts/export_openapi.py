@@ -30,7 +30,11 @@ def main() -> None:
     app = create_app(settings=settings, skip_infra_init=True)
     spec = app.openapi()
 
-    output_path.write_text(json.dumps(spec, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    output_path.write_text(
+        json.dumps(spec, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     print(f"Exported OpenAPI schema to {output_path}")
 
 

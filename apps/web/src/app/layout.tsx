@@ -2,6 +2,9 @@
 
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
+import { MethodologyProvider } from "@/components/methodology/MethodologyDrawer";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -26,26 +29,31 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "LoamGrid — Platform Diagnostics",
+  title: "LoamGrid — Daylight Workspace & Diagnostics",
   description:
-    "Map-first farm intelligence workspace connectivity and provenance verification.",
+    "Map parcels, inspect cloud-masked Sentinel-2 indices, and track field operations with full source provenance.",
   icons: {
     icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const locale = await getLocale();
+  const messages = await getMessages();
+
   return (
     <html
-      lang="en"
+      lang={locale}
       className={`${plusJakartaSans.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-[#F7F8F5] text-[#141C16] antialiased">
-        {children}
+      <body className="min-h-screen bg-[var(--lg-canvas)] text-[var(--lg-ink-primary)] antialiased">
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          <MethodologyProvider>{children}</MethodologyProvider>
+        </NextIntlClientProvider>
       </body>
     </html>
   );

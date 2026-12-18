@@ -21,23 +21,27 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] All 4 cross-document consistency checks pass (Schema <-> API, Provenance enums & error codes, Clean-Room & Anti-Slop scan, Attribution parity) with zero application source files created prematurely.
 
-### Phase 2: Monorepo Scaffolding & Dual-Target Local Dev Stack
+### Phase 2: Monorepo Scaffolding, Dual-Target Local Dev Stack & Four Adapters
 - **Deliverables:**
-  - [ ] `apps/web` (Next.js App Router, Node 22+ LTS, Tailwind Daylight tokens, `Plus Jakarta Sans` / `Inter` / `JetBrains Mono`)
-  - [ ] `apps/api` (FastAPI Control Plane with Pydantic v2 `extra="forbid"`, structured JSON logging, `/api/v1/health`)
-  - [ ] `apps/worker` (Python geospatial worker package)
-  - [ ] `compose.yml` (PostGIS 16, MinIO, Redis, Mailpit, API, Worker, Web) + `.env.example`
-  - [ ] CI lint/typecheck workflow (Ruff, mypy, ESLint, TypeScript)
-- **Exit Gate:**
-  - [ ] `docker compose up` boots all services cleanly on Windows/Linux/macOS; `/api/v1/health` reports healthy DB & adapter wiring; zero dark-mode classes or forbidden dependency licenses.
+  - [x] `apps/web` (Next.js 16 App Router, Node 24 LTS, `Plus Jakarta Sans` / `Inter` / `JetBrains Mono`, OpenAPI TypeScript codegen)
+  - [x] `apps/api` (FastAPI Control Plane with Pydantic v2 `extra="forbid"`, structured JSON logging, `/api/v1/health`, `/api/v1/methodology`)
+  - [x] `apps/worker` (Python worker CLI `poll` + `run-once --drain`, `FOR UPDATE SKIP LOCKED`, stale-job reclaimer, `system.noop_health`)
+  - [x] `infra/docker-compose.yml` (PostGIS 18, SeaweedFS S3, Mailpit, API, Worker, Web) + `.env.example`
+  - [x] Shared `packages/loamgrid_core` (`ProvenanceEnvelope`, `jobs` + `provider_cache` Alembic bootstrap migration, `StorageAdapter`, `JobDispatcher`, `RasterDeliveryAdapter`, `EmailAdapter`)
+  - [x] CI workflow (`.github/workflows/ci.yml`) + local check scripts (`scripts/check.ps1`, `scripts/check.sh`)
+- **Exit Gate (Verified):**
+  - [x] `docker compose up` boots all 6 containers cleanly; `/api/v1/health` reports healthy DB & SeaweedFS wiring; zero dark-mode classes or forbidden dependency licenses; tagged `v0.2.0-phase-02`.
 
-### Phase 3: Database Migrations, Provenance Core & Four Infrastructure Adapters
+### Phase 3: Strict Light-Mode Design System, i18n Shell & Epistemic Primitives
 - **Deliverables:**
-  - [ ] Alembic migrations implementing the 36-table schema (`SRID 4326`, GiST indexes, `archived_at` soft deletes)
-  - [ ] Shared `ProvenanceEnvelope` Python/TS package matching `docs/PROVENANCE_CONTRACT.md`
-  - [ ] `StorageAdapter`, `JobDispatcher`, `RasterDeliveryAdapter`, and `EmailAdapter` implementations (local + cloud targets)
-- **Exit Gate:**
-  - [ ] Fresh migration up/down passes on PostGIS 16; `pytest` validates all 5 canonical provenance serialization contracts and adapter parity mocks.
+  - [x] Daylight CSS tokens (`apps/web/src/styles/tokens.css`) with WCAG 2.1 AA >= 4.5:1 verified contrast and `color-scheme: light only`
+  - [x] Prefix-free `next-intl` scaffolding (`apps/web/messages/en.json`, `apps/web/src/i18n/request.ts`, `createNextIntlPlugin`)
+  - [x] Clean-room brand marks (`LoamGridMark`, `LoamGridWordmark`) & accessible Radix UI primitives (`button`, `card`, `badge`, `input`, `popover`, `sheet`, `tabs`, `tooltip`, `skeleton`)
+  - [x] Epistemic & provenance primitives (`EpistemicBadge`, `ProvenanceStrip`, `ProvenancePopover`, `AsyncJobPill`, `DataPanel`, `ColdWakeBanner`, global `MethodologyDrawer` with `M`/`Esc` shortcuts)
+  - [x] Light Apache ECharts wrapper (`LoamGridChart` + modeled/measured/synthetic series builders) & MapLibre cartography constants (`cartography.ts`, `ParcelListRowPreview`)
+  - [x] Upgraded `/` diagnostics shell & `/design-system` verification gallery
+- **Exit Gate (Verified):**
+  - [x] `vitest` (22/22 tests including WCAG AA contrast & anti-slop scan), `tsc --noEmit`, `eslint .`, `next build`, and `scripts/check.ps1` pass with zero OpenAPI drift. *(Domain table migrations for the 36-table schema land incrementally with Phases 4–14.)*
 
 ### Phase 4: Authentication, Multi-Farm RBAC, BOLA & Quotas
 - **Deliverables:**

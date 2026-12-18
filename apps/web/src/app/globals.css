@@ -1,39 +1,11 @@
 /* Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0. */
-/* LoamGrid Canonical Daylight Design Tokens — Light Mode Only */
+/* LoamGrid Global Styles — Strict Daylight Mode */
 
+@import "../styles/tokens.css";
 @import "tailwindcss";
 
-:root {
-  --lg-bg-canvas: #F7F8F5;
-  --lg-bg-surface: #FFFFFF;
-  --lg-bg-muted: #F0F2EC;
-  --lg-border-hairline: #E2E5DD;
-  --lg-border-strong: #CDD4C7;
-
-  --lg-ink-primary: #141C16;
-  --lg-ink-secondary: #4A554E;
-  --lg-ink-muted: #647068;
-  --lg-ink-inverse: #FFFFFF;
-
-  --lg-brand-primary: #155734;
-  --lg-brand-primary-hover: #0F4227;
-  --lg-brand-primary-soft: #E7F2EC;
-  --lg-live-selection: #1DB954;
-
-  --lg-badge-measured-bg: #E7F6EE;
-  --lg-badge-measured-border: #A7DFC1;
-  --lg-badge-measured-ink: #14532D;
-
-  --lg-badge-unavailable-bg: #FDF2ED;
-  --lg-badge-unavailable-border: #F0C4B4;
-  --lg-badge-unavailable-ink: #9A3412;
-
-  --lg-badge-provisional-bg: #FEF6E6;
-  --lg-badge-provisional-border: #F3D18C;
-  --lg-badge-provisional-ink: #8A5300;
-}
-
 @theme inline {
+  --font-display: var(--font-plus-jakarta), "Inter", system-ui, sans-serif;
   --font-heading: var(--font-plus-jakarta), "Inter", system-ui, sans-serif;
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
@@ -41,13 +13,14 @@
 
 html,
 body {
-  background-color: var(--lg-bg-canvas);
+  background-color: var(--lg-canvas);
   color: var(--lg-ink-primary);
-  font-family: var(--font-inter), system-ui, sans-serif;
-  color-scheme: light;
+  font-family: var(--font-sans);
+  color-scheme: light only;
 }
 
+.tabular-data,
 .tabular-mono {
-  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
