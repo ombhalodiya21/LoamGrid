@@ -53,10 +53,13 @@ if [ "$BEFORE_OPENAPI" != "$AFTER_OPENAPI" ] || [ "$BEFORE_GEN_TS" != "$AFTER_GE
   exit 1
 fi
 
-echo "==> [5/6] Web TypeScript & ESLint..."
+echo "==> [5/7] Web Unit Tests (Vitest)..."
+(cd apps/web && npm run test)
+
+echo "==> [6/7] Web TypeScript & ESLint..."
 (cd apps/web && npm run typecheck && npm run lint)
 
-echo "==> [6/6] Web Production Build..."
+echo "==> [7/7] Web Production Build..."
 (cd apps/web && npm run build)
 
 echo "ALL CHECKS PASSED."

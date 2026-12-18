@@ -1,0 +1,97 @@
+{
+  "common": {
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "close": "Close",
+    "loading": "Loading",
+    "drawParcel": "Draw parcel",
+    "logVisit": "Log visit",
+    "addLabTest": "Add lab test",
+    "inspectPass": "Inspect pass",
+    "exportGeoJson": "Export GeoJSON",
+    "designSystem": "Design system",
+    "diagnostics": "Diagnostics",
+    "methodology": "Methodology",
+    "shortcutM": "M"
+  },
+  "brand": {
+    "name": "LoamGrid",
+    "tagline": "Map parcels, inspect cloud-masked Sentinel-2 indices, and track field operations with full source provenance.",
+    "phaseBadge": "Phase 3 Daylight System"
+  },
+  "epistemic": {
+    "ESTIMATED": "ESTIMATED",
+    "MEASURED": "MEASURED",
+    "SYNTHETIC": "SYNTHETIC",
+    "PROVISIONAL": "PROVISIONAL",
+    "INSUFFICIENT_INPUTS": "INSUFFICIENT INPUTS",
+    "UNAVAILABLE": "UNAVAILABLE",
+    "INSPECT": "INSPECT"
+  },
+  "provenance": {
+    "methodButton": "Method",
+    "sourceLabel": "Source",
+    "sourceIdentifierLabel": "Source identifier",
+    "citationLabel": "Citation",
+    "timestampsLabel": "Timestamps",
+    "observedAtLabel": "Observed (UTC)",
+    "retrievedAtLabel": "Retrieved (UTC)",
+    "methodLabel": "Method",
+    "resolutionLabel": "Native resolution",
+    "resamplingLabel": "Resampling",
+    "assumptionsLabel": "Assumptions",
+    "uncertaintyLabel": "Uncertainty & coverage",
+    "validPixelsLabel": "Valid pixels",
+    "missingDaysLabel": "Missing days",
+    "missingInputsLabel": "Missing required inputs",
+    "fallbackBoundaryNote": "Decision-support estimate only. Use LoamGrid outputs to decide what to inspect or calculate next; they do not replace field measurements or certified local agronomic advice.",
+    "pointOrParcel": "Point / parcel"
+  },
+  "jobs": {
+    "queued": "Queued",
+    "running": "Running",
+    "succeeded": "Succeeded",
+    "failed": "Failed",
+    "dead_letter": "Dead letter"
+  },
+  "states": {
+    "loadingTitle": "Loading parcel records and provenance metadata...",
+    "emptyTitle": "No records available",
+    "emptyBody": "No records match this view yet. Add a field observation or run a sync job to inspect values.",
+    "stalePrefix": "Showing cached data from",
+    "providerUnavailableTitle": "Upstream provider temporarily unavailable",
+    "providerUnavailableBody": "External data sync did not respond. Existing verified records and parcel editing remain operational; retry shortly.",
+    "errorTitle": "Unable to load requested data",
+    "requestIdLabel": "request_id",
+    "coldWakeNotice": "Control plane waking from idle sleep (~20-40s). Cached records remain readable; pending checks will resume automatically."
+  },
+  "methodology": {
+    "title": "Methodology & Provenance Registry",
+    "subtitle": "Formulas, native spatial resolutions, modeling limitations, and upstream dataset attributions.",
+    "formulasHeading": "Active Formula Registry",
+    "attributionsHeading": "Upstream Data Attributions (NOTICE)",
+    "resolutionPrefix": "Native",
+    "ndmiVsNdwiNote": "Canopy moisture uses NDMI (B08 - B11) / (B08 + B11) at 20 m native SWIR resolution; NDWI (B03 - B08) / (B03 + B08) is reserved strictly for open water surfaces.",
+    "redEdgeNote": "Sentinel-2 red-edge (B05, B06, B07, B8A) and SWIR (B11, B12) bands have 20 m native spatial resolution. Resampling to 10 m does not create 10 m spatial detail.",
+    "assumptionsHeading": "Assumptions",
+    "limitationsHeading": "Limitations"
+  },
+  "diagnostics": {
+    "title": "Platform Diagnostics & Epistemic Shell",
+    "subtitle": "Live verification of FastAPI control plane, PostGIS 18, SeaweedFS S3 object storage, and worker queue state.",
+    "refreshChecks": "Refresh checks",
+    "openMethodology": "Methodology",
+    "openDesignSystem": "Open design system",
+    "healthCardTitle": "Control Plane Health",
+    "databaseCardTitle": "PostGIS & Alembic",
+    "storageCardTitle": "Object Storage (SeaweedFS S3)",
+    "adaptersCardTitle": "Active Infrastructure Adapters",
+    "methodologySummaryTitle": "Starter Methodology Registry"
+  },
+  "designSystem": {
+    "title": "LoamGrid Daylight Design System",
+    "subtitle": "Strict light-mode tokens, clean-room brand geometry, epistemic provenance badges, 5-state panels, and chart standards.",
+    "backToDiagnostics": "Back to diagnostics",
+    "inspectMethodology": "Inspect methodology (M)"
+  }
+}

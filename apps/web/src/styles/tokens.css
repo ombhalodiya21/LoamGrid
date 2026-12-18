@@ -1,0 +1,76 @@
+/* Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0. */
+/* LoamGrid Canonical Daylight Design Tokens — Strict Light Mode Only */
+
+:root {
+  color-scheme: light only;
+
+  /* 1. Surfaces & Borders (Warm Daylight Paper) */
+  --lg-canvas: #F7F8F5;
+  --lg-surface: #FFFFFF;
+  --lg-surface-muted: #F0F2EC;
+  --lg-overlay-surface: rgba(255, 255, 255, 0.96);
+  --lg-border: #E2E5DD;
+  --lg-border-strong: #CDD4C7;
+
+  /* 2. Typography Ink (WCAG 2.1 AA >= 4.5:1 on #FFFFFF, #F7F8F5, and #F0F2EC) */
+  --lg-ink-primary: #141C16;
+  --lg-ink-secondary: #4A554E;
+  --lg-ink-muted: #5F6B63;
+  --lg-ink-inverse: #FFFFFF;
+
+  /* 3. Brand Actions & Live Telemetry */
+  --lg-pine: #155734;
+  --lg-pine-hover: #0F4227;
+  --lg-pine-soft: #E7F2EC;
+  --lg-meadow: #1DB954;
+  --lg-destructive: #9F2B1C;
+  --lg-destructive-hover: #7F2115;
+
+  /* 4. Epistemic Provenance Badges */
+  --lg-badge-estimated-bg: #EEF2F8;
+  --lg-badge-estimated-border: #CBD5E1;
+  --lg-badge-estimated-text: #334155;
+
+  --lg-badge-measured-bg: #E7F6EE;
+  --lg-badge-measured-border: #A7DFC1;
+  --lg-badge-measured-text: #14532D;
+
+  --lg-badge-synthetic-bg: #F3EFFA;
+  --lg-badge-synthetic-border: #D8CCF0;
+  --lg-badge-synthetic-text: #5B3E96;
+
+  --lg-badge-provisional-bg: #FEF6E6;
+  --lg-badge-provisional-border: #F3D18C;
+  --lg-badge-provisional-text: #8A5300;
+
+  --lg-badge-insufficient-bg: #FDF2ED;
+  --lg-badge-insufficient-border: #F0C4B4;
+  --lg-badge-insufficient-text: #9A3412;
+
+  --lg-badge-inspect-bg: #FCECE9;
+  --lg-badge-inspect-border: #F2B8AE;
+  --lg-badge-inspect-text: #9F2B1C;
+
+  /* 5. 12-Color Living-Map Crop & Infrastructure Palette */
+  --lg-map-wheat: #D9A441;
+  --lg-map-corn: #4F9D54;
+  --lg-map-soy: #789E7A;
+  --lg-map-rice: #2A8C82;
+  --lg-map-cotton: #E5EAEF;
+  --lg-map-orchard: #8C5D8A;
+  --lg-map-pulse: #C96D4B;
+  --lg-map-fallow: #A88463;
+  --lg-map-water: #2563EB;
+  --lg-map-track: #64748B;
+  --lg-map-structure: #334155;
+  --lg-map-hazard: #DC2626;
+
+  /* 6. Radii, Motion & Floating Map Elevation */
+  --lg-radius-control: 8px;
+  --lg-radius-surface: 12px;
+  --lg-radius-overlay: 14px;
+  --lg-radius-pill: 9999px;
+  --lg-motion-duration: 150ms;
+  --lg-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --lg-overlay-shadow: 0 8px 24px rgba(20, 28, 22, 0.10);
+}

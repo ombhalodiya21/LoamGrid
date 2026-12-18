@@ -60,15 +60,19 @@ try {
         exit 1
     }
 
-    Write-Host "==> [5/6] Web TypeScript & ESLint..." -ForegroundColor Cyan
+    Write-Host "==> [5/7] Web Unit Tests (Vitest)..." -ForegroundColor Cyan
     Push-Location (Join-Path $RepoRoot "apps/web")
     try {
+        npm run test
+        Assert-ExitZero "npm run test"
+
+        Write-Host "==> [6/7] Web TypeScript & ESLint..." -ForegroundColor Cyan
         npm run typecheck
         Assert-ExitZero "npm run typecheck"
         npm run lint
         Assert-ExitZero "npm run lint"
 
-        Write-Host "==> [6/6] Web Production Build..." -ForegroundColor Cyan
+        Write-Host "==> [7/7] Web Production Build..." -ForegroundColor Cyan
         npm run build
         Assert-ExitZero "npm run build"
     }

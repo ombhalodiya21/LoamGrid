@@ -64,6 +64,9 @@ jobs:
           npm run generate:api
           git diff --exit-code src/lib/api/generated.ts
 
+      - name: Run Vitest unit & WCAG contrast tests
+        run: npm run test
+
       - name: Run TypeScript check
         run: npm run typecheck
 

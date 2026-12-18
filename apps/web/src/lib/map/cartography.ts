@@ -1,0 +1,102 @@
+// Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+/** Canonical 12-Color Living-Map Crop & Infrastructure Palette from docs/BRAND_AND_UI.md */
+export const CROP_AND_FEATURE_PALETTE = [
+  { key: "wheat", label: "Wheat Ochre", hex: "#D9A441", role: "Crop" },
+  { key: "corn", label: "Corn Leaf", hex: "#4F9D54", role: "Crop" },
+  { key: "soy", label: "Soy Sage", hex: "#789E7A", role: "Crop" },
+  { key: "rice", label: "Rice Teal", hex: "#2A8C82", role: "Crop" },
+  { key: "cotton", label: "Cotton Mist", hex: "#E5EAEF", role: "Crop" },
+  { key: "orchard", label: "Orchard Plum", hex: "#8C5D8A", role: "Crop" },
+  { key: "pulse", label: "Pulse Terracotta", hex: "#C96D4B", role: "Crop" },
+  { key: "fallow", label: "Fallow Clay", hex: "#A88463", role: "Land state" },
+  { key: "water", label: "Water / Irrigation Cobalt", hex: "#2563EB", role: "Feature" },
+  { key: "track", label: "Access Track Slate", hex: "#64748B", role: "Feature" },
+  { key: "structure", label: "Structure Charcoal", hex: "#334155", role: "Feature" },
+  { key: "hazard", label: "Safety Hazard Red", hex: "#DC2626", role: "Feature" },
+] as const;
+
+export const PARCEL_LAYER_STYLE = {
+  default: {
+    fillOpacity: 0.2,
+    satelliteFillOpacity: 0.22,
+    innerStrokeColor: "#FFFFFF",
+    innerStrokeWidth: 1.5,
+    outerCasingColor: "rgba(20, 28, 22, 0.35)",
+    outerCasingWidth: 3,
+  },
+  hover: {
+    fillOpacity: 0.3,
+    innerStrokeColor: "#FFFFFF",
+    innerStrokeWidth: 2,
+    outerCasingColor: "rgba(20, 28, 22, 0.45)",
+    outerCasingWidth: 3.5,
+  },
+  selected: {
+    fillOpacity: 0.26,
+    innerStrokeColor: "#1DB954",
+    innerStrokeWidth: 2.5,
+    innerHaloColor: "#FFFFFF",
+    innerHaloWidth: 1,
+  },
+  alert: {
+    outerRingColor: "#C23B22",
+    outerRingWidth: 2,
+    dashArray: [3, 2] as const,
+  },
+} as const;
+
+export const SPECTRAL_RAMPS = {
+  NDVI: {
+    code: "NDVI",
+    formula: "(B08 - B04) / (B08 + B04)",
+    role: "Canopy vigor",
+    nativeResolutionM: 10,
+    resamplingMethod: null as string | null,
+    disclosure: "10 m native · ESTIMATED",
+    stops: ["#C85A32", "#EAB308", "#84CC16", "#15803D"],
+  },
+  NDMI: {
+    code: "NDMI",
+    formula: "(B08 - B11) / (B08 + B11)",
+    role: "Default canopy water index",
+    nativeResolutionM: 20,
+    resamplingMethod: "bilinear",
+    disclosure: "20 m native SWIR · bilinear · ESTIMATED",
+    stops: ["#D97706", "#E5E7EB", "#0284C7", "#1E3A8A"],
+  },
+  NDRE: {
+    code: "NDRE",
+    formula: "(B08 - B05) / (B08 + B05)",
+    role: "Red-edge chlorophyll",
+    nativeResolutionM: 20,
+    resamplingMethod: "bilinear",
+    disclosure: "20 m native red-edge · bilinear · ESTIMATED",
+    stops: ["#B45309", "#FACC15", "#65A30D", "#166534"],
+  },
+  EVI: {
+    code: "EVI",
+    formula: "2.5 * (B08 - B04) / (B08 + 6 * B04 - 7.5 * B02 + 1)",
+    role: "Enhanced vegetation index",
+    nativeResolutionM: 10,
+    resamplingMethod: null as string | null,
+    disclosure: "10 m native (20 m red-edge companions) · ESTIMATED",
+    stops: ["#B45309", "#FACC15", "#65A30D", "#166534"],
+  },
+  NDWI: {
+    code: "NDWI",
+    formula: "(B03 - B08) / (B03 + B08)",
+    role: "Open water body detection only",
+    nativeResolutionM: 10,
+    resamplingMethod: null as string | null,
+    disclosure: "10 m native · Open-water only · ESTIMATED",
+    stops: ["#F0F2EC", "#93C5FD", "#2563EB", "#1E3A8A"],
+  },
+} as const;
+
+export const MAP_ZOOM_THRESHOLDS = {
+  clusterMaxZoom: 12,
+  nameOnlyMinZoom: 12,
+  nameOnlyMaxZoom: 14,
+  detailMinZoom: 14,
+} as const;
