@@ -1,7 +1,7 @@
 # Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "apps/api/tests"]
 pythonpath = [
   "packages/loamgrid_core/src",
   "apps/api/src",

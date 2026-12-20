@@ -3,12 +3,13 @@
 "use client";
 
 import * as React from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { apiClient, extractErrorMessage } from "@/lib/api/client";
-import type { MethodologyResponse } from "@/lib/api/provenance";
+import type { components } from "@/lib/api/generated";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -18,11 +19,28 @@ import {
 } from "@/components/ui/sheet";
 import { DataPanel, type DataPanelStatus } from "@/components/epistemic/DataPanel";
 
+type MethodologyResponse = components["schemas"]["MethodologyResponse"];
+type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
+
+interface FetchState {
+  status: DataPanelStatus;
+  data: MethodologyResponse | null;
+  errorMessage: string | null;
+  requestId: string | null;
+}
+
+interface MethodologyFallbacks {
+  serviceUnavailable: string;
+  fetchError: string;
+  controlPlaneUnavailable: string;
+}
+
 interface MethodologyContextValue {
   isOpen: boolean;
   initialFormulaId: string | null;
   openMethodology: (formulaId?: string) => void;
   closeMethodology: () => void;
+  refreshMethodology: () => Promise<void>;
 }
 
 const MethodologyContext = React.createContext<MethodologyContextValue | null>(null);
@@ -44,60 +62,31 @@ function isEditableTarget(target: EventTarget | null): boolean {
   if (target instanceof HTMLElement && target.isContentEditable) {
     return true;
   }
-  return target.closest('[contenteditable="true"]') !== null;
+  const editableAncestor = target.closest("[contenteditable]");
+  if (
+    editableAncestor &&
+    editableAncestor.getAttribute("contenteditable") !== "false"
+  ) {
+    return true;
+  }
+  return false;
 }
 
-export function MethodologyProvider({ children }: { children: React.ReactNode }) {
-  const [isOpen, setIsOpen] = React.useState(false);
-  const [initialFormulaId, setInitialFormulaId] = React.useState<string | null>(null);
-
-  const openMethodology = React.useCallback((formulaId?: string) => {
-    setInitialFormulaId(formulaId ?? null);
-    setIsOpen(true);
-  }, []);
-
-  const closeMethodology = React.useCallback(() => {
-    setIsOpen(false);
-  }, []);
-
-  React.useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isEditableTarget(event.target)) return;
-      if (event.key === "m" || event.key === "M") {
-        event.preventDefault();
-        setIsOpen((prev) => !prev);
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
-  const value = React.useMemo(
-    () => ({ isOpen, initialFormulaId, openMethodology, closeMethodology }),
-    [isOpen, initialFormulaId, openMethodology, closeMethodology],
-  );
-
-  return (
-    <MethodologyContext.Provider value={value}>
-      {children}
-      <MethodologyDrawer
-        open={isOpen}
-        onOpenChange={setIsOpen}
-        initialFormulaId={initialFormulaId}
-      />
-    </MethodologyContext.Provider>
-  );
+function hasOtherOpenModalDialog(target: EventTarget | null): boolean {
+  const nonMethodologyDialogSelector =
+    '[role="dialog"]:not([data-methodology-drawer="true"]), [role="alertdialog"], dialog[open], [aria-modal="true"]:not([data-methodology-drawer="true"])';
+  if (target instanceof Element && target.closest(nonMethodologyDialogSelector)) {
+    return true;
+  }
+  if (typeof document !== "undefined") {
+    return document.querySelector(nonMethodologyDialogSelector) !== null;
+  }
+  return false;
 }
 
-interface FetchState {
-  status: DataPanelStatus;
-  data: MethodologyResponse | null;
-  errorMessage: string | null;
-  requestId: string | null;
-}
-
-async function fetchMethodologyData(): Promise<FetchState> {
+async function fetchMethodologyData(
+  fallbacks: MethodologyFallbacks,
+): Promise<FetchState> {
   try {
     const res = await apiClient.GET("/api/v1/methodology");
     if (res.data) {
@@ -114,39 +103,32 @@ async function fetchMethodologyData(): Promise<FetchState> {
       return {
         status: "provider_unavailable",
         data: null,
-        errorMessage: extractErrorMessage(res.error, "Methodology service unavailable."),
+        errorMessage: extractErrorMessage(res.error, fallbacks.serviceUnavailable),
         requestId: null,
       };
     }
 
-    const errObj = res.error as { error?: { request_id?: string } } | undefined;
+    const errObj = res.error as Partial<ErrorEnvelope> | undefined;
     return {
       status: "error",
       data: null,
-      errorMessage: extractErrorMessage(res.error, "Unable to fetch methodology registry."),
+      errorMessage: extractErrorMessage(res.error, fallbacks.fetchError),
       requestId: errObj?.error?.request_id ?? null,
     };
   } catch (err) {
     return {
       status: "provider_unavailable",
       data: null,
-      errorMessage: extractErrorMessage(err, "Control plane unavailable."),
+      errorMessage: extractErrorMessage(err, fallbacks.controlPlaneUnavailable),
       requestId: null,
     };
   }
 }
 
-export function MethodologyDrawer({
-  open,
-  onOpenChange,
-  initialFormulaId,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  initialFormulaId: string | null;
-}) {
+export function MethodologyProvider({ children }: { children: React.ReactNode }) {
   const t = useTranslations("methodology");
-  const tc = useTranslations("common");
+  const [isOpen, setIsOpen] = React.useState(false);
+  const [initialFormulaId, setInitialFormulaId] = React.useState<string | null>(null);
   const [fetchState, setFetchState] = React.useState<FetchState>({
     status: "loading",
     data: null,
@@ -154,53 +136,184 @@ export function MethodologyDrawer({
     requestId: null,
   });
 
-  const reload = React.useCallback(async () => {
-    setFetchState((prev) => ({ ...prev, status: "loading", errorMessage: null }));
-    const next = await fetchMethodologyData();
-    setFetchState(next);
+  const cachedDataRef = React.useRef<MethodologyResponse | null>(null);
+  const inFlightRef = React.useRef<Promise<void> | null>(null);
+  const mountedRef = React.useRef(true);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const fallbacks = React.useMemo<MethodologyFallbacks>(
+    () => ({
+      serviceUnavailable: t("serviceUnavailableFallback"),
+      fetchError: t("fetchErrorFallback"),
+      controlPlaneUnavailable: t("controlPlaneUnavailableFallback"),
+    }),
+    [t],
+  );
+
+  const loadMethodology = React.useCallback(
+    async (force = false) => {
+      if (!force && cachedDataRef.current !== null) {
+        return;
+      }
+      if (inFlightRef.current && !force) {
+        return inFlightRef.current;
+      }
+
+      if (force && mountedRef.current) {
+        setFetchState((prev) => ({
+          ...prev,
+          status: "loading",
+          errorMessage: null,
+        }));
+      }
+
+      const request = fetchMethodologyData(fallbacks).then((next) => {
+        cachedDataRef.current = next.data;
+        if (mountedRef.current) {
+          setFetchState(next);
+        }
+      });
+
+      inFlightRef.current = request.finally(() => {
+        if (inFlightRef.current === request) {
+          inFlightRef.current = null;
+        }
+      });
+
+      return inFlightRef.current;
+    },
+    [fallbacks],
+  );
+
+  const refreshMethodology = React.useCallback(async () => {
+    await loadMethodology(true);
+  }, [loadMethodology]);
+
+  const openMethodology = React.useCallback((formulaId?: string) => {
+    setInitialFormulaId(formulaId ?? null);
+    setIsOpen(true);
+  }, []);
+
+  const closeMethodology = React.useCallback(() => {
+    setIsOpen(false);
   }, []);
 
   React.useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    void fetchMethodologyData().then((next) => {
-      if (!cancelled) {
-        setFetchState(next);
+    if (!isOpen) return;
+    if (cachedDataRef.current !== null) return;
+    void loadMethodology(false);
+  }, [isOpen, loadMethodology]);
+
+  React.useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isEditableTarget(event.target)) return;
+      if (hasOtherOpenModalDialog(event.target)) return;
+      if (event.key === "m" || event.key === "M") {
+        event.preventDefault();
+        setIsOpen((prev) => !prev);
       }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  const value = React.useMemo(
+    () => ({
+      isOpen,
+      initialFormulaId,
+      openMethodology,
+      closeMethodology,
+      refreshMethodology,
+    }),
+    [isOpen, initialFormulaId, openMethodology, closeMethodology, refreshMethodology],
+  );
+
+  return (
+    <MethodologyContext.Provider value={value}>
+      {children}
+      <MethodologyDrawer
+        open={isOpen}
+        onOpenChange={setIsOpen}
+        initialFormulaId={initialFormulaId}
+        fetchState={fetchState}
+        onRefresh={refreshMethodology}
+      />
+    </MethodologyContext.Provider>
+  );
+}
+
+export function MethodologyDrawer({
+  open,
+  onOpenChange,
+  initialFormulaId,
+  fetchState,
+  onRefresh,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initialFormulaId: string | null;
+  fetchState: FetchState;
+  onRefresh: () => Promise<void>;
+}) {
+  const t = useTranslations("methodology");
+  const tc = useTranslations("common");
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent closeLabel={tc("close")} className="overflow-hidden">
+      <SheetContent
+        data-methodology-drawer="true"
+        closeLabel={tc("close")}
+        className="overflow-hidden"
+      >
         <SheetHeader>
-          <div className="flex items-center gap-2">
-            <BookOpen className="h-4 w-4 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
-            <SheetTitle>{t("title")}</SheetTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <BookOpen className="h-4 w-4 shrink-0 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
+              <SheetTitle>{t("title")}</SheetTitle>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void onRefresh()}
+              disabled={fetchState.status === "loading"}
+            >
+              <RefreshCw
+                className={cn("h-3.5 w-3.5", fetchState.status === "loading" ? "animate-spin" : "")}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              {tc("refresh")}
+            </Button>
           </div>
           <SheetDescription>{t("subtitle")}</SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div className="min-w-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
           <div className="space-y-2 rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3.5 text-xs text-[var(--lg-ink-secondary)]">
-            <p>{t("ndmiVsNdwiNote")}</p>
-            <p className="border-t border-[var(--lg-border)] pt-2">{t("redEdgeNote")}</p>
+            <p className="break-words [overflow-wrap:anywhere]">{t("ndmiVsNdwiNote")}</p>
+            <p className="border-t border-[var(--lg-border)] pt-2 break-words [overflow-wrap:anywhere]">
+              {t("redEdgeNote")}
+            </p>
           </div>
 
           <DataPanel
             status={fetchState.status}
             errorMessage={fetchState.errorMessage}
             requestId={fetchState.requestId}
-            onRetry={() => void reload()}
+            onRetry={() => void onRefresh()}
             loadingSkeletonCount={5}
           >
             {fetchState.data ? (
-              <div className="space-y-6">
-                <section aria-labelledby="methodology-formulas-heading" className="space-y-3">
-                  <div className="flex items-center justify-between">
+              <div className="min-w-0 space-y-6">
+                <section aria-labelledby="methodology-formulas-heading" className="min-w-0 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
                     <h3
                       id="methodology-formulas-heading"
                       className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--lg-ink-primary)]"
@@ -219,15 +332,15 @@ export function MethodologyDrawer({
                         <article
                           key={formula.id}
                           className={cn(
-                            "rounded-[12px] border bg-[var(--lg-surface)] p-4",
+                            "min-w-0 max-w-full rounded-[12px] border bg-[var(--lg-surface)] p-4",
                             isHighlighted
                               ? "border-[var(--lg-meadow)] bg-[var(--lg-pine-soft)]/35"
                               : "border-[var(--lg-border)]",
                           )}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div>
-                              <h4 className="text-sm font-semibold text-[var(--lg-ink-primary)]">
+                            <div className="min-w-0">
+                              <h4 className="break-words [overflow-wrap:anywhere] text-sm font-semibold text-[var(--lg-ink-primary)]">
                                 {formula.name}
                               </h4>
                               <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -249,12 +362,12 @@ export function MethodologyDrawer({
                             </div>
                           </div>
 
-                          <pre className="tabular-data mt-3 overflow-x-auto rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] px-3 py-2 text-xs text-[var(--lg-ink-primary)]">
+                          <pre className="tabular-data mt-3 max-w-full overflow-x-auto rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] px-3 py-2 text-xs text-[var(--lg-ink-primary)]">
                             {formula.formula}
                           </pre>
 
                           {formula.resampling_note ? (
-                            <p className="mt-2 text-xs text-[var(--lg-ink-secondary)]">
+                            <p className="mt-2 break-words [overflow-wrap:anywhere] text-xs text-[var(--lg-ink-secondary)]">
                               {formula.resampling_note}
                             </p>
                           ) : null}
@@ -266,7 +379,9 @@ export function MethodologyDrawer({
                               </div>
                               <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-[var(--lg-ink-secondary)]">
                                 {formula.assumptions.map((item) => (
-                                  <li key={item}>{item}</li>
+                                  <li key={item} className="break-words [overflow-wrap:anywhere]">
+                                    {item}
+                                  </li>
                                 ))}
                               </ul>
                             </div>
@@ -279,7 +394,9 @@ export function MethodologyDrawer({
                               </div>
                               <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-[var(--lg-ink-muted)]">
                                 {formula.limitations.map((item) => (
-                                  <li key={item}>{item}</li>
+                                  <li key={item} className="break-words [overflow-wrap:anywhere]">
+                                    {item}
+                                  </li>
                                 ))}
                               </ul>
                             </div>
@@ -290,7 +407,7 @@ export function MethodologyDrawer({
                   </div>
                 </section>
 
-                <section aria-labelledby="methodology-attributions-heading" className="space-y-3">
+                <section aria-labelledby="methodology-attributions-heading" className="min-w-0 space-y-3">
                   <h3
                     id="methodology-attributions-heading"
                     className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--lg-ink-primary)]"
@@ -299,15 +416,17 @@ export function MethodologyDrawer({
                   </h3>
                   <div className="divide-y divide-[var(--lg-border)] rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
                     {fetchState.data.attributions.map((attr) => (
-                      <div key={attr.provider} className="p-3.5 text-xs">
+                      <div key={attr.provider} className="min-w-0 p-3.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-[var(--lg-ink-primary)]">
+                          <span className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold text-[var(--lg-ink-primary)]">
                             {attr.provider}
                           </span>
                           <Badge variant="neutral">{attr.license}</Badge>
                         </div>
-                        <p className="mt-1 text-[var(--lg-ink-secondary)]">{attr.attribution}</p>
-                        <p className="mt-1 text-[11px] text-[var(--lg-ink-muted)]">
+                        <p className="mt-1 break-words [overflow-wrap:anywhere] text-[var(--lg-ink-secondary)]">
+                          {attr.attribution}
+                        </p>
+                        <p className="mt-1 break-words [overflow-wrap:anywhere] text-[11px] text-[var(--lg-ink-muted)]">
                           {attr.terms_note}
                         </p>
                       </div>
@@ -315,7 +434,7 @@ export function MethodologyDrawer({
                   </div>
                 </section>
 
-                <p className="rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3.5 text-xs leading-relaxed text-[var(--lg-ink-secondary)]">
+                <p className="break-words [overflow-wrap:anywhere] rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3.5 text-xs leading-relaxed text-[var(--lg-ink-secondary)]">
                   {fetchState.data.advisory_boundary}
                 </p>
               </div>

@@ -12,7 +12,7 @@ const badgeVariants = cva(
         neutral:
           "border-[var(--lg-border)] bg-[var(--lg-surface-muted)] text-[var(--lg-ink-secondary)]",
         pine:
-          "border-[#A7DFC1] bg-[var(--lg-pine-soft)] text-[var(--lg-pine)]",
+          "border-[var(--lg-badge-measured-border)] bg-[var(--lg-pine-soft)] text-[var(--lg-pine)]",
       },
     },
     defaultVariants: {

@@ -32,7 +32,7 @@ jobs:
         run: mypy packages/loamgrid_core/src apps/api/src apps/worker/src
 
       - name: Run unit test suite
-        run: pytest tests/unit -v
+        run: pytest tests/unit apps/api/tests -v
 
       - name: Verify offline OpenAPI schema has zero drift
         run: |

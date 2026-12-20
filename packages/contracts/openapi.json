@@ -1,6 +1,35 @@
 {
   "components": {
     "schemas": {
+      "AuthTokenResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "token_type": {
+            "const": "bearer",
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          }
+        },
+        "required": [
+          "access_token",
+          "expires_in",
+          "user"
+        ],
+        "title": "AuthTokenResponse",
+        "type": "object"
+      },
       "DataKind": {
         "description": "Canonical 7-value data origin classification from PROVENANCE_CONTRACT.md.",
         "enum": [
@@ -85,6 +114,830 @@
         "title": "DatasetAttribution",
         "type": "object"
       },
+      "DemoAdvisoryData": {
+        "additionalProperties": false,
+        "properties": {
+          "advisory_id": {
+            "title": "Advisory Id",
+            "type": "string"
+          },
+          "linked_metric_delta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Metric Delta"
+          },
+          "linked_scene_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Scene Id"
+          },
+          "rule_code": {
+            "title": "Rule Code",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "inspect",
+              "caution",
+              "info"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "thresholds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Thresholds",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "advisory_id",
+          "severity",
+          "title",
+          "summary",
+          "rule_code",
+          "thresholds"
+        ],
+        "title": "DemoAdvisoryData",
+        "type": "object"
+      },
+      "DemoComparisonSeries": {
+        "additionalProperties": false,
+        "properties": {
+          "dates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "measured_provenance": {
+            "$ref": "#/components/schemas/ProvenancedResponse_str_"
+          },
+          "measured_vwc_pct": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Measured Vwc Pct",
+            "type": "array"
+          },
+          "modeled_provenance": {
+            "$ref": "#/components/schemas/ProvenancedResponse_str_"
+          },
+          "modeled_vwc_pct": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Modeled Vwc Pct",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dates",
+          "modeled_vwc_pct",
+          "measured_vwc_pct",
+          "modeled_provenance",
+          "measured_provenance"
+        ],
+        "title": "DemoComparisonSeries",
+        "type": "object"
+      },
+      "DemoParcel": {
+        "additionalProperties": false,
+        "properties": {
+          "advisories": {
+            "items": {
+              "$ref": "#/components/schemas/ProvenancedResponse_DemoAdvisoryData_"
+            },
+            "title": "Advisories",
+            "type": "array"
+          },
+          "area_ha": {
+            "title": "Area Ha",
+            "type": "number"
+          },
+          "centroid": {
+            "$ref": "#/components/schemas/GeoPoint"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "crop_color_hex": {
+            "title": "Crop Color Hex",
+            "type": "string"
+          },
+          "crop_name": {
+            "title": "Crop Name",
+            "type": "string"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/DemoParcelGeometry"
+          },
+          "growth_stage": {
+            "title": "Growth Stage",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parcel_id": {
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "perimeter_m": {
+            "title": "Perimeter M",
+            "type": "number"
+          },
+          "previous_crop": {
+            "title": "Previous Crop",
+            "type": "string"
+          },
+          "satellite_passes": {
+            "items": {
+              "$ref": "#/components/schemas/ProvenancedResponse_DemoSatellitePassData_"
+            },
+            "title": "Satellite Passes",
+            "type": "array"
+          },
+          "scouting_logs": {
+            "items": {
+              "$ref": "#/components/schemas/DemoScoutingLog"
+            },
+            "title": "Scouting Logs",
+            "type": "array"
+          },
+          "soil_baseline": {
+            "$ref": "#/components/schemas/ProvenancedResponse_DemoSoilBaselineData_"
+          },
+          "soil_lab_assay": {
+            "$ref": "#/components/schemas/ProvenancedResponse_DemoSoilLabAssayData_"
+          },
+          "soil_moisture_comparison": {
+            "$ref": "#/components/schemas/DemoComparisonSeries"
+          },
+          "status_tone": {
+            "enum": [
+              "nominal",
+              "inspect"
+            ],
+            "title": "Status Tone",
+            "type": "string"
+          },
+          "water_balance": {
+            "$ref": "#/components/schemas/ProvenancedResponse_DemoWaterBalanceData_"
+          },
+          "weather_summary": {
+            "$ref": "#/components/schemas/ProvenancedResponse_DemoWeatherSummaryData_"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "name",
+          "code",
+          "area_ha",
+          "perimeter_m",
+          "crop_name",
+          "growth_stage",
+          "previous_crop",
+          "crop_color_hex",
+          "status_tone",
+          "centroid",
+          "geometry",
+          "satellite_passes",
+          "weather_summary",
+          "water_balance",
+          "soil_baseline",
+          "soil_lab_assay",
+          "soil_moisture_comparison",
+          "advisories",
+          "scouting_logs"
+        ],
+        "title": "DemoParcel",
+        "type": "object"
+      },
+      "DemoParcelGeometry": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinates": {
+            "items": {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "svg_preview_points": {
+            "items": {
+              "$ref": "#/components/schemas/SvgCoordinate"
+            },
+            "title": "Svg Preview Points",
+            "type": "array"
+          },
+          "type": {
+            "const": "Polygon",
+            "default": "Polygon",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "coordinates",
+          "svg_preview_points"
+        ],
+        "title": "DemoParcelGeometry",
+        "type": "object"
+      },
+      "DemoSatellitePassData": {
+        "additionalProperties": false,
+        "properties": {
+          "cloud_cover_pct": {
+            "title": "Cloud Cover Pct",
+            "type": "number"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "index_code": {
+            "enum": [
+              "NDVI",
+              "NDMI"
+            ],
+            "title": "Index Code",
+            "type": "string"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "p10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10"
+          },
+          "p90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90"
+          },
+          "pixel_count_total": {
+            "title": "Pixel Count Total",
+            "type": "integer"
+          },
+          "pixel_count_valid": {
+            "title": "Pixel Count Valid",
+            "type": "integer"
+          },
+          "scene_id": {
+            "title": "Scene Id",
+            "type": "string"
+          },
+          "scl_rule_version": {
+            "title": "Scl Rule Version",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "valid_pixel_fraction": {
+            "title": "Valid Pixel Fraction",
+            "type": "number"
+          }
+        },
+        "required": [
+          "scene_id",
+          "index_code",
+          "formula",
+          "status",
+          "cloud_cover_pct",
+          "valid_pixel_fraction",
+          "pixel_count_total",
+          "pixel_count_valid",
+          "scl_rule_version"
+        ],
+        "title": "DemoSatellitePassData",
+        "type": "object"
+      },
+      "DemoScoutingLog": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "enum": [
+              "scouting",
+              "irrigation",
+              "observation"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "log_id": {
+            "title": "Log Id",
+            "type": "string"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "observer_role": {
+            "title": "Observer Role",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "log_id",
+          "occurred_at",
+          "event_type",
+          "title",
+          "notes",
+          "observer_role"
+        ],
+        "title": "DemoScoutingLog",
+        "type": "object"
+      },
+      "DemoSoilBaselineData": {
+        "additionalProperties": false,
+        "properties": {
+          "horizons": {
+            "items": {
+              "$ref": "#/components/schemas/DemoSoilDepthHorizon"
+            },
+            "title": "Horizons",
+            "type": "array"
+          },
+          "source_scale_m": {
+            "title": "Source Scale M",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source_scale_m",
+          "horizons"
+        ],
+        "title": "DemoSoilBaselineData",
+        "type": "object"
+      },
+      "DemoSoilDepthHorizon": {
+        "additionalProperties": false,
+        "properties": {
+          "clay_pct_q50": {
+            "title": "Clay Pct Q50",
+            "type": "number"
+          },
+          "depth_interval_cm": {
+            "enum": [
+              "0-5",
+              "5-15",
+              "15-30",
+              "30-60",
+              "60-100",
+              "100-200"
+            ],
+            "title": "Depth Interval Cm",
+            "type": "string"
+          },
+          "ph_q50": {
+            "title": "Ph Q50",
+            "type": "number"
+          },
+          "soc_q05_g_kg": {
+            "title": "Soc Q05 G Kg",
+            "type": "number"
+          },
+          "soc_q50_g_kg": {
+            "title": "Soc Q50 G Kg",
+            "type": "number"
+          },
+          "soc_q95_g_kg": {
+            "title": "Soc Q95 G Kg",
+            "type": "number"
+          }
+        },
+        "required": [
+          "depth_interval_cm",
+          "soc_q05_g_kg",
+          "soc_q50_g_kg",
+          "soc_q95_g_kg",
+          "ph_q50",
+          "clay_pct_q50"
+        ],
+        "title": "DemoSoilDepthHorizon",
+        "type": "object"
+      },
+      "DemoSoilLabAssayData": {
+        "additionalProperties": false,
+        "properties": {
+          "analytical_method": {
+            "title": "Analytical Method",
+            "type": "string"
+          },
+          "available_p_mg_kg": {
+            "title": "Available P Mg Kg",
+            "type": "number"
+          },
+          "depth_interval_cm": {
+            "title": "Depth Interval Cm",
+            "type": "string"
+          },
+          "lab_name": {
+            "title": "Lab Name",
+            "type": "string"
+          },
+          "ph_h2o": {
+            "title": "Ph H2O",
+            "type": "number"
+          },
+          "sample_code": {
+            "title": "Sample Code",
+            "type": "string"
+          },
+          "sampled_on": {
+            "title": "Sampled On",
+            "type": "string"
+          },
+          "soc_g_kg": {
+            "title": "Soc G Kg",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sample_code",
+          "sampled_on",
+          "depth_interval_cm",
+          "lab_name",
+          "analytical_method",
+          "soc_g_kg",
+          "ph_h2o",
+          "available_p_mg_kg"
+        ],
+        "title": "DemoSoilLabAssayData",
+        "type": "object"
+      },
+      "DemoWaterBalanceData": {
+        "additionalProperties": false,
+        "properties": {
+          "crop_kc_mid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Kc Mid"
+          },
+          "daily_series": {
+            "items": {
+              "$ref": "#/components/schemas/DemoWaterBalanceDay"
+            },
+            "title": "Daily Series",
+            "type": "array"
+          },
+          "latest_depletion_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Depletion Mm"
+          },
+          "latest_et0_mm": {
+            "title": "Latest Et0 Mm",
+            "type": "number"
+          },
+          "latest_etc_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Etc Mm"
+          },
+          "latest_gdd_cumulative": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Gdd Cumulative"
+          },
+          "soil_awc_mm_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soil Awc Mm Per M"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "insufficient_inputs"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "latest_et0_mm"
+        ],
+        "title": "DemoWaterBalanceData",
+        "type": "object"
+      },
+      "DemoWaterBalanceDay": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "et0_mm": {
+            "title": "Et0 Mm",
+            "type": "number"
+          },
+          "etc_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Etc Mm"
+          },
+          "gdd_cumulative": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gdd Cumulative"
+          },
+          "root_zone_depletion_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Zone Depletion Mm"
+          }
+        },
+        "required": [
+          "date",
+          "et0_mm"
+        ],
+        "title": "DemoWaterBalanceDay",
+        "type": "object"
+      },
+      "DemoWeatherDay": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "et0_mm": {
+            "title": "Et0 Mm",
+            "type": "number"
+          },
+          "precip_mm": {
+            "title": "Precip Mm",
+            "type": "number"
+          },
+          "spray_window": {
+            "enum": [
+              "favorable",
+              "marginal",
+              "unsuitable"
+            ],
+            "title": "Spray Window",
+            "type": "string"
+          },
+          "temp_max_c": {
+            "title": "Temp Max C",
+            "type": "number"
+          },
+          "temp_min_c": {
+            "title": "Temp Min C",
+            "type": "number"
+          },
+          "wind_max_ms": {
+            "title": "Wind Max Ms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "temp_min_c",
+          "temp_max_c",
+          "precip_mm",
+          "wind_max_ms",
+          "et0_mm",
+          "spray_window"
+        ],
+        "title": "DemoWeatherDay",
+        "type": "object"
+      },
+      "DemoWeatherSummaryData": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DemoWeatherDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "mean_et0_mm_day": {
+            "title": "Mean Et0 Mm Day",
+            "type": "number"
+          },
+          "spray_window_note": {
+            "title": "Spray Window Note",
+            "type": "string"
+          },
+          "total_precip_mm": {
+            "title": "Total Precip Mm",
+            "type": "number"
+          },
+          "window_label": {
+            "title": "Window Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "window_label",
+          "total_precip_mm",
+          "mean_et0_mm_day",
+          "spray_window_note",
+          "days"
+        ],
+        "title": "DemoWeatherSummaryData",
+        "type": "object"
+      },
+      "DemoWorkspaceResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "farm_name": {
+            "title": "Farm Name",
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "is_read_only": {
+            "const": true,
+            "default": true,
+            "title": "Is Read Only",
+            "type": "boolean"
+          },
+          "parcels": {
+            "items": {
+              "$ref": "#/components/schemas/DemoParcel"
+            },
+            "title": "Parcels",
+            "type": "array"
+          },
+          "region_label": {
+            "title": "Region Label",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "seed_notice": {
+            "title": "Seed Notice",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "farm_name",
+          "region_label",
+          "seed_notice",
+          "generated_at",
+          "request_id",
+          "parcels"
+        ],
+        "title": "DemoWorkspaceResponse",
+        "type": "object"
+      },
+      "EpistemicBadge": {
+        "description": "Canonical 6-value UI epistemic badge states from PROVENANCE_CONTRACT.md.",
+        "enum": [
+          "ESTIMATED",
+          "MEASURED",
+          "SYNTHETIC",
+          "PROVISIONAL",
+          "INSUFFICIENT_INPUTS",
+          "UNAVAILABLE"
+        ],
+        "title": "EpistemicBadge",
+        "type": "string"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -126,6 +979,60 @@
           "error"
         ],
         "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "ForgotPasswordRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "ForgotPasswordRequest",
+        "type": "object"
+      },
+      "GenericMessageResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "GenericMessageResponse",
+        "type": "object"
+      },
+      "GeoPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lon"
+        ],
+        "title": "GeoPoint",
         "type": "object"
       },
       "HealthResponse": {
@@ -185,6 +1092,41 @@
           "adapters"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "LoginRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest",
+        "type": "object"
+      },
+      "LogoutResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "const": "logged_out",
+            "default": "logged_out",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "LogoutResponse",
         "type": "object"
       },
       "MethodologyFormula": {
@@ -307,6 +1249,355 @@
         "title": "MethodologyResponse",
         "type": "object"
       },
+      "ObservedTimeRange": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "ObservedTimeRange",
+        "type": "object"
+      },
+      "PreferredUnits": {
+        "description": "Supported user measurement unit systems.",
+        "enum": [
+          "metric",
+          "imperial"
+        ],
+        "title": "PreferredUnits",
+        "type": "string"
+      },
+      "ProvenanceEnvelope": {
+        "additionalProperties": false,
+        "description": "Mandatory scientific provenance envelope attached to every agronomic output.",
+        "properties": {
+          "advisory_boundary_note": {
+            "title": "Advisory Boundary Note",
+            "type": "string"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "data_kind": {
+            "$ref": "#/components/schemas/DataKind"
+          },
+          "epistemic_badge": {
+            "$ref": "#/components/schemas/EpistemicBadge"
+          },
+          "method_name": {
+            "title": "Method Name",
+            "type": "string"
+          },
+          "method_version": {
+            "title": "Method Version",
+            "type": "string"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ObservedTimeRange"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "resampling_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resampling Method"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "source_citation": {
+            "title": "Source Citation",
+            "type": "string"
+          },
+          "source_identifier": {
+            "title": "Source Identifier",
+            "type": "string"
+          },
+          "source_name": {
+            "title": "Source Name",
+            "type": "string"
+          },
+          "spatial_resolution_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spatial Resolution M"
+          },
+          "uncertainty": {
+            "$ref": "#/components/schemas/UncertaintySpec"
+          }
+        },
+        "required": [
+          "data_kind",
+          "epistemic_badge",
+          "source_name",
+          "source_identifier",
+          "source_citation",
+          "retrieved_at",
+          "observed_at",
+          "method_name",
+          "method_version",
+          "uncertainty",
+          "advisory_boundary_note"
+        ],
+        "title": "ProvenanceEnvelope",
+        "type": "object"
+      },
+      "ProvenancedResponse_DemoAdvisoryData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DemoAdvisoryData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[DemoAdvisoryData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_DemoSatellitePassData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DemoSatellitePassData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[DemoSatellitePassData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_DemoSoilBaselineData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DemoSoilBaselineData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[DemoSoilBaselineData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_DemoSoilLabAssayData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DemoSoilLabAssayData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[DemoSoilLabAssayData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_DemoWaterBalanceData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DemoWaterBalanceData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[DemoWaterBalanceData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_DemoWeatherSummaryData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DemoWeatherSummaryData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[DemoWeatherSummaryData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_str_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "title": "Data",
+            "type": "string"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[str]",
+        "type": "object"
+      },
+      "RegisterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 10,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "display_name",
+          "password"
+        ],
+        "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RegisterResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "const": "verification_sent",
+            "default": "verification_sent",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "email"
+        ],
+        "title": "RegisterResponse",
+        "type": "object"
+      },
+      "ResendVerificationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "ResendVerificationRequest",
+        "type": "object"
+      },
+      "ResetPasswordRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "new_password": {
+            "maxLength": 128,
+            "minLength": 10,
+            "title": "New Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 256,
+            "minLength": 16,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "title": "ResetPasswordRequest",
+        "type": "object"
+      },
       "StorageHealth": {
         "additionalProperties": false,
         "description": "Non-secret storage health check output.",
@@ -342,6 +1633,331 @@
         "title": "StorageHealth",
         "type": "object"
       },
+      "SvgCoordinate": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "SvgCoordinate",
+        "type": "object"
+      },
+      "UncertaintyBounds": {
+        "additionalProperties": false,
+        "properties": {
+          "lower": {
+            "title": "Lower",
+            "type": "number"
+          },
+          "upper": {
+            "title": "Upper",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lower",
+          "upper"
+        ],
+        "title": "UncertaintyBounds",
+        "type": "object"
+      },
+      "UncertaintySpec": {
+        "additionalProperties": false,
+        "properties": {
+          "metric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric"
+          },
+          "missing_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Days"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "valid_pixel_fraction": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Pixel Fraction"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "$ref": "#/components/schemas/UncertaintyBounds"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "title": "UncertaintySpec",
+        "type": "object"
+      },
+      "UpdateProfileRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "currency_code": {
+            "anyOf": [
+              {
+                "maxLength": 3,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency Code"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "preferred_units": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferredUnits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "UpdateProfileRequest",
+        "type": "object"
+      },
+      "UserProfileResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "email_verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Verified At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "locale": {
+            "title": "Locale",
+            "type": "string"
+          },
+          "preferred_units": {
+            "$ref": "#/components/schemas/PreferredUnits"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "email_verified_at",
+          "preferred_units",
+          "currency_code",
+          "locale",
+          "created_at"
+        ],
+        "title": "UserProfileResponse",
+        "type": "object"
+      },
+      "UserSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "email_verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Verified At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "locale": {
+            "title": "Locale",
+            "type": "string"
+          },
+          "preferred_units": {
+            "$ref": "#/components/schemas/PreferredUnits"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "email_verified_at",
+          "preferred_units",
+          "currency_code",
+          "locale",
+          "created_at"
+        ],
+        "title": "UserSummary",
+        "type": "object"
+      },
+      "VerifyEmailRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 256,
+            "minLength": 16,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "VerifyEmailRequest",
+        "type": "object"
+      },
+      "VerifyEmailResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "const": "verified",
+            "default": "verified",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "VerifyEmailResponse",
+        "type": "object"
+      },
       "WorkerQueueStats": {
         "additionalProperties": false,
         "properties": {
@@ -371,6 +1987,12 @@
         "title": "WorkerQueueStats",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -380,6 +2002,475 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Authenticate with email and password, issuing a JWT and HttpOnly refresh cookie",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout_api_v1_auth_logout_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Revoke the active refresh session and clear the refresh cookie",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password/forgot": {
+      "post": {
+        "operationId": "forgot_password_api_v1_auth_password_forgot_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericMessageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Request a password reset email without disclosing account existence",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password/reset": {
+      "post": {
+        "operationId": "reset_password_api_v1_auth_password_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericMessageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Reset password with a single-use token and revoke all active refresh sessions",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "refresh_session_api_v1_auth_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Rotate the HttpOnly refresh cookie and return a fresh access token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "register_api_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Register a new LoamGrid account and send a single-use verification email",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/resend-verification": {
+      "post": {
+        "operationId": "resend_verification_api_v1_auth_resend_verification_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendVerificationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericMessageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Resend a verification link for an unverified account without enumerating emails",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/verify": {
+      "post": {
+        "operationId": "verify_email_api_v1_auth_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyEmailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Consume a single-use email verification token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/demo/workspace": {
+      "get": {
+        "operationId": "get_demo_workspace_api_v1_demo_workspace_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoWorkspaceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Return zero-login read-only seeded demonstration workspace with full provenance",
+        "tags": [
+          "demo"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "get_health_api_v1_health_get",
@@ -418,6 +2509,96 @@
         "summary": "Check PostGIS, Alembic, SeaweedFS object store, and worker queue health",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "operationId": "get_me_api_v1_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Return the authenticated user's profile and unit preferences",
+        "tags": [
+          "profile"
+        ]
+      },
+      "patch": {
+        "operationId": "update_me_api_v1_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update display name, measurement units, currency code, or locale",
+        "tags": [
+          "profile"
         ]
       }
     },

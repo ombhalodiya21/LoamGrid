@@ -43,28 +43,30 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] `vitest` (22/22 tests including WCAG AA contrast & anti-slop scan), `tsc --noEmit`, `eslint .`, `next build`, and `scripts/check.ps1` pass with zero OpenAPI drift. *(Domain table migrations for the 36-table schema land incrementally with Phases 4–14.)*
 
-### Phase 4: Authentication, Multi-Farm RBAC, BOLA & Quotas
+### Phase 4: Authentication, Email Verification, Sessions & Public Demo Sandbox
 - **Deliverables:**
-  - [ ] Argon2id signup/login/refresh/logout, email verification (`EmailAdapter`), password reset
-  - [ ] `farms`, `farm_memberships`, `farm_quotas`, and centralized `require_farm_role` BOLA dependency
-  - [ ] Standardized error handler returning all 9 canonical error codes (`400`–`503`)
+  - [x] Alembic migration `0002_auth_identity_and_audit` (`users`, `auth_sessions`, `email_tokens`, `audit_events` with nullable `farm_id` reserved for Phase 5)
+  - [x] Argon2id signup/login/refresh/logout, single-use `EmailAdapter` verification & password reset tokens, rotating `HttpOnly` refresh cookies with `family_id` reuse detection, CSRF/Origin guards, and zero-Redis rate limiting
+  - [x] Profile API (`GET`/`PATCH /api/v1/me`) and zero-login seeded Public Demo (`/api/v1/demo/workspace`) returning canonical `ProvenanceEnvelope` payloads
+  - [x] Light Editorial Landing Page (`/`), `/status` Diagnostics, `/demo` Public Demo Sandbox, split-screen Auth routes (`/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`), protected `/app` shell, and `/app/settings/profile`
+- **Exit Gate (Verified):**
+  - [x] `pytest` security/profile/demo/migration suite (26 passed, 1 live-integration skipped), Vitest (52 passed), and 4-viewport Playwright layout smoke suite (28 passed) pass with zero OpenAPI/TypeScript drift.
+
+### Phase 5: Multi-Farm RBAC, BOLA & Quotas (Next)
+- **Deliverables:**
+  - [ ] `farms`, `farm_memberships`, `farm_invitations`, `farm_quotas`, `audit_events.farm_id` FK, and centralized `require_farm_role` BOLA dependency
+  - [ ] Standardized error handler returning all 9 canonical error codes (`400`–`503`) across farm-scoped routes
 - **Exit Gate:**
   - [ ] Negative BOLA `pytest` suite confirms cross-farm access returns `404 not_found` / `403 insufficient_scope`; quota ceiling tests return `422 quota_exceeded`.
 
-### Phase 5: Parcel GIS, Permanent Farm Features & Daylight Map Shell
+### Phase 6: Parcel GIS, Permanent Farm Features & Daylight Map Shell
 - **Deliverables:**
   - [ ] Parcel CRUD + GeoJSON/KML upload + topology validation (`400 invalid_geometry`) + geodesic ha/perimeter calculation
   - [ ] `farm_features` CRUD (borewells, ponds, canals, pump houses, tracks, structures, hazards)
   - [ ] 3-zone desktop daylight map workspace (`>= 70%` canvas, MapLibre GL JS + PMTiles, 12-color palette, corner lanes, shortcuts `D`, `F`, `/`, `Esc`)
+  - [ ] Global `crop_presets` seed catalog + `seasons` CRUD (`planned`, `active`, `harvested`, `fallow`)
 - **Exit Gate:**
   - [ ] Authenticated user draws and saves a parcel + farm feature in under 60 seconds; Playwright verifies zero control overlap and strict light-mode styling.
-
-### Phase 6: Crop Presets, Seasons & Zero-Login Public Demo
-- **Deliverables:**
-  - [ ] Global `crop_presets` seed catalog + `seasons` CRUD (`planned`, `active`, `harvested`, `fallow`)
-  - [ ] Zero-login `/demo` workspace seeded with multi-parcel reference farm, indices, soil comparison, and synthetic telemetry
-- **Exit Gate:**
-  - [ ] `/demo` renders full interactive workspace without authentication and blocks mutating API calls cleanly.
 
 ### Phase 7: Copernicus Sentinel-2 L2A Worker & Clipped WebP Overlays
 - **Deliverables:**

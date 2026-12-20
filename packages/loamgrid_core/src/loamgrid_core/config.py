@@ -13,6 +13,9 @@ AppEnv = Literal["local", "staging", "production"]
 JobDispatchMode = Literal["postgres_poll", "github_dispatch"]
 RasterDeliveryMode = Literal["webp_overlay", "titiler"]
 EmailProvider = Literal["smtp", "resend"]
+CookieSameSite = Literal["lax", "none", "strict"]
+
+LOCAL_DEV_JWT_SECRET = "loamgrid-local-dev-jwt-secret-key-min-32-chars-change-in-prod"
 
 
 class Settings(BaseSettings):
@@ -57,6 +60,17 @@ class Settings(BaseSettings):
     EMAIL_FROM: str = "noreply@loamgrid.local"
     RESEND_API_KEY: SecretStr | None = None
 
+    JWT_SECRET_KEY: SecretStr | None = None
+    JWT_ACCESS_TTL_MINUTES: int = Field(default=15, ge=1, le=1440)
+    REFRESH_TOKEN_TTL_DAYS: int = Field(default=14, ge=1, le=90)
+    EMAIL_VERIFY_TTL_HOURS: int = Field(default=24, ge=1, le=168)
+    PASSWORD_RESET_TTL_MINUTES: int = Field(default=60, ge=5, le=1440)
+    WEB_BASE_URL: str = "http://localhost:3000"
+    AUTH_COOKIE_NAME: str = "loamgrid_refresh"
+    AUTH_COOKIE_SAMESITE: CookieSameSite = "lax"
+    AUTH_COOKIE_SECURE: bool = False
+    AUTH_COOKIE_DOMAIN: str | None = None
+
     CORS_ALLOW_ORIGINS: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     @field_validator("DATABASE_URL", "DATABASE_DIRECT_URL")
@@ -68,12 +82,20 @@ class Settings(BaseSettings):
             raise ValueError("Database URL must use the 'postgresql+psycopg://' driver scheme.")
         return value
 
-    @field_validator("S3_INTERNAL_ENDPOINT_URL", "S3_PUBLIC_ENDPOINT_URL")
+    @field_validator("S3_INTERNAL_ENDPOINT_URL", "S3_PUBLIC_ENDPOINT_URL", "WEB_BASE_URL")
     @classmethod
     def _validate_http_url(cls, value: str) -> str:
         if not value.startswith(("http://", "https://")):
-            raise ValueError("S3 endpoint URL must start with http:// or https://.")
+            raise ValueError("URL must start with http:// or https://.")
         return value.rstrip("/")
+
+    @field_validator("AUTH_COOKIE_DOMAIN", mode="before")
+    @classmethod
+    def _normalize_cookie_domain(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        stripped = str(value).strip()
+        return stripped or None
 
     @field_validator("CORS_ALLOW_ORIGINS", mode="before")
     @classmethod
@@ -99,7 +121,7 @@ class Settings(BaseSettings):
         return origins
 
     @model_validator(mode="after")
-    def _validate_adapter_requirements(self) -> Settings:
+    def _validate_adapter_and_auth_requirements(self) -> Settings:
         if self.JOB_DISPATCH_MODE == "github_dispatch" and (
             not self.GITHUB_DISPATCH_REPO or not self.GITHUB_DISPATCH_TOKEN
         ):
@@ -111,7 +133,28 @@ class Settings(BaseSettings):
             raise ValueError("TITILER_URL is required when RASTER_DELIVERY_MODE='titiler'.")
         if self.EMAIL_PROVIDER == "resend" and not self.RESEND_API_KEY:
             raise ValueError("RESEND_API_KEY is required when EMAIL_PROVIDER='resend'.")
+
+        if self.JWT_SECRET_KEY is None:
+            if self.APP_ENV == "local":
+                self.JWT_SECRET_KEY = SecretStr(LOCAL_DEV_JWT_SECRET)
+            else:
+                raise ValueError(
+                    "JWT_SECRET_KEY is required when APP_ENV is 'staging' or 'production'."
+                )
+        elif len(self.JWT_SECRET_KEY.get_secret_value()) < 32:
+            raise ValueError("JWT_SECRET_KEY must be at least 32 characters.")
+
+        if self.APP_ENV != "local" or self.AUTH_COOKIE_SAMESITE == "none":
+            self.AUTH_COOKIE_SECURE = True
+
         return self
+
+    @property
+    def effective_jwt_secret(self) -> str:
+        """Return validated JWT HS256 signing secret."""
+        if self.JWT_SECRET_KEY is None:
+            raise ValueError("JWT_SECRET_KEY is not configured.")
+        return self.JWT_SECRET_KEY.get_secret_value()
 
     @property
     def effective_direct_database_url(self) -> str:

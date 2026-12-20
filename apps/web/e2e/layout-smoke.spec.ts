@@ -1,0 +1,652 @@
+// Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+import { expect, test, type Page } from "@playwright/test";
+
+const VIEWPORTS = [
+  { name: "desktop-1440", width: 1440, height: 900 },
+  { name: "laptop-1280", width: 1280, height: 800 },
+  { name: "tablet-768", width: 768, height: 1024 },
+  { name: "mobile-390", width: 390, height: 844 },
+] as const;
+
+const MOCK_HEALTH_PAYLOAD = {
+  status: "healthy",
+  version: "0.2.0",
+  environment: "test",
+  request_id: "req-e2e-health-001",
+  timestamp_utc: "2026-12-20T04:00:00Z",
+  database: {
+    healthy: true,
+    detail: "ok",
+    postgis_version: "3.5 USE_GEOS=1",
+    alembic_revision: "0002_auth_identity_and_audit",
+  },
+  storage: {
+    healthy: true,
+    detail: "ok",
+    bucket: "loamgrid-dev",
+    internal_endpoint: "http://seaweedfs:8333",
+    public_endpoint: "http://localhost:8333",
+  },
+  worker_queue: {
+    queued: 0,
+    running: 0,
+    dead_letter: 0,
+    detail: "ok",
+  },
+  adapters: {
+    storage: "s3_seaweedfs",
+    jobs: "postgres_worker_loop",
+    raster: "presigned_s3_overlay",
+    email: "smtp_mailpit",
+  },
+};
+
+const MOCK_METHODOLOGY_PAYLOAD = {
+  version: "0.2.0",
+  request_id: "req-e2e-meth-001",
+  timestamp_utc: "2026-12-20T04:00:00Z",
+  formulas: [
+    {
+      id: "ndmi",
+      name: "Normalized Difference Moisture Index (NDMI)",
+      category: "remote_sensing",
+      formula: "(B08 - B11) / (B08 + B11)",
+      method_version: "ndmi-scl-v1.0.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 20,
+      resampling_note: "B11 SWIR band has 20 m native resolution.",
+      assumptions: ["Excluded SCL classes: 0, 1, 3, 8, 9, 10, 11."],
+      limitations: ["Canopy water indicator only; verify anomalies in-field."],
+    },
+  ],
+  attributions: [
+    {
+      provider: "Copernicus Sentinel-2 L2A",
+      attribution: "Contains modified Copernicus Sentinel data [2026].",
+      license: "Open Access",
+      terms_note: "ESA/Copernicus do not endorse derivative outputs.",
+    },
+  ],
+  advisory_boundary:
+    "Decision-support estimates only; never replace physical field inspection.",
+};
+
+const MOCK_DEMO_PAYLOAD = {
+  workspace_id: "demo-valley-view-001",
+  farm_name: "Valley View Demonstration Farm",
+  region_label: "Semi-Arid Loam Bench · 22.30° N, 70.80° E",
+  is_read_only: true,
+  seed_notice: "Seeded read-only demonstration dataset.",
+  generated_at: "2026-12-18T06:15:00Z",
+  request_id: "req-e2e-demo-001",
+  parcels: [
+    {
+      parcel_id: "demo-north-block",
+      name: "North Block",
+      code: "VV-NB-01",
+      area_ha: 18.4,
+      perimeter_m: 1742,
+      crop_name: "Winter Wheat",
+      growth_stage: "Heading (Zadoks 55)",
+      previous_crop: "Soybean",
+      crop_color_hex: "#D9A441",
+      status_tone: "inspect",
+      centroid: { lat: 22.3048, lon: 70.8024 },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[[70.8, 22.3], [70.81, 22.3], [70.81, 22.31], [70.8, 22.3]]],
+        svg_preview_points: [
+          { x: 24, y: 28 },
+          { x: 184, y: 20 },
+          { x: 196, y: 132 },
+          { x: 16, y: 140 },
+        ],
+      },
+      satellite_passes: [
+        {
+          data: {
+            scene_id: "S2A_MSIL2A_20261214T053211_N0511_R105_T43QCG_20261214T084112",
+            index_code: "NDMI",
+            formula: "(B08 - B11) / (B08 + B11)",
+            status: "ready",
+            mean: 0.241,
+            p10: 0.149,
+            p90: 0.338,
+            cloud_cover_pct: 8.0,
+            valid_pixel_fraction: 0.92,
+            pixel_count_total: 1840,
+            pixel_count_valid: 1693,
+            scl_rule_version: "scl-v1.0.0",
+          },
+          provenance: {
+            data_kind: "satellite_derived",
+            epistemic_badge: "ESTIMATED",
+            source_name: "Copernicus Sentinel-2 L2A (Microsoft Planetary Computer STAC)",
+            source_identifier: "S2A_MSIL2A_20261214T053211_N0511_R105_T43QCG_20261214T084112",
+            source_citation: "Contains modified Copernicus Sentinel data [2026].",
+            retrieved_at: "2026-12-18T06:15:00Z",
+            observed_at: "2026-12-14T05:32:11Z",
+            method_name: "Sentinel-2 L2A NDMI with SCL cloud/shadow masking",
+            method_version: "ndmi-scl-v1.0.0",
+            spatial_resolution_m: 20,
+            resampling_method: "bilinear",
+            uncertainty: {
+              metric: "iqr",
+              value: 0.189,
+              unit: "index_units",
+              valid_pixel_fraction: 0.92,
+              missing_days: null,
+              notes: "B11 SWIR band has 20 m native resolution.",
+            },
+            assumptions: ["Excluded SCL classes: 0, 1, 3, 8, 9, 10, 11."],
+            missing_inputs: [],
+            advisory_boundary_note: "Canopy water indicator only.",
+          },
+        },
+      ],
+      weather_summary: {
+        data: {
+          window_label: "2026-12-12 to 2026-12-18",
+          total_precip_mm: 5.4,
+          mean_et0_mm_day: 3.47,
+          spray_window_note: "4 favorable days",
+          days: [
+            {
+              date: "2026-12-18",
+              temp_min_c: 10.8,
+              temp_max_c: 22.1,
+              precip_mm: 0.0,
+              wind_max_ms: 2.6,
+              et0_mm: 3.2,
+              spray_window: "favorable",
+            },
+          ],
+        },
+        provenance: {
+          data_kind: "forecast",
+          epistemic_badge: "ESTIMATED",
+          source_name: "Open-Meteo",
+          source_identifier: "om-north",
+          source_citation: "Weather data by Open-Meteo.com",
+          retrieved_at: "2026-12-18T06:15:00Z",
+          observed_at: "2026-12-18T00:00:00Z",
+          method_name: "NWP forecast",
+          method_version: "weather-v1.0.0",
+          spatial_resolution_m: 11000,
+          resampling_method: "nearest_grid_cell",
+          uncertainty: {
+            metric: "missing_days",
+            value: 0,
+            unit: "days",
+            valid_pixel_fraction: null,
+            missing_days: 0,
+            notes: null,
+          },
+          assumptions: [],
+          missing_inputs: [],
+          advisory_boundary_note: "Verify wind on-site.",
+        },
+      },
+      water_balance: {
+        data: {
+          status: "ready",
+          crop_kc_mid: 1.15,
+          soil_awc_mm_per_m: 150,
+          latest_et0_mm: 3.2,
+          latest_etc_mm: 3.68,
+          latest_depletion_mm: 34.2,
+          latest_gdd_cumulative: 486.5,
+          daily_series: [],
+        },
+        provenance: {
+          data_kind: "reanalysis",
+          epistemic_badge: "ESTIMATED",
+          source_name: "NASA POWER",
+          source_identifier: "wb-north",
+          source_citation: "NASA LaRC POWER",
+          retrieved_at: "2026-12-18T06:15:00Z",
+          observed_at: "2026-12-18T00:00:00Z",
+          method_name: "FAO-56",
+          method_version: "fao56-wb-v1.0.0",
+          spatial_resolution_m: 50000,
+          resampling_method: "nearest_grid_cell",
+          uncertainty: {
+            metric: "rmse",
+            value: 3.2,
+            unit: "mm",
+            valid_pixel_fraction: null,
+            missing_days: 0,
+            notes: null,
+          },
+          assumptions: [],
+          missing_inputs: [],
+          advisory_boundary_note: "Estimate only.",
+        },
+      },
+      soil_baseline: {
+        data: {
+          source_scale_m: 250,
+          horizons: [
+            {
+              depth_interval_cm: "0-5",
+              soc_q05_g_kg: 5.4,
+              soc_q50_g_kg: 8.9,
+              soc_q95_g_kg: 14.2,
+              ph_q50: 7.4,
+              clay_pct_q50: 32.5,
+            },
+          ],
+        },
+        provenance: {
+          data_kind: "global_model",
+          epistemic_badge: "ESTIMATED",
+          source_name: "ISRIC SoilGrids v2.0",
+          source_identifier: "sg-north",
+          source_citation: "SoilGrids v2.0 CC BY 4.0",
+          retrieved_at: "2026-12-18T06:15:00Z",
+          observed_at: "2021-01-01T00:00:00Z",
+          method_name: "QRF 250 m",
+          method_version: "soilgrids-v2.0",
+          spatial_resolution_m: 250,
+          resampling_method: "bilinear",
+          uncertainty: {
+            metric: "q05_q95_interval",
+            value: { lower: 5.4, upper: 14.2 },
+            unit: "g/kg",
+            valid_pixel_fraction: null,
+            missing_days: null,
+            notes: null,
+          },
+          assumptions: [],
+          missing_inputs: [],
+          advisory_boundary_note: "Not a lab assay.",
+        },
+      },
+      soil_lab_assay: {
+        data: {
+          sample_code: "VV-LAB-2026-014",
+          sampled_on: "2026-11-24",
+          depth_interval_cm: "0-15 cm",
+          lab_name: "Regional Soil Lab",
+          analytical_method: "Walkley-Black",
+          soc_g_kg: 11.8,
+          ph_h2o: 7.2,
+          available_p_mg_kg: 24.6,
+        },
+        provenance: {
+          data_kind: "lab_measured",
+          epistemic_badge: "MEASURED",
+          source_name: "Field Soil Laboratory Assay",
+          source_identifier: "VV-LAB-2026-014",
+          source_citation: "Certificate VV-LAB-2026-014",
+          retrieved_at: "2026-12-18T06:15:00Z",
+          observed_at: "2026-11-24T08:30:00Z",
+          method_name: "Walkley-Black",
+          method_version: "lab-assay-v1.0.0",
+          spatial_resolution_m: null,
+          resampling_method: null,
+          uncertainty: {
+            metric: "std_dev",
+            value: 0.35,
+            unit: "g/kg",
+            valid_pixel_fraction: null,
+            missing_days: null,
+            notes: null,
+          },
+          assumptions: [],
+          missing_inputs: [],
+          advisory_boundary_note: "Measured sample.",
+        },
+      },
+      soil_moisture_comparison: {
+        dates: ["Dec 08", "Dec 10", "Dec 12", "Dec 14", "Dec 16", "Dec 18"],
+        modeled_vwc_pct: [27.5, 26.2, 25.0, 23.8, 22.4, 24.9],
+        measured_vwc_pct: [28.1, 26.9, 25.4, 23.2, 21.8, 26.4],
+        modeled_provenance: {
+          data: "FAO-56",
+          provenance: {
+            data_kind: "reanalysis",
+            epistemic_badge: "ESTIMATED",
+            source_name: "FAO-56",
+            source_identifier: "fao56-nb",
+            source_citation: "NASA POWER",
+            retrieved_at: "2026-12-18T06:15:00Z",
+            observed_at: "2026-12-18T00:00:00Z",
+            method_name: "FAO-56",
+            method_version: "fao56-wb-v1.0.0",
+            spatial_resolution_m: null,
+            resampling_method: null,
+            uncertainty: {
+              metric: "rmse",
+              value: 1.8,
+              unit: "%",
+              valid_pixel_fraction: null,
+              missing_days: 0,
+              notes: null,
+            },
+            assumptions: [],
+            missing_inputs: [],
+            advisory_boundary_note: "Modeled.",
+          },
+        },
+        measured_provenance: {
+          data: "Probe",
+          provenance: {
+            data_kind: "observed",
+            epistemic_badge: "MEASURED",
+            source_name: "Field Probe",
+            source_identifier: "probe-nb",
+            source_citation: "Demo instrumentation",
+            retrieved_at: "2026-12-18T06:15:00Z",
+            observed_at: "2026-12-18T00:00:00Z",
+            method_name: "Capacitance probe",
+            method_version: "field-probe-v1.0.0",
+            spatial_resolution_m: null,
+            resampling_method: null,
+            uncertainty: {
+              metric: "sensor_accuracy",
+              value: 0.9,
+              unit: "%",
+              valid_pixel_fraction: null,
+              missing_days: 0,
+              notes: null,
+            },
+            assumptions: [],
+            missing_inputs: [],
+            advisory_boundary_note: "Measured.",
+          },
+        },
+      },
+      advisories: [
+        {
+          data: {
+            advisory_id: "adv-north-ndmi-01",
+            severity: "inspect",
+            title: "Inspect irrigation line on North Block",
+            summary: "NDMI declined along eastern lateral.",
+            rule_code: "ndmi_drop_plus_depletion_v1",
+            thresholds: ["NDMI delta <= -0.050"],
+            linked_scene_id: "S2A_MSIL2A_20261214T053211_N0511_R105_T43QCG_20261214T084112",
+            linked_metric_delta: "NDMI -0.068",
+          },
+          provenance: {
+            data_kind: "satellite_derived",
+            epistemic_badge: "PROVISIONAL",
+            source_name: "LoamGrid Uncalibrated Screening Rule Engine",
+            source_identifier: "S2A_MSIL2A_20261214T053211_N0511_R105_T43QCG_20261214T084112",
+            source_citation: "Contains modified Copernicus Sentinel data [2026].",
+            retrieved_at: "2026-12-18T06:15:00Z",
+            observed_at: "2026-12-14T05:32:11Z",
+            method_name: "Uncalibrated NDMI screening",
+            method_version: "advisory-screen-v1.0.0",
+            spatial_resolution_m: 20,
+            resampling_method: "bilinear",
+            uncertainty: {
+              metric: "valid_pixel_fraction",
+              value: 0.92,
+              unit: "fraction",
+              valid_pixel_fraction: 0.92,
+              missing_days: 0,
+              notes: null,
+            },
+            assumptions: [],
+            missing_inputs: [],
+            advisory_boundary_note: "PROVISIONAL uncalibrated regional screening rule.",
+          },
+        },
+      ],
+      scouting_logs: [],
+    },
+  ],
+};
+
+async function installApiMocks(page: Page) {
+  await page.route("**/api/v1/health", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(MOCK_HEALTH_PAYLOAD),
+    });
+  });
+  await page.route("**/api/v1/methodology", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(MOCK_METHODOLOGY_PAYLOAD),
+    });
+  });
+  await page.route("**/api/v1/demo/workspace", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(MOCK_DEMO_PAYLOAD),
+    });
+  });
+}
+
+async function assertZeroHorizontalOverflow(page: Page, contextLabel: string) {
+  const overflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(
+    overflow.scrollWidth,
+    `${contextLabel}: horizontal overflow (${overflow.scrollWidth} > ${overflow.innerWidth})`,
+  ).toBeLessThanOrEqual(overflow.innerWidth);
+}
+
+async function assertZeroSiblingOverlaps(page: Page, contextLabel: string) {
+  const collisions = await page.evaluate(() => {
+    const groups: Element[][] = [];
+
+    document
+      .querySelectorAll("header, header > div, section.grid, .grid")
+      .forEach((container) => {
+        const children = Array.from(container.children).filter((el) => {
+          const style = window.getComputedStyle(el);
+          if (
+            style.display === "none" ||
+            style.visibility === "hidden" ||
+            style.position === "fixed" ||
+            style.position === "absolute"
+          ) {
+            return false;
+          }
+          const rect = el.getBoundingClientRect();
+          return rect.width > 1 && rect.height > 1;
+        });
+        if (children.length > 1) {
+          groups.push(children);
+        }
+      });
+
+    const headerActions = Array.from(
+      document.querySelectorAll("header a, header button"),
+    ).filter((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.width > 1 && rect.height > 1;
+    });
+    if (headerActions.length > 1) {
+      groups.push(headerActions);
+    }
+
+    const found: string[] = [];
+    const tolerance = 1;
+
+    for (const siblings of groups) {
+      for (let i = 0; i < siblings.length; i += 1) {
+        const a = siblings[i]!;
+        const ra = a.getBoundingClientRect();
+        for (let j = i + 1; j < siblings.length; j += 1) {
+          const b = siblings[j]!;
+          if (a.contains(b) || b.contains(a)) continue;
+          const rb = b.getBoundingClientRect();
+          const overlapW = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+          const overlapH = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+          if (overlapW > tolerance && overlapH > tolerance) {
+            found.push(
+              `${a.tagName}.${a.className.toString().slice(0, 30)} overlaps ${b.tagName}.${b.className.toString().slice(0, 30)} by ${Math.round(overlapW)}x${Math.round(overlapH)}px`,
+            );
+          }
+        }
+      }
+    }
+
+    return found;
+  });
+
+  expect(collisions, `${contextLabel}: sibling collisions detected`).toEqual([]);
+}
+
+function attachConsoleGuards(page: Page) {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  const hydrationWarnings: string[] = [];
+
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") {
+      consoleErrors.push(msg.text());
+    } else if (
+      msg.type() === "warning" &&
+      /hydrat|did not match|mismatch/i.test(msg.text())
+    ) {
+      hydrationWarnings.push(msg.text());
+    }
+  });
+
+  return {
+    assertClean() {
+      expect(pageErrors, "uncaught page errors").toEqual([]);
+      expect(consoleErrors, "console.error calls").toEqual([]);
+      expect(hydrationWarnings, "hydration warnings").toEqual([]);
+    },
+  };
+}
+
+for (const vp of VIEWPORTS) {
+  test.describe(`Layout smoke @ ${vp.name} (${vp.width}x${vp.height})`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    test("renders light editorial / cleanly and toggles MethodologyDrawer", async ({ page }) => {
+      const guard = attachConsoleGuards(page);
+      await installApiMocks(page);
+      await page.goto("/", { waitUntil: "networkidle" });
+
+      await expect(
+        page.getByRole("heading", {
+          name: /Know what to inspect next/i,
+        }),
+      ).toBeVisible();
+      await assertZeroHorizontalOverflow(page, `/ @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/ @ ${vp.name}`);
+
+      await page.keyboard.press("m");
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toBeVisible();
+      await expect(drawer.getByText("Methodology & Provenance Registry")).toBeVisible();
+      await assertZeroHorizontalOverflow(page, `/ drawer @ ${vp.name}`);
+
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      guard.assertClean();
+    });
+
+    test("renders /demo without login redirect and opens ProvenancePopover cleanly", async ({
+      page,
+    }) => {
+      const guard = attachConsoleGuards(page);
+      await installApiMocks(page);
+      await page.goto("/demo", { waitUntil: "networkidle" });
+
+      expect(page.url()).toContain("/demo");
+      await expect(
+        page.getByText("Public Demo Workspace · Seeded Read-Only Data").first(),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Inspect irrigation line on North Block"),
+      ).toBeVisible();
+      await assertZeroHorizontalOverflow(page, `/demo @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/demo @ ${vp.name}`);
+
+      const methodButtons = page.getByRole("button", { name: "Method", exact: true });
+      await methodButtons.first().click();
+
+      const popover = page.getByRole("dialog");
+      await expect(popover).toBeVisible();
+      await expect(
+        popover.getByText(
+          /S2A_MSIL2A_20261214T053211_N0511_R105_T43QCG_20261214T084112/,
+        ),
+      ).toBeVisible();
+
+      const popoverBox = await popover.boundingBox();
+      expect(popoverBox).not.toBeNull();
+      expect(popoverBox!.x).toBeGreaterThanOrEqual(0);
+      expect(popoverBox!.x + popoverBox!.width).toBeLessThanOrEqual(vp.width);
+      await assertZeroHorizontalOverflow(page, `/demo popover @ ${vp.name}`);
+
+      await page.keyboard.press("Escape");
+      await expect(popover).toBeHidden();
+      guard.assertClean();
+    });
+
+    for (const authRoute of ["/login", "/signup", "/forgot-password"] as const) {
+      test(`renders ${authRoute} without overflow or sibling overlaps`, async ({ page }) => {
+        const guard = attachConsoleGuards(page);
+        await installApiMocks(page);
+        await page.goto(authRoute, { waitUntil: "networkidle" });
+
+        await assertZeroHorizontalOverflow(page, `${authRoute} @ ${vp.name}`);
+        await assertZeroSiblingOverlaps(page, `${authRoute} @ ${vp.name}`);
+        guard.assertClean();
+      });
+    }
+
+    test("renders /status diagnostics cleanly and toggles MethodologyDrawer", async ({ page }) => {
+      const guard = attachConsoleGuards(page);
+      await installApiMocks(page);
+      await page.goto("/status", { waitUntil: "networkidle" });
+
+      await expect(page.getByText("Control Plane Health")).toBeVisible();
+      await assertZeroHorizontalOverflow(page, `/status @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/status @ ${vp.name}`);
+
+      await page.keyboard.press("m");
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      guard.assertClean();
+    });
+
+    test("renders /design-system cleanly and opens ProvenancePopover without clipping", async ({
+      page,
+    }) => {
+      const guard = attachConsoleGuards(page);
+      await installApiMocks(page);
+      await page.goto("/design-system", { waitUntil: "networkidle" });
+
+      await expect(
+        page.getByText("4. Canonical Provenance Contracts (PROVENANCE_CONTRACT.md)"),
+      ).toBeVisible();
+      await assertZeroHorizontalOverflow(page, `/design-system @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/design-system @ ${vp.name}`);
+
+      const methodButtons = page.getByRole("button", { name: "Method", exact: true });
+      await methodButtons.first().click();
+
+      const popover = page.getByRole("dialog");
+      await expect(popover).toBeVisible();
+      const popoverBox = await popover.boundingBox();
+      expect(popoverBox).not.toBeNull();
+      expect(popoverBox!.x).toBeGreaterThanOrEqual(0);
+      expect(popoverBox!.x + popoverBox!.width).toBeLessThanOrEqual(vp.width);
+
+      await page.keyboard.press("Escape");
+      await expect(popover).toBeHidden();
+      guard.assertClean();
+    });
+  });
+}

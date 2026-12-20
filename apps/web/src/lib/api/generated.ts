@@ -4,6 +4,159 @@
  */
 
 export interface paths {
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authenticate with email and password, issuing a JWT and HttpOnly refresh cookie */
+        post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke the active refresh session and clear the refresh cookie */
+        post: operations["logout_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request a password reset email without disclosing account existence */
+        post: operations["forgot_password_api_v1_auth_password_forgot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset password with a single-use token and revoke all active refresh sessions */
+        post: operations["reset_password_api_v1_auth_password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate the HttpOnly refresh cookie and return a fresh access token */
+        post: operations["refresh_session_api_v1_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register a new LoamGrid account and send a single-use verification email */
+        post: operations["register_api_v1_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/resend-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resend a verification link for an unverified account without enumerating emails */
+        post: operations["resend_verification_api_v1_auth_resend_verification_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consume a single-use email verification token */
+        post: operations["verify_email_api_v1_auth_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/demo/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Return zero-login read-only seeded demonstration workspace with full provenance */
+        get: operations["get_demo_workspace_api_v1_demo_workspace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -19,6 +172,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Return the authenticated user's profile and unit preferences */
+        get: operations["get_me_api_v1_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update display name, measurement units, currency code, or locale */
+        patch: operations["update_me_api_v1_me_patch"];
         trace?: never;
     };
     "/api/v1/methodology": {
@@ -42,6 +213,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AuthTokenResponse */
+        AuthTokenResponse: {
+            /** Access Token */
+            access_token: string;
+            /** Expires In */
+            expires_in: number;
+            /**
+             * Token Type
+             * @default bearer
+             * @constant
+             */
+            token_type: "bearer";
+            user: components["schemas"]["UserSummary"];
+        };
         /**
          * DataKind
          * @description Canonical 7-value data origin classification from PROVENANCE_CONTRACT.md.
@@ -70,6 +255,289 @@ export interface components {
             /** Terms Note */
             terms_note: string;
         };
+        /** DemoAdvisoryData */
+        DemoAdvisoryData: {
+            /** Advisory Id */
+            advisory_id: string;
+            /** Linked Metric Delta */
+            linked_metric_delta?: string | null;
+            /** Linked Scene Id */
+            linked_scene_id?: string | null;
+            /** Rule Code */
+            rule_code: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "inspect" | "caution" | "info";
+            /** Summary */
+            summary: string;
+            /** Thresholds */
+            thresholds: string[];
+            /** Title */
+            title: string;
+        };
+        /** DemoComparisonSeries */
+        DemoComparisonSeries: {
+            /** Dates */
+            dates: string[];
+            measured_provenance: components["schemas"]["ProvenancedResponse_str_"];
+            /** Measured Vwc Pct */
+            measured_vwc_pct: (number | null)[];
+            modeled_provenance: components["schemas"]["ProvenancedResponse_str_"];
+            /** Modeled Vwc Pct */
+            modeled_vwc_pct: (number | null)[];
+        };
+        /** DemoParcel */
+        DemoParcel: {
+            /** Advisories */
+            advisories: components["schemas"]["ProvenancedResponse_DemoAdvisoryData_"][];
+            /** Area Ha */
+            area_ha: number;
+            centroid: components["schemas"]["GeoPoint"];
+            /** Code */
+            code: string;
+            /** Crop Color Hex */
+            crop_color_hex: string;
+            /** Crop Name */
+            crop_name: string;
+            geometry: components["schemas"]["DemoParcelGeometry"];
+            /** Growth Stage */
+            growth_stage: string;
+            /** Name */
+            name: string;
+            /** Parcel Id */
+            parcel_id: string;
+            /** Perimeter M */
+            perimeter_m: number;
+            /** Previous Crop */
+            previous_crop: string;
+            /** Satellite Passes */
+            satellite_passes: components["schemas"]["ProvenancedResponse_DemoSatellitePassData_"][];
+            /** Scouting Logs */
+            scouting_logs: components["schemas"]["DemoScoutingLog"][];
+            soil_baseline: components["schemas"]["ProvenancedResponse_DemoSoilBaselineData_"];
+            soil_lab_assay: components["schemas"]["ProvenancedResponse_DemoSoilLabAssayData_"];
+            soil_moisture_comparison: components["schemas"]["DemoComparisonSeries"];
+            /**
+             * Status Tone
+             * @enum {string}
+             */
+            status_tone: "nominal" | "inspect";
+            water_balance: components["schemas"]["ProvenancedResponse_DemoWaterBalanceData_"];
+            weather_summary: components["schemas"]["ProvenancedResponse_DemoWeatherSummaryData_"];
+        };
+        /** DemoParcelGeometry */
+        DemoParcelGeometry: {
+            /** Coordinates */
+            coordinates: number[][][];
+            /** Svg Preview Points */
+            svg_preview_points: components["schemas"]["SvgCoordinate"][];
+            /**
+             * Type
+             * @default Polygon
+             * @constant
+             */
+            type: "Polygon";
+        };
+        /** DemoSatellitePassData */
+        DemoSatellitePassData: {
+            /** Cloud Cover Pct */
+            cloud_cover_pct: number;
+            /** Formula */
+            formula: string;
+            /**
+             * Index Code
+             * @enum {string}
+             */
+            index_code: "NDVI" | "NDMI";
+            /** Mean */
+            mean?: number | null;
+            /** P10 */
+            p10?: number | null;
+            /** P90 */
+            p90?: number | null;
+            /** Pixel Count Total */
+            pixel_count_total: number;
+            /** Pixel Count Valid */
+            pixel_count_valid: number;
+            /** Scene Id */
+            scene_id: string;
+            /** Scl Rule Version */
+            scl_rule_version: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "unavailable";
+            /** Valid Pixel Fraction */
+            valid_pixel_fraction: number;
+        };
+        /** DemoScoutingLog */
+        DemoScoutingLog: {
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "scouting" | "irrigation" | "observation";
+            /** Log Id */
+            log_id: string;
+            /** Notes */
+            notes: string;
+            /** Observer Role */
+            observer_role: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Title */
+            title: string;
+        };
+        /** DemoSoilBaselineData */
+        DemoSoilBaselineData: {
+            /** Horizons */
+            horizons: components["schemas"]["DemoSoilDepthHorizon"][];
+            /** Source Scale M */
+            source_scale_m: number;
+        };
+        /** DemoSoilDepthHorizon */
+        DemoSoilDepthHorizon: {
+            /** Clay Pct Q50 */
+            clay_pct_q50: number;
+            /**
+             * Depth Interval Cm
+             * @enum {string}
+             */
+            depth_interval_cm: "0-5" | "5-15" | "15-30" | "30-60" | "60-100" | "100-200";
+            /** Ph Q50 */
+            ph_q50: number;
+            /** Soc Q05 G Kg */
+            soc_q05_g_kg: number;
+            /** Soc Q50 G Kg */
+            soc_q50_g_kg: number;
+            /** Soc Q95 G Kg */
+            soc_q95_g_kg: number;
+        };
+        /** DemoSoilLabAssayData */
+        DemoSoilLabAssayData: {
+            /** Analytical Method */
+            analytical_method: string;
+            /** Available P Mg Kg */
+            available_p_mg_kg: number;
+            /** Depth Interval Cm */
+            depth_interval_cm: string;
+            /** Lab Name */
+            lab_name: string;
+            /** Ph H2O */
+            ph_h2o: number;
+            /** Sample Code */
+            sample_code: string;
+            /** Sampled On */
+            sampled_on: string;
+            /** Soc G Kg */
+            soc_g_kg: number;
+        };
+        /** DemoWaterBalanceData */
+        DemoWaterBalanceData: {
+            /** Crop Kc Mid */
+            crop_kc_mid?: number | null;
+            /** Daily Series */
+            daily_series?: components["schemas"]["DemoWaterBalanceDay"][];
+            /** Latest Depletion Mm */
+            latest_depletion_mm?: number | null;
+            /** Latest Et0 Mm */
+            latest_et0_mm: number;
+            /** Latest Etc Mm */
+            latest_etc_mm?: number | null;
+            /** Latest Gdd Cumulative */
+            latest_gdd_cumulative?: number | null;
+            /** Soil Awc Mm Per M */
+            soil_awc_mm_per_m?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "insufficient_inputs";
+        };
+        /** DemoWaterBalanceDay */
+        DemoWaterBalanceDay: {
+            /** Date */
+            date: string;
+            /** Et0 Mm */
+            et0_mm: number;
+            /** Etc Mm */
+            etc_mm?: number | null;
+            /** Gdd Cumulative */
+            gdd_cumulative?: number | null;
+            /** Root Zone Depletion Mm */
+            root_zone_depletion_mm?: number | null;
+        };
+        /** DemoWeatherDay */
+        DemoWeatherDay: {
+            /** Date */
+            date: string;
+            /** Et0 Mm */
+            et0_mm: number;
+            /** Precip Mm */
+            precip_mm: number;
+            /**
+             * Spray Window
+             * @enum {string}
+             */
+            spray_window: "favorable" | "marginal" | "unsuitable";
+            /** Temp Max C */
+            temp_max_c: number;
+            /** Temp Min C */
+            temp_min_c: number;
+            /** Wind Max Ms */
+            wind_max_ms: number;
+        };
+        /** DemoWeatherSummaryData */
+        DemoWeatherSummaryData: {
+            /** Days */
+            days: components["schemas"]["DemoWeatherDay"][];
+            /** Mean Et0 Mm Day */
+            mean_et0_mm_day: number;
+            /** Spray Window Note */
+            spray_window_note: string;
+            /** Total Precip Mm */
+            total_precip_mm: number;
+            /** Window Label */
+            window_label: string;
+        };
+        /** DemoWorkspaceResponse */
+        DemoWorkspaceResponse: {
+            /** Farm Name */
+            farm_name: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Is Read Only
+             * @default true
+             * @constant
+             */
+            is_read_only: true;
+            /** Parcels */
+            parcels: components["schemas"]["DemoParcel"][];
+            /** Region Label */
+            region_label: string;
+            /** Request Id */
+            request_id: string;
+            /** Seed Notice */
+            seed_notice: string;
+            /** Workspace Id */
+            workspace_id: string;
+        };
+        /**
+         * EpistemicBadge
+         * @description Canonical 6-value UI epistemic badge states from PROVENANCE_CONTRACT.md.
+         * @enum {string}
+         */
+        EpistemicBadge: "ESTIMATED" | "MEASURED" | "SYNTHETIC" | "PROVISIONAL" | "INSUFFICIENT_INPUTS" | "UNAVAILABLE";
         /** ErrorDetail */
         ErrorDetail: {
             /** Code */
@@ -89,6 +557,32 @@ export interface components {
          */
         ErrorEnvelope: {
             error: components["schemas"]["ErrorDetail"];
+        };
+        /** ForgotPasswordRequest */
+        ForgotPasswordRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /** GenericMessageResponse */
+        GenericMessageResponse: {
+            /** Message */
+            message: string;
+            /**
+             * Status
+             * @default ok
+             * @constant
+             */
+            status: "ok";
+        };
+        /** GeoPoint */
+        GeoPoint: {
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
         };
         /** HealthResponse */
         HealthResponse: {
@@ -115,6 +609,25 @@ export interface components {
             /** Version */
             version: string;
             worker_queue: components["schemas"]["WorkerQueueStats"];
+        };
+        /** LoginRequest */
+        LoginRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** LogoutResponse */
+        LogoutResponse: {
+            /**
+             * Status
+             * @default logged_out
+             * @constant
+             */
+            status: "logged_out";
         };
         /** MethodologyFormula */
         MethodologyFormula: {
@@ -156,6 +669,137 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** ObservedTimeRange */
+        ObservedTimeRange: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
+        /**
+         * PreferredUnits
+         * @description Supported user measurement unit systems.
+         * @enum {string}
+         */
+        PreferredUnits: "metric" | "imperial";
+        /**
+         * ProvenanceEnvelope
+         * @description Mandatory scientific provenance envelope attached to every agronomic output.
+         */
+        ProvenanceEnvelope: {
+            /** Advisory Boundary Note */
+            advisory_boundary_note: string;
+            /** Assumptions */
+            assumptions?: string[];
+            data_kind: components["schemas"]["DataKind"];
+            epistemic_badge: components["schemas"]["EpistemicBadge"];
+            /** Method Name */
+            method_name: string;
+            /** Method Version */
+            method_version: string;
+            /** Missing Inputs */
+            missing_inputs?: string[];
+            /** Observed At */
+            observed_at: string | components["schemas"]["ObservedTimeRange"];
+            /** Resampling Method */
+            resampling_method?: string | null;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Source Citation */
+            source_citation: string;
+            /** Source Identifier */
+            source_identifier: string;
+            /** Source Name */
+            source_name: string;
+            /** Spatial Resolution M */
+            spatial_resolution_m?: number | null;
+            uncertainty: components["schemas"]["UncertaintySpec"];
+        };
+        /** ProvenancedResponse[DemoAdvisoryData] */
+        ProvenancedResponse_DemoAdvisoryData_: {
+            data: components["schemas"]["DemoAdvisoryData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[DemoSatellitePassData] */
+        ProvenancedResponse_DemoSatellitePassData_: {
+            data: components["schemas"]["DemoSatellitePassData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[DemoSoilBaselineData] */
+        ProvenancedResponse_DemoSoilBaselineData_: {
+            data: components["schemas"]["DemoSoilBaselineData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[DemoSoilLabAssayData] */
+        ProvenancedResponse_DemoSoilLabAssayData_: {
+            data: components["schemas"]["DemoSoilLabAssayData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[DemoWaterBalanceData] */
+        ProvenancedResponse_DemoWaterBalanceData_: {
+            data: components["schemas"]["DemoWaterBalanceData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[DemoWeatherSummaryData] */
+        ProvenancedResponse_DemoWeatherSummaryData_: {
+            data: components["schemas"]["DemoWeatherSummaryData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[str] */
+        ProvenancedResponse_str_: {
+            /** Data */
+            data: string;
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** RegisterRequest */
+        RegisterRequest: {
+            /** Display Name */
+            display_name: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** RegisterResponse */
+        RegisterResponse: {
+            /** Email */
+            email: string;
+            /** Message */
+            message: string;
+            /**
+             * Status
+             * @default verification_sent
+             * @constant
+             */
+            status: "verification_sent";
+        };
+        /** ResendVerificationRequest */
+        ResendVerificationRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /** ResetPasswordRequest */
+        ResetPasswordRequest: {
+            /** New Password */
+            new_password: string;
+            /** Token */
+            token: string;
+        };
         /**
          * StorageHealth
          * @description Non-secret storage health check output.
@@ -171,6 +815,109 @@ export interface components {
             internal_endpoint: string;
             /** Public Endpoint */
             public_endpoint: string;
+        };
+        /** SvgCoordinate */
+        SvgCoordinate: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** UncertaintyBounds */
+        UncertaintyBounds: {
+            /** Lower */
+            lower: number;
+            /** Upper */
+            upper: number;
+        };
+        /** UncertaintySpec */
+        UncertaintySpec: {
+            /** Metric */
+            metric?: string | null;
+            /** Missing Days */
+            missing_days?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Valid Pixel Fraction */
+            valid_pixel_fraction?: number | null;
+            /** Value */
+            value?: number | components["schemas"]["UncertaintyBounds"] | null;
+        };
+        /** UpdateProfileRequest */
+        UpdateProfileRequest: {
+            /** Currency Code */
+            currency_code?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Locale */
+            locale?: string | null;
+            preferred_units?: components["schemas"]["PreferredUnits"] | null;
+        };
+        /** UserProfileResponse */
+        UserProfileResponse: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency Code */
+            currency_code: string;
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email: string;
+            /** Email Verified At */
+            email_verified_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Locale */
+            locale: string;
+            preferred_units: components["schemas"]["PreferredUnits"];
+        };
+        /** UserSummary */
+        UserSummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency Code */
+            currency_code: string;
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email: string;
+            /** Email Verified At */
+            email_verified_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Locale */
+            locale: string;
+            preferred_units: components["schemas"]["PreferredUnits"];
+        };
+        /** VerifyEmailRequest */
+        VerifyEmailRequest: {
+            /** Token */
+            token: string;
+        };
+        /** VerifyEmailResponse */
+        VerifyEmailResponse: {
+            /** Message */
+            message: string;
+            /**
+             * Status
+             * @default verified
+             * @constant
+             */
+            status: "verified";
         };
         /** WorkerQueueStats */
         WorkerQueueStats: {
@@ -192,6 +939,408 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    login_api_v1_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthTokenResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    logout_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    forgot_password_api_v1_auth_password_forgot_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenericMessageResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    reset_password_api_v1_auth_password_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenericMessageResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    refresh_session_api_v1_auth_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthTokenResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    register_api_v1_auth_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    resend_verification_api_v1_auth_resend_verification_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenericMessageResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    verify_email_api_v1_auth_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerifyEmailResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_demo_workspace_api_v1_demo_workspace_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoWorkspaceResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -226,6 +1375,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    get_me_api_v1_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfileResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    update_me_api_v1_me_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfileResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };

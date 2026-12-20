@@ -26,6 +26,11 @@ def _test_settings(app_env: str = "local") -> Settings:
         S3_PUBLIC_ENDPOINT_URL="http://localhost:8333",
         S3_ACCESS_KEY_ID="loamgrid_local_key",
         S3_SECRET_ACCESS_KEY="loamgrid_local_secret",
+        JWT_SECRET_KEY=(
+            "test-prod-jwt-secret-key-at-least-thirty-two-chars"
+            if app_env != "local"
+            else None
+        ),
     )
 
 

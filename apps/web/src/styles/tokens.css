@@ -73,4 +73,11 @@
   --lg-motion-duration: 150ms;
   --lg-motion-ease: cubic-bezier(0.2, 0, 0, 1);
   --lg-overlay-shadow: 0 8px 24px rgba(20, 28, 22, 0.10);
+
+  /* 7. Explicit Z-Index Layering Tokens */
+  --lg-z-sticky: 20;
+  --lg-z-map-overlay: 30;
+  --lg-z-drawer: 40;
+  --lg-z-popover: 50;
+  --lg-z-tooltip: 60;
 }

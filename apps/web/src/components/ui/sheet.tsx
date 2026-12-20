@@ -18,7 +18,7 @@ export const SheetOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-40 bg-[rgba(20,28,22,0.18)] transition-opacity duration-150 ease-[cubic-bezier(0.2,0,0,1)]",
+      "fixed inset-0 z-[var(--lg-z-drawer)] bg-[rgba(20,28,22,0.18)] transition-opacity duration-150 ease-[cubic-bezier(0.2,0,0,1)]",
       className,
     )}
     {...props}
@@ -37,7 +37,7 @@ export const SheetContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-ink-primary)] outline-none",
+        "fixed inset-y-0 right-0 z-[var(--lg-z-drawer)] flex w-full max-w-xl flex-col border-l border-[var(--lg-border)] bg-[var(--lg-surface)] font-[family-name:var(--font-sans)] text-[var(--lg-ink-primary)] outline-none",
         "transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)]",
         className,
       )}
@@ -46,7 +46,7 @@ export const SheetContent = React.forwardRef<
       {children}
       <DialogPrimitive.Close
         aria-label={closeLabel}
-        className="absolute top-4 right-4 inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-ink-secondary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)] hover:text-[var(--lg-ink-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lg-pine)]"
+        className="absolute top-4 right-4 inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-ink-secondary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)] hover:text-[var(--lg-ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]"
       >
         <X className="h-4 w-4" strokeWidth={1.75} />
       </DialogPrimitive.Close>

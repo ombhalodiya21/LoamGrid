@@ -13,7 +13,7 @@ export const PopoverAnchor = PopoverPrimitive.Anchor;
 export const PopoverContent = React.forwardRef<
   React.ComponentRef<typeof PopoverPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
->(({ className, align = "end", sideOffset = 6, collisionPadding = 12, ...props }, ref) => (
+>(({ className, align = "end", sideOffset = 6, collisionPadding = 16, ...props }, ref) => (
   <PopoverPrimitive.Portal>
     <PopoverPrimitive.Content
       ref={ref}
@@ -21,7 +21,7 @@ export const PopoverContent = React.forwardRef<
       sideOffset={sideOffset}
       collisionPadding={collisionPadding}
       className={cn(
-        "z-40 w-80 max-w-[calc(100vw-24px)] max-h-[min(var(--radix-popover-content-available-height),75vh)] overflow-y-auto overscroll-contain rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)] p-4 text-[var(--lg-ink-primary)] shadow-[0_8px_24px_rgba(20,28,22,0.10)] outline-none",
+        "z-[var(--lg-z-popover)] w-80 max-w-[calc(100vw-2rem)] max-h-[min(var(--radix-popover-content-available-height),75vh)] overflow-y-auto overscroll-contain rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)] p-4 font-[family-name:var(--font-sans)] text-[var(--lg-ink-primary)] shadow-[var(--lg-overlay-shadow)] outline-none",
         className,
       )}
       {...props}

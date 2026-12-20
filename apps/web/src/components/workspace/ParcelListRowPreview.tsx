@@ -1,5 +1,8 @@
 // Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
 
+"use client";
+
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 
 export interface ParcelListRowPreviewProps {
@@ -25,6 +28,7 @@ export function ParcelListRowPreview({
   selected = false,
   onClick,
 }: ParcelListRowPreviewProps) {
+  const t = useTranslations("workspace");
   const Tag = onClick ? "button" : "div";
 
   return (
@@ -36,7 +40,7 @@ export function ParcelListRowPreview({
           ? "bg-[var(--lg-pine-soft)]"
           : "bg-[var(--lg-surface)] hover:bg-[var(--lg-canvas)]",
         onClick
-          ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--lg-pine)]"
+          ? "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--lg-pine)]"
           : "",
       )}
     >
@@ -64,9 +68,11 @@ export function ParcelListRowPreview({
 
       {/* Line 3: Muted Previous Crop + single status dot */}
       <div className="mt-0.5 flex items-center justify-between gap-2 pl-4.5 text-[11px] text-[var(--lg-ink-muted)]">
-        <span className="truncate">Prev: {previousCrop}</span>
+        <span className="truncate">
+          {t("prevCropPrefix")}: {previousCrop}
+        </span>
         <span
-          aria-label={statusTone === "inspect" ? "Inspect status" : "Nominal status"}
+          aria-label={statusTone === "inspect" ? t("inspectStatusLabel") : t("nominalStatusLabel")}
           className={cn(
             "h-2 w-2 shrink-0 rounded-full",
             statusTone === "inspect"

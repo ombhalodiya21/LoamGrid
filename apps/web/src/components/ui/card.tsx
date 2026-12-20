@@ -10,7 +10,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-ink-primary)]",
+        "min-w-0 rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-ink-primary)]",
         className,
       )}
       {...props}
@@ -25,7 +25,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-3 border-b border-[var(--lg-border)] px-5 py-3.5",
+        "flex flex-wrap items-center justify-between gap-3 border-b border-[var(--lg-border)] px-5 py-3.5",
         className,
       )}
       {...props}

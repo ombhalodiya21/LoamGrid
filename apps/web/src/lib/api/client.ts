@@ -3,17 +3,31 @@
 import createClient from "openapi-fetch";
 import type { paths, components } from "./generated";
 import { clientEnv } from "../env";
+import {
+  getInMemoryAccessToken,
+  runDeduplicatedRefresh,
+} from "../auth/token-store";
 
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type MethodologyResponse = components["schemas"]["MethodologyResponse"];
 export type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
+export type UserSummary = components["schemas"]["UserSummary"];
+export type UserProfileResponse = components["schemas"]["UserProfileResponse"];
+export type AuthTokenResponse = components["schemas"]["AuthTokenResponse"];
+export type DemoWorkspaceResponse = components["schemas"]["DemoWorkspaceResponse"];
+export type DemoParcel = components["schemas"]["DemoParcel"];
 
 export class ApiRequestError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId: string | null;
 
-  constructor(message: string, status: number, code = "request_failed", requestId: string | null = null) {
+  constructor(
+    message: string,
+    status: number,
+    code = "request_failed",
+    requestId: string | null = null,
+  ) {
     super(message);
     this.name = "ApiRequestError";
     this.status = status;
@@ -22,9 +36,60 @@ export class ApiRequestError extends Error {
   }
 }
 
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+function buildAuthorizedRequest(
+  baseRequest: Request,
+  token: string | null,
+  isRetry: boolean,
+): Request {
+  const headers = new Headers(baseRequest.headers);
+  if (MUTATING_METHODS.has(baseRequest.method.toUpperCase()) && !headers.has("X-LoamGrid-CSRF")) {
+    headers.set("X-LoamGrid-CSRF", "1");
+  }
+  if (token && (!headers.has("Authorization") || isRetry)) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  if (isRetry) {
+    headers.set("X-LoamGrid-Auth-Retry", "1");
+  }
+  return new Request(baseRequest, { headers });
+}
+
+async function authAwareFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const originalReq = input instanceof Request ? input : new Request(input, init);
+  const url = originalReq.url;
+  const isAuthBypass =
+    url.includes("/api/v1/auth/login") ||
+    url.includes("/api/v1/auth/refresh") ||
+    url.includes("/api/v1/auth/register");
+
+  const token = getInMemoryAccessToken();
+  const primaryReq = buildAuthorizedRequest(originalReq, token, false);
+  const retryTemplate = !isAuthBypass ? primaryReq.clone() : null;
+
+  const response = await globalThis.fetch(primaryReq);
+
+  if (
+    response.status === 401 &&
+    retryTemplate !== null &&
+    !primaryReq.headers.has("X-LoamGrid-Auth-Retry")
+  ) {
+    const refreshedToken = await runDeduplicatedRefresh();
+    if (refreshedToken) {
+      const retryReq = buildAuthorizedRequest(retryTemplate, refreshedToken, true);
+      return globalThis.fetch(retryReq);
+    }
+  }
+
+  return response;
+}
+
 export function createApiClient(baseUrl: string = clientEnv.NEXT_PUBLIC_API_BASE_URL) {
   return createClient<paths>({
     baseUrl: baseUrl.replace(/\/+$/, ""),
+    credentials: "include",
+    fetch: authAwareFetch,
   });
 }
 
@@ -33,29 +98,48 @@ export const apiClient = createApiClient();
 export interface ColdWakeOptions {
   coldWakeDelayMs?: number;
   onColdWake?: (isWaking: boolean) => void;
+  signal?: AbortSignal;
 }
 
 /**
  * Execute an API call while surfacing a cold-wake indicator if the control plane
  * takes longer than `coldWakeDelayMs` (default 3,000 ms for Render free-tier wakes).
+ * Cleans up the timer immediately on completion or `AbortSignal` cancellation.
  */
 export async function withColdWakeIndicator<T>(
   operation: () => Promise<T>,
   options: ColdWakeOptions = {},
 ): Promise<T> {
   const delayMs = options.coldWakeDelayMs ?? 3000;
+  const signal = options.signal;
   let timerTriggered = false;
+  let settled = false;
 
-  const timer = setTimeout(() => {
-    timerTriggered = true;
-    options.onColdWake?.(true);
-  }, delayMs);
+  const timer =
+    signal?.aborted
+      ? null
+      : setTimeout(() => {
+          if (settled || signal?.aborted) return;
+          timerTriggered = true;
+          options.onColdWake?.(true);
+        }, delayMs);
+
+  const handleAbort = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  };
+  signal?.addEventListener("abort", handleAbort, { once: true });
 
   try {
     return await operation();
   } finally {
-    clearTimeout(timer);
-    if (timerTriggered) {
+    settled = true;
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+    signal?.removeEventListener("abort", handleAbort);
+    if (timerTriggered && !signal?.aborted) {
       options.onColdWake?.(false);
     }
   }
@@ -73,4 +157,14 @@ export function extractErrorMessage(error: unknown, fallback: string): string {
     return error.message;
   }
   return fallback;
+}
+
+export function extractErrorCode(error: unknown): string | null {
+  if (error && typeof error === "object" && "error" in error) {
+    const envelope = error as Partial<ErrorEnvelope>;
+    if (envelope.error?.code) {
+      return envelope.error.code;
+    }
+  }
+  return null;
 }
