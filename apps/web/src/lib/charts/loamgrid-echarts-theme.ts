@@ -1,6 +1,20 @@
 // Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
 
-import type { EChartsOption, LineSeriesOption } from "echarts";
+import type { ComposeOption } from "echarts/core";
+import type { BarSeriesOption, LineSeriesOption } from "echarts/charts";
+import type {
+  GridComponentOption,
+  LegendComponentOption,
+  TooltipComponentOption,
+} from "echarts/components";
+
+export type LoamGridChartOption = ComposeOption<
+  | LineSeriesOption
+  | BarSeriesOption
+  | GridComponentOption
+  | TooltipComponentOption
+  | LegendComponentOption
+>;
 
 function escapeHtml(raw: string): string {
   return raw
@@ -12,7 +26,7 @@ function escapeHtml(raw: string): string {
 }
 
 export const LOAMGRID_ECHARTS_BASE_OPTION: Pick<
-  EChartsOption,
+  LoamGridChartOption,
   "backgroundColor" | "textStyle" | "grid" | "tooltip" | "legend"
 > = {
   backgroundColor: "#FFFFFF",

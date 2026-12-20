@@ -59,17 +59,32 @@ describe("Daylight tokens WCAG 2.1 AA contrast & anti-slop scan", () => {
   const tokensPath = path.resolve(__dirname, "../styles/tokens.css");
   const tokens = parseTokens(fs.readFileSync(tokensPath, "utf8"));
 
-  const pairs: Array<{ label: string; fg: string; bg: string }> = [
-    { label: "ink-primary on canvas", fg: "--lg-ink-primary", bg: "--lg-canvas" },
-    { label: "ink-primary on surface", fg: "--lg-ink-primary", bg: "--lg-surface" },
-    { label: "ink-secondary on canvas", fg: "--lg-ink-secondary", bg: "--lg-canvas" },
-    { label: "ink-secondary on surface", fg: "--lg-ink-secondary", bg: "--lg-surface" },
-    { label: "ink-muted on canvas", fg: "--lg-ink-muted", bg: "--lg-canvas" },
-    { label: "ink-muted on surface", fg: "--lg-ink-muted", bg: "--lg-surface" },
+  const foregroundTokens = [
+    "--lg-ink-primary",
+    "--lg-ink-secondary",
+    "--lg-ink-muted",
+    "--lg-pine",
+    "--lg-destructive",
+    "--lg-badge-estimated-text",
+    "--lg-badge-measured-text",
+    "--lg-badge-synthetic-text",
+    "--lg-badge-provisional-text",
+    "--lg-badge-insufficient-text",
+    "--lg-badge-inspect-text",
+  ];
+
+  const surfacePairs = foregroundTokens.flatMap((fg) => [
+    { label: `${fg} on --lg-surface (#FFFFFF)`, fg, bg: "--lg-surface" },
+    { label: `${fg} on --lg-canvas (#F7F8F5)`, fg, bg: "--lg-canvas" },
+  ]);
+
+  const specializedPairs: Array<{ label: string; fg: string; bg: string }> = [
     { label: "ink-muted on surface-muted", fg: "--lg-ink-muted", bg: "--lg-surface-muted" },
+    { label: "pine on pine-soft", fg: "--lg-pine", bg: "--lg-pine-soft" },
     { label: "ink-inverse on pine", fg: "--lg-ink-inverse", bg: "--lg-pine" },
     { label: "ink-inverse on pine-hover", fg: "--lg-ink-inverse", bg: "--lg-pine-hover" },
     { label: "ink-inverse on destructive", fg: "--lg-ink-inverse", bg: "--lg-destructive" },
+    { label: "ink-inverse on destructive-hover", fg: "--lg-ink-inverse", bg: "--lg-destructive-hover" },
     { label: "ESTIMATED badge", fg: "--lg-badge-estimated-text", bg: "--lg-badge-estimated-bg" },
     { label: "MEASURED badge", fg: "--lg-badge-measured-text", bg: "--lg-badge-measured-bg" },
     { label: "SYNTHETIC badge", fg: "--lg-badge-synthetic-text", bg: "--lg-badge-synthetic-bg" },
@@ -78,19 +93,34 @@ describe("Daylight tokens WCAG 2.1 AA contrast & anti-slop scan", () => {
     { label: "INSPECT badge", fg: "--lg-badge-inspect-text", bg: "--lg-badge-inspect-bg" },
   ];
 
-  it.each(pairs)("enforces >= 4.5:1 WCAG AA contrast for $label", ({ fg, bg }) => {
-    const fgHex = tokens[fg];
-    const bgHex = tokens[bg];
-    expect(fgHex).toBeDefined();
-    expect(bgHex).toBeDefined();
-    const ratio = contrastRatio(fgHex!, bgHex!);
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  it.each([...surfacePairs, ...specializedPairs])(
+    "enforces >= 4.5:1 WCAG AA contrast for $label",
+    ({ fg, bg }) => {
+      const fgHex = tokens[fg];
+      const bgHex = tokens[bg];
+      expect(fgHex).toBeDefined();
+      expect(bgHex).toBeDefined();
+      const ratio = contrastRatio(fgHex!, bgHex!);
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it("defines canonical z-index layer tokens", () => {
+    expect(tokens["--lg-z-sticky"]).toBe("20");
+    expect(tokens["--lg-z-map-overlay"]).toBe("30");
+    expect(tokens["--lg-z-drawer"]).toBe("40");
+    expect(tokens["--lg-z-popover"]).toBe("50");
+    expect(tokens["--lg-z-tooltip"]).toBe("60");
   });
 
-  it("contains zero dark-mode rules, dark: classes, or banned hype words in apps/web/src", () => {
+  it("contains zero dark-mode rules, stray Tailwind palette classes, gradients, UI emojis, or hype words in apps/web/src", () => {
     const srcRoot = path.resolve(__dirname, "..");
     const files = collectSourceFiles(srcRoot);
     expect(files.length).toBeGreaterThan(0);
+
+    const strayTailwindPalette =
+      /\b(?:bg|text|border|ring|from|via|to)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3}\b/;
+    const emojiPattern = /\p{Extended_Pictographic}/u;
 
     for (const file of files) {
       const content = fs.readFileSync(file, "utf8");
@@ -100,6 +130,10 @@ describe("Daylight tokens WCAG 2.1 AA contrast & anti-slop scan", () => {
       expect(content, `${file} contains dark: Tailwind class`).not.toMatch(
         /["'`\s]dark:[a-z0-9-]+/i,
       );
+      expect(content, `${file} contains stray Tailwind palette class`).not.toMatch(
+        strayTailwindPalette,
+      );
+      expect(content, `${file} contains UI emoji`).not.toMatch(emojiPattern);
       expect(content, `${file} contains banned hype copy`).not.toMatch(
         /\b(revolutionize|seamless ai|unlock the future|next-gen)\b/i,
       );

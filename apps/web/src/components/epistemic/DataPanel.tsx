@@ -5,7 +5,7 @@
 import * as React from "react";
 import { AlertTriangle, CloudOff, Inbox, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { cn } from "@/lib/utils";
+import { cn, formatUtcTimestamp } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -123,7 +123,7 @@ export function DataPanel({
       <div
         role="alert"
         className={cn(
-          "flex flex-col items-start justify-center gap-3 rounded-[12px] border border-[var(--lg-badge-inspect-border)] bg-[var(--lg-badge-inspect-bg)] p-5 text-[var(--lg-badge-inspect-text)]",
+          "flex min-w-0 flex-col items-start justify-center gap-3 rounded-[12px] border border-[var(--lg-badge-inspect-border)] bg-[var(--lg-badge-inspect-bg)] p-5 text-[var(--lg-badge-inspect-text)]",
           minHeightClassName,
           className,
         )}
@@ -132,9 +132,13 @@ export function DataPanel({
           <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>{t("errorTitle")}</span>
         </div>
-        {errorMessage ? <p className="text-sm">{errorMessage}</p> : null}
+        {errorMessage ? (
+          <p className="w-full min-w-0 break-words [overflow-wrap:anywhere] text-sm">
+            {errorMessage}
+          </p>
+        ) : null}
         {requestId ? (
-          <p className="tabular-data text-xs">
+          <p className="tabular-data w-full min-w-0 break-all [overflow-wrap:anywhere] text-xs">
             {t("requestIdLabel")}: {requestId}
           </p>
         ) : null}
@@ -149,16 +153,17 @@ export function DataPanel({
   }
 
   if (status === "stale") {
+    const formattedStaleAt = staleUpdatedAt ? formatUtcTimestamp(staleUpdatedAt) : null;
     return (
-      <div className={cn("space-y-3", className)}>
+      <div className={cn("min-w-0 space-y-3", className)}>
         <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--lg-badge-provisional-border)] bg-[var(--lg-badge-provisional-bg)] px-3 py-2 text-xs text-[var(--lg-badge-provisional-text)]"
         >
-          <span>
+          <span className="min-w-0 break-words [overflow-wrap:anywhere]">
             {t("stalePrefix")}{" "}
             <span className="tabular-data font-medium">
-              {staleUpdatedAt ?? "earlier cache"}
+              {formattedStaleAt ?? t("staleFallbackTime")}
             </span>
             .
           </span>

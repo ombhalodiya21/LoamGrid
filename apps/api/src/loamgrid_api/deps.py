@@ -7,6 +7,7 @@ from collections.abc import Generator
 from fastapi import Request
 from sqlalchemy.orm import Session
 
+from loamgrid_core.adapters.email import EmailAdapter
 from loamgrid_core.adapters.storage import StorageAdapter
 from loamgrid_core.config import Settings
 
@@ -17,6 +18,10 @@ def get_app_settings(request: Request) -> Settings:
 
 def get_storage(request: Request) -> StorageAdapter:
     return request.app.state.storage_adapter  # type: ignore[no-any-return]
+
+
+def get_email_adapter(request: Request) -> EmailAdapter:
+    return request.app.state.email_adapter  # type: ignore[no-any-return]
 
 
 def get_db_session(request: Request) -> Generator[Session, None, None]:

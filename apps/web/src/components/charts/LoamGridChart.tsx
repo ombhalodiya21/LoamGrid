@@ -3,13 +3,31 @@
 "use client";
 
 import * as React from "react";
-import * as echarts from "echarts";
-import type { EChartsOption } from "echarts";
-import { LOAMGRID_ECHARTS_BASE_OPTION } from "@/lib/charts/loamgrid-echarts-theme";
+import * as echarts from "echarts/core";
+import { BarChart, LineChart } from "echarts/charts";
+import {
+  GridComponent,
+  LegendComponent,
+  TooltipComponent,
+} from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
+import {
+  LOAMGRID_ECHARTS_BASE_OPTION,
+  type LoamGridChartOption,
+} from "@/lib/charts/loamgrid-echarts-theme";
 import { cn } from "@/lib/utils";
 
+echarts.use([
+  LineChart,
+  BarChart,
+  GridComponent,
+  TooltipComponent,
+  LegendComponent,
+  CanvasRenderer,
+]);
+
 export interface LoamGridChartProps {
-  option: EChartsOption;
+  option: LoamGridChartOption;
   height?: number;
   ariaLabel: string;
   className?: string;
@@ -25,34 +43,6 @@ export function LoamGridChart({
   const instanceRef = React.useRef<echarts.ECharts | null>(null);
   const [containerWidth, setContainerWidth] = React.useState<number>(800);
 
-  React.useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    setContainerWidth(el.clientWidth || 800);
-    const chart = echarts.init(el, undefined, { renderer: "svg" });
-    instanceRef.current = chart;
-
-    const observer =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver((entries) => {
-            const width = entries[0]?.contentRect.width ?? el.clientWidth;
-            if (width > 0) {
-              setContainerWidth(width);
-            }
-            chart.resize();
-          })
-        : null;
-
-    observer?.observe(el);
-
-    return () => {
-      observer?.disconnect();
-      chart.dispose();
-      instanceRef.current = null;
-    };
-  }, []);
-
   const responsiveGridTop = React.useMemo(() => {
     if (containerWidth < 520) return 112;
     if (containerWidth < 820) return 86;
@@ -61,10 +51,7 @@ export function LoamGridChart({
 
   const effectiveHeight = containerWidth < 520 ? height + 44 : height;
 
-  React.useEffect(() => {
-    const chart = instanceRef.current;
-    if (!chart) return;
-
+  const mergedOption = React.useMemo<LoamGridChartOption>(() => {
     const baseGrid =
       typeof LOAMGRID_ECHARTS_BASE_OPTION.grid === "object" &&
       !Array.isArray(LOAMGRID_ECHARTS_BASE_OPTION.grid)
@@ -75,26 +62,85 @@ export function LoamGridChart({
         ? option.grid
         : {};
 
-    chart.setOption(
-      {
-        ...LOAMGRID_ECHARTS_BASE_OPTION,
-        ...option,
-        grid: {
-          ...baseGrid,
-          top: responsiveGridTop,
-          ...customGrid,
-        },
-        tooltip: {
-          ...LOAMGRID_ECHARTS_BASE_OPTION.tooltip,
-          ...(typeof option.tooltip === "object" && !Array.isArray(option.tooltip)
-            ? option.tooltip
-            : {}),
-        },
+    return {
+      ...LOAMGRID_ECHARTS_BASE_OPTION,
+      ...option,
+      grid: {
+        ...baseGrid,
+        top: responsiveGridTop,
+        ...customGrid,
       },
-      { notMerge: true },
-    );
+      tooltip: {
+        ...LOAMGRID_ECHARTS_BASE_OPTION.tooltip,
+        ...(typeof option.tooltip === "object" && !Array.isArray(option.tooltip)
+          ? option.tooltip
+          : {}),
+      },
+    };
+  }, [option, responsiveGridTop]);
+
+  const latestOptionRef = React.useRef<LoamGridChartOption>(mergedOption);
+
+  React.useEffect(() => {
+    latestOptionRef.current = mergedOption;
+  }, [mergedOption]);
+
+  React.useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const ensureChartReady = (width: number, chartHeight: number) => {
+      if (width <= 0 || chartHeight <= 0) {
+        return;
+      }
+      if (!instanceRef.current) {
+        const chart = echarts.init(el, undefined, { renderer: "canvas" });
+        instanceRef.current = chart;
+        chart.setOption(latestOptionRef.current, { notMerge: true });
+      } else {
+        instanceRef.current.resize();
+      }
+    };
+
+    if (el.clientWidth > 0 && el.clientHeight > 0) {
+      setContainerWidth(el.clientWidth);
+      ensureChartReady(el.clientWidth, el.clientHeight);
+    }
+
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver((entries) => {
+            const rect = entries[0]?.contentRect;
+            const width = rect?.width ?? el.clientWidth;
+            const currentHeight = rect?.height ?? el.clientHeight;
+            if (width <= 0 || currentHeight <= 0) {
+              return;
+            }
+            setContainerWidth((prev) => (prev === width ? prev : width));
+            ensureChartReady(width, currentHeight);
+          })
+        : null;
+
+    observer?.observe(el);
+
+    return () => {
+      observer?.disconnect();
+      if (instanceRef.current) {
+        instanceRef.current.dispose();
+        instanceRef.current = null;
+      }
+    };
+  }, []);
+
+  React.useEffect(() => {
+    const el = containerRef.current;
+    const chart = instanceRef.current;
+    if (!el || !chart) return;
+    if (el.clientWidth <= 0 || el.clientHeight <= 0) return;
+
+    chart.setOption(mergedOption, { notMerge: true });
     chart.resize();
-  }, [option, responsiveGridTop, effectiveHeight]);
+  }, [mergedOption, effectiveHeight]);
 
   return (
     <div
@@ -103,7 +149,7 @@ export function LoamGridChart({
       aria-label={ariaLabel}
       style={{ height: `${effectiveHeight}px` }}
       className={cn(
-        "w-full rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-surface)] p-2",
+        "w-full min-w-0 rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-surface)] p-2",
         className,
       )}
     />

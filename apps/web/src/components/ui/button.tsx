@@ -8,7 +8,7 @@ const buttonVariants = cva(
   [
     "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[8px] text-sm font-medium",
     "transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)]",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lg-pine)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--lg-surface)]",
+    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]",
     "disabled:pointer-events-none disabled:opacity-55",
   ].join(" "),
   {

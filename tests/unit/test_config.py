@@ -80,3 +80,34 @@ def test_settings_validates_conditional_adapter_fields() -> None:
 
     with pytest.raises(ValidationError, match="JOB_STALE_TIMEOUT_SECONDS"):
         Settings(_env_file=None, **_base_env(JOB_STALE_TIMEOUT_SECONDS="0"))  # type: ignore[arg-type]
+
+
+def test_settings_enforces_jwt_secret_and_cookie_security_in_non_local_envs() -> None:
+    with pytest.raises(ValidationError, match="JWT_SECRET_KEY is required"):
+        Settings(_env_file=None, **_base_env(APP_ENV="production"))  # type: ignore[arg-type]
+
+    with pytest.raises(ValidationError, match="at least 32 characters"):
+        Settings(
+            _env_file=None,
+            **_base_env(APP_ENV="local", JWT_SECRET_KEY="too-short"),  # type: ignore[arg-type]
+        )
+
+    prod = Settings(
+        _env_file=None,
+        **_base_env(
+            APP_ENV="production",
+            JWT_SECRET_KEY="prod-secret-key-at-least-thirty-two-characters-long",
+            AUTH_COOKIE_SECURE="false",
+        ),  # type: ignore[arg-type]
+    )
+    assert prod.AUTH_COOKIE_SECURE is True
+
+    none_local = Settings(
+        _env_file=None,
+        **_base_env(
+            APP_ENV="local",
+            AUTH_COOKIE_SAMESITE="none",
+            AUTH_COOKIE_SECURE="false",
+        ),  # type: ignore[arg-type]
+    )
+    assert none_local.AUTH_COOKIE_SECURE is True

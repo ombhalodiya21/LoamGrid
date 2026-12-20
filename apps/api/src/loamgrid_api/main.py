@@ -13,7 +13,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from loamgrid_api.errors import register_exception_handlers
 from loamgrid_api.logging import configure_logging, request_id_ctx
+from loamgrid_api.routers.auth import router as auth_router
+from loamgrid_api.routers.demo import router as demo_router
 from loamgrid_api.routers.health import router as health_router
+from loamgrid_api.routers.me import router as me_router
 from loamgrid_api.routers.methodology import router as methodology_router
 from loamgrid_core.adapters.email import create_email_adapter
 from loamgrid_core.adapters.jobs import create_job_dispatcher
@@ -85,7 +88,7 @@ def create_app(
         allow_origins=resolved_settings.CORS_ALLOW_ORIGINS,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-LoamGrid-CSRF"],
     )
 
     @fastapi_app.middleware("http")
@@ -118,6 +121,9 @@ def create_app(
     register_exception_handlers(fastapi_app)
     fastapi_app.include_router(health_router)
     fastapi_app.include_router(methodology_router)
+    fastapi_app.include_router(auth_router)
+    fastapi_app.include_router(me_router)
+    fastapi_app.include_router(demo_router)
 
     return fastapi_app
 

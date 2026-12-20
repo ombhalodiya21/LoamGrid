@@ -4,12 +4,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import type { EChartsOption } from "echarts";
 import { ArrowLeft, BookOpen } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ProvenanceEnvelope } from "@/lib/api/provenance";
 import {
   LOAMGRID_AXIS_THEME,
+  type LoamGridChartOption,
   measuredLineSeries,
   modeledLineSeries,
   syntheticLineSeries,
@@ -32,7 +32,10 @@ import { useMethodology } from "@/components/methodology/MethodologyDrawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormField } from "@/components/ui/form-field";
+import { InlineAlert } from "@/components/ui/inline-alert";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ParcelListRowPreview } from "@/components/workspace/ParcelListRowPreview";
 
@@ -40,7 +43,7 @@ const NDMI_PROVENANCE: ProvenanceEnvelope = {
   data_kind: "satellite_derived",
   epistemic_badge: "ESTIMATED",
   source_name: "Copernicus Sentinel-2 L2A (Microsoft Planetary Computer STAC)",
-  source_identifier: "S2A_MSIL2A_20260714T052651_R105_T43QDF_20260714T091204",
+  source_identifier: "S2A_MSIL2A_20261204T053211_N0511_R105_T43QCG_20261204T084112",
   source_citation:
     "Contains modified Copernicus Sentinel data [2026]. ESA/Copernicus do not endorse derivative outputs.",
   retrieved_at: "2026-07-14T11:04:22Z",
@@ -218,7 +221,7 @@ const SYNTHETIC_PROVENANCE: ProvenanceEnvelope = {
     "SYNTHETIC DATA FOR DEMONSTRATION AND TESTING ONLY. Do not use simulated readings for irrigation decisions.",
 };
 
-const COMPARISON_CHART_OPTION: EChartsOption = {
+const COMPARISON_CHART_OPTION: LoamGridChartOption = {
   xAxis: {
     type: "category",
     data: ["Jul 08", "Jul 09", "Jul 10", "Jul 11", "Jul 12", "Jul 13", "Jul 14"],
@@ -265,8 +268,8 @@ export function DesignSystemGallery() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href="/"
-            className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3.5 text-sm font-medium text-[var(--lg-ink-primary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lg-pine)] focus-visible:ring-offset-2"
+            href="/status"
+            className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3.5 text-sm font-medium text-[var(--lg-ink-primary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]"
           >
             <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             {t("backToDiagnostics")}
@@ -338,25 +341,62 @@ export function DesignSystemGallery() {
       {/* 2. Button Restraint Hierarchy & Form Inputs */}
       <Card>
         <CardHeader>
-          <CardTitle>2. Button Restraint Hierarchy &amp; Inputs</CardTitle>
+          <CardTitle>2. Button Restraint Hierarchy &amp; Auth-Ready Form Primitives</CardTitle>
           <span className="text-xs text-[var(--lg-ink-muted)]">
             Max 1 solid Field Pine primary CTA per panel
           </span>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Button variant="primary">Draw parcel</Button>
-            <Button variant="secondary">Export GeoJSON</Button>
-            <Button variant="ghost">Inspect pass</Button>
-            <Button variant="destructive">Archive parcel</Button>
+        <CardContent className="space-y-6">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button variant="primary">Draw parcel</Button>
+              <Button variant="secondary">Export GeoJSON</Button>
+              <Button variant="ghost">Inspect pass</Button>
+              <Button variant="destructive">Archive parcel</Button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Input aria-label="Parcel search input" placeholder="Search parcel name or code..." />
+              <Input
+                aria-label="Soil AWC numeric input"
+                defaultValue="142.5 mm/m"
+                className="tabular-data"
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Input aria-label="Parcel search input" placeholder="Search parcel name or code..." />
-            <Input
-              aria-label="Soil AWC numeric input"
-              defaultValue="142.5 mm/m"
-              className="tabular-data"
-            />
+
+          <div className="grid grid-cols-1 gap-4 border-t border-[var(--lg-border)] pt-5 md:grid-cols-2">
+            <div className="space-y-4">
+              <FormField
+                label="Farm operator email"
+                required
+                hint="Verification links expire in 30 minutes."
+              >
+                <Input type="email" defaultValue="agronomist@loamgrid.local" />
+              </FormField>
+
+              <FormField
+                label="Account passphrase"
+                required
+                error="Passphrase must include at least 12 characters."
+              >
+                <PasswordInput defaultValue="shortpass" />
+              </FormField>
+            </div>
+
+            <div className="space-y-2.5">
+              <InlineAlert variant="error" title="Rate limit reached (HTTP 429)">
+                Too many verification requests. Wait 60 seconds before requesting another email.
+              </InlineAlert>
+              <InlineAlert variant="warning" title="Verification link expired">
+                Request a fresh sign-in link to confirm farm workspace ownership.
+              </InlineAlert>
+              <InlineAlert variant="success" title="Session verified">
+                HttpOnly refresh cookie active for this browser profile.
+              </InlineAlert>
+              <InlineAlert variant="info" title="Read-only preview">
+                Simulated telemetry streams remain tagged SYNTHETIC across all charts.
+              </InlineAlert>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -403,7 +443,7 @@ export function DesignSystemGallery() {
           </span>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
             <div className="p-4">
               <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
                 Sentinel-2 Canopy Water (NDMI · 20 m SWIR)
@@ -418,7 +458,7 @@ export function DesignSystemGallery() {
             <ProvenanceStrip provenance={NDMI_PROVENANCE} />
           </div>
 
-          <div className="overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
             <div className="p-4">
               <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
                 Cloud-Masked Sentinel-2 NDVI Overpass
@@ -433,7 +473,7 @@ export function DesignSystemGallery() {
             <ProvenanceStrip provenance={CLOUD_UNAVAILABLE_PROVENANCE} />
           </div>
 
-          <div className="overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
             <div className="p-4">
               <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
                 FAO-56 Root-Zone Water Balance
@@ -448,7 +488,7 @@ export function DesignSystemGallery() {
             <ProvenanceStrip provenance={FAO56_INSUFFICIENT_PROVENANCE} />
           </div>
 
-          <div className="overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
             <div className="p-4">
               <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
                 Virtual Telemetry Simulator (VWC 15 cm)
@@ -463,7 +503,7 @@ export function DesignSystemGallery() {
             <ProvenanceStrip provenance={SYNTHETIC_PROVENANCE} />
           </div>
 
-          <div className="overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
             <div className="p-4">
               <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
                 SoilGrids v2.0 Modeled Baseline (0–5 cm SOC)
@@ -478,7 +518,7 @@ export function DesignSystemGallery() {
             <ProvenanceStrip provenance={SOILGRIDS_PROVENANCE} />
           </div>
 
-          <div className="overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
             <div className="p-4">
               <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
                 Physical Lab Soil Assay (0–15 cm SOC)

@@ -3,19 +3,20 @@
 import { cookies } from "next/headers";
 import { getRequestConfig } from "next-intl/server";
 
-const SUPPORTED_LOCALES = ["en"] as const;
-type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
-
-function resolveLocale(raw: string | undefined): SupportedLocale {
-  if (raw && (SUPPORTED_LOCALES as readonly string[]).includes(raw)) {
-    return raw as SupportedLocale;
-  }
-  return "en";
-}
+const DEFAULT_LOCALE = "en" as const;
+const SUPPORTED_LOCALES = new Set<string>(["en"]);
 
 export default getRequestConfig(async () => {
-  const cookieStore = await cookies();
-  const locale = resolveLocale(cookieStore.get("loamgrid_locale")?.value);
+  let locale: string = DEFAULT_LOCALE;
+  try {
+    const cookieStore = await cookies();
+    const rawLocale = cookieStore.get("loamgrid_locale")?.value?.trim().toLowerCase();
+    if (rawLocale && SUPPORTED_LOCALES.has(rawLocale)) {
+      locale = rawLocale;
+    }
+  } catch {
+    locale = DEFAULT_LOCALE;
+  }
 
   return {
     locale,

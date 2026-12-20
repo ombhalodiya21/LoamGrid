@@ -32,8 +32,8 @@ try {
     Assert-ExitZero "mypy"
 
     Write-Host "==> [3/6] Python Unit Pytest..." -ForegroundColor Cyan
-    & $VenvPytest tests/unit -v
-    Assert-ExitZero "pytest tests/unit"
+    & $VenvPytest tests/unit apps/api/tests -v
+    Assert-ExitZero "pytest tests/unit apps/api/tests"
 
     Write-Host "==> [4/6] OpenAPI export & TypeScript codegen drift check..." -ForegroundColor Cyan
     $OpenApiPath = Join-Path $RepoRoot "packages\contracts\openapi.json"

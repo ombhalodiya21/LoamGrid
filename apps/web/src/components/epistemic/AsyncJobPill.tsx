@@ -27,7 +27,7 @@ export function AsyncJobPill({
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border border-[#A7DFC1] bg-[var(--lg-pine-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--lg-pine)]",
+          "inline-flex items-center gap-1.5 rounded-full border border-[var(--lg-badge-measured-border)] bg-[var(--lg-pine-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--lg-pine)]",
           className,
         )}
       >
@@ -68,8 +68,8 @@ export function AsyncJobPill({
           <button
             type="button"
             onClick={onRetry}
-            aria-label="Retry job"
-            className="ml-0.5 inline-flex items-center rounded-full p-0.5 hover:bg-[var(--lg-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lg-pine)]"
+            aria-label={t("retryJobLabel")}
+            className="ml-0.5 inline-flex items-center rounded-full p-0.5 hover:bg-[var(--lg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]"
           >
             <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
           </button>
