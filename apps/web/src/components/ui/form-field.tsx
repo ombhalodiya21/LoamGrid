@@ -67,13 +67,13 @@ export function FormField({
     <div className={cn("min-w-0 space-y-1.5", className)}>
       <label
         htmlFor={controlId}
-        className="block text-sm font-medium text-[var(--lg-ink-primary)]"
+        className="block text-sm font-medium text-(--lg-ink-primary)"
       >
         <span>{label}</span>
         {required ? (
           <span
             aria-hidden="true"
-            className="ml-1 text-[var(--lg-destructive)]"
+            className="ml-1 text-(--lg-destructive)"
           >
             *
           </span>
@@ -85,7 +85,7 @@ export function FormField({
       {hint ? (
         <p
           id={hintId}
-          className="break-words [overflow-wrap:anywhere] text-xs text-[var(--lg-ink-muted)]"
+          className="break-words [overflow-wrap:anywhere] text-xs text-(--lg-ink-muted)"
         >
           {hint}
         </p>
@@ -95,7 +95,7 @@ export function FormField({
         <p
           id={errorId}
           role="alert"
-          className="break-words [overflow-wrap:anywhere] text-xs font-medium text-[var(--lg-destructive)]"
+          className="break-words [overflow-wrap:anywhere] text-xs font-medium text-(--lg-destructive)"
         >
           {error}
         </p>

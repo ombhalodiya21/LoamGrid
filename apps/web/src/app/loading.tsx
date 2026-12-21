@@ -12,14 +12,14 @@ export default async function Loading() {
     <main
       role="status"
       aria-label={t("loadingTitle")}
-      className="mx-auto max-w-5xl space-y-6 bg-[var(--lg-canvas)] px-4 py-8 sm:px-6"
+      className="mx-auto max-w-5xl space-y-6 bg-(--lg-canvas) px-4 py-8 sm:px-6"
     >
-      <div className="flex items-center justify-between border-b border-[var(--lg-border)] pb-5">
+      <div className="flex items-center justify-between border-b border-(--lg-border) pb-5">
         <LoamGridWordmark />
         <Skeleton className="h-9 w-36" />
       </div>
 
-      <p className="text-xs text-[var(--lg-ink-muted)]">{t("loadingTitle")}</p>
+      <p className="text-xs text-(--lg-ink-muted)">{t("loadingTitle")}</p>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {Array.from({ length: 4 }).map((_, index) => (

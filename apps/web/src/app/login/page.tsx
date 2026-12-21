@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { apiClient, extractErrorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
-import { sanitizeNextPath } from "@/lib/auth/redirect";
+import { clearPostAuthNextPath, readPostAuthNextPath, sanitizeNextPath } from "@/lib/auth/redirect";
 import { SplitAuthLayout } from "@/components/auth/SplitAuthLayout";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -22,10 +22,16 @@ function LoginFormInner() {
   const searchParams = useSearchParams();
   const { login } = useAuth();
 
-  const nextPath = React.useMemo(
-    () => sanitizeNextPath(searchParams?.get("next"), "/app"),
-    [searchParams],
+  const queryNext = searchParams?.get("next");
+  const storedNext = React.useSyncExternalStore(
+    () => () => {},
+    () => readPostAuthNextPath(null, "/app"),
+    () => "/app",
   );
+  const nextPath = queryNext ? sanitizeNextPath(queryNext, "/app") : storedNext;
+
+  const signupHref =
+    nextPath !== "/app" ? `/signup?next=${encodeURIComponent(nextPath)}` : "/signup";
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -47,6 +53,7 @@ function LoginFormInner() {
     setSubmitting(false);
 
     if (result.ok) {
+      clearPostAuthNextPath();
       router.replace(nextPath);
       return;
     }
@@ -143,7 +150,7 @@ function LoginFormInner() {
         <div className="flex items-center justify-end">
           <Link
             href="/forgot-password"
-            className="text-xs font-medium text-[var(--lg-pine)] hover:underline"
+            className="text-xs font-medium text-(--lg-pine) hover:underline"
           >
             {t("forgotPasswordLink")}
           </Link>
@@ -160,9 +167,9 @@ function LoginFormInner() {
         </Button>
       </form>
 
-      <p className="text-center text-xs text-[var(--lg-ink-secondary)]">
+      <p className="text-center text-xs text-(--lg-ink-secondary)">
         {t("noAccountPrompt")}{" "}
-        <Link href="/signup" className="font-semibold text-[var(--lg-pine)] hover:underline">
+        <Link href={signupHref} className="font-semibold text-(--lg-pine) hover:underline">
           {t("createAccountLink")}
         </Link>
       </p>

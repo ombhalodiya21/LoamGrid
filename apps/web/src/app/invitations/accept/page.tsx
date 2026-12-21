@@ -13,6 +13,8 @@ import {
   type InvitationPreviewResponse,
 } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
+import { persistPostAuthNextPath } from "@/lib/auth/redirect";
+import { useOptionalFarms, writeStoredFarmId } from "@/lib/workspace/farm-context";
 import { LoamGridWordmark } from "@/components/brand/LoamGridWordmark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +31,7 @@ function AcceptInvitationInner() {
   const tokenParam = searchParams?.get("token")?.trim() ?? "";
 
   const { status: authStatus, user, logout } = useAuth();
+  const farmCtx = useOptionalFarms();
 
   const [loading, setLoading] = React.useState(true);
   const [preview, setPreview] = React.useState<InvitationPreviewResponse | null>(null);
@@ -92,6 +95,12 @@ function AcceptInvitationInner() {
         body: { token: tokenParam },
       });
       if (res.data) {
+        if (farmCtx) {
+          await farmCtx.refreshFarms();
+          farmCtx.selectFarm(res.data.farm_id);
+        } else {
+          writeStoredFarmId(res.data.farm_id);
+        }
         router.replace(`/app/farms/${res.data.farm_id}`);
         return;
       }
@@ -204,12 +213,14 @@ function AcceptInvitationInner() {
                     <div className="flex flex-wrap items-center gap-3">
                       <Link
                         href={loginHref}
+                        onClick={() => persistPostAuthNextPath(returnToInvitePath)}
                         className="inline-flex h-10 flex-1 items-center justify-center rounded-[8px] bg-(--lg-pine) px-4 text-sm font-medium text-(--lg-ink-inverse) transition-colors duration-150 hover:bg-(--lg-pine-hover)"
                       >
                         {ti("signInCta")}
                       </Link>
                       <Link
                         href={signupHref}
+                        onClick={() => persistPostAuthNextPath(returnToInvitePath)}
                         className="inline-flex h-10 flex-1 items-center justify-center rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-4 text-sm font-medium text-(--lg-ink-primary) transition-colors duration-150 hover:bg-(--lg-surface-muted)"
                       >
                         {ti("createAccountCta")}

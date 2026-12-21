@@ -2,11 +2,13 @@
 
 import { defineConfig, devices } from "@playwright/test";
 
-const isAuthFlow = process.argv.some((arg) => arg.includes("auth-flow"));
+const isLiveStackFlow = process.argv.some(
+  (arg) => arg.includes("auth-flow") || arg.includes("farms-invite-flow"),
+);
 const baseURL =
   process.env.PLAYWRIGHT_BASE_URL ||
   process.env.WEB_URL ||
-  (isAuthFlow ? "http://localhost:3000" : "http://localhost:3100");
+  (isLiveStackFlow ? "http://localhost:3000" : "http://localhost:3100");
 
 export default defineConfig({
   testDir: "./e2e",
@@ -25,7 +27,7 @@ export default defineConfig({
     },
   ],
   webServer:
-    process.env.PLAYWRIGHT_BASE_URL || process.env.WEB_URL || isAuthFlow
+    process.env.PLAYWRIGHT_BASE_URL || process.env.WEB_URL || isLiveStackFlow
       ? undefined
       : {
           command: "npm run dev -- --port 3100",

@@ -30,6 +30,7 @@ from loamgrid_core.models.farms import (
     FarmQuota,
 )
 from loamgrid_core.models.infra import Job
+from loamgrid_core.models.parcels import CropPreset, FarmFeature, Parcel, Season
 
 
 @compiles(CITEXT, "sqlite")
@@ -83,9 +84,113 @@ for _model_cls in (
     FarmInvitation,
     FarmQuota,
     Job,
+    CropPreset,
+    Parcel,
+    FarmFeature,
+    Season,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
+
+
+_SEED_PRESETS: tuple[dict[str, object], ...] = (
+    {
+        "id": uuid.UUID("10000000-0000-4000-8000-000000000001"),
+        "slug": "winter_wheat",
+        "name": "Winter Wheat",
+        "color_key": "wheat",
+        "base_temp_c": 4.0,
+        "upper_temp_c": 30.0,
+        "kc_ini": 0.40,
+        "kc_mid": 1.15,
+        "kc_end": 0.25,
+        "stage_days_json": {"ini": 30, "dev": 140, "mid": 40, "late": 30},
+    },
+    {
+        "id": uuid.UUID("10000000-0000-4000-8000-000000000002"),
+        "slug": "maize_grain",
+        "name": "Maize (Grain)",
+        "color_key": "corn",
+        "base_temp_c": 10.0,
+        "upper_temp_c": 30.0,
+        "kc_ini": 0.30,
+        "kc_mid": 1.20,
+        "kc_end": 0.35,
+        "stage_days_json": {"ini": 25, "dev": 40, "mid": 45, "late": 30},
+    },
+    {
+        "id": uuid.UUID("10000000-0000-4000-8000-000000000003"),
+        "slug": "soybean",
+        "name": "Soybean",
+        "color_key": "soy",
+        "base_temp_c": 10.0,
+        "upper_temp_c": 30.0,
+        "kc_ini": 0.40,
+        "kc_mid": 1.15,
+        "kc_end": 0.50,
+        "stage_days_json": {"ini": 20, "dev": 35, "mid": 60, "late": 25},
+    },
+    {
+        "id": uuid.UUID("10000000-0000-4000-8000-000000000004"),
+        "slug": "rice_paddy",
+        "name": "Rice (Paddy)",
+        "color_key": "rice",
+        "base_temp_c": 10.0,
+        "upper_temp_c": 34.0,
+        "kc_ini": 1.05,
+        "kc_mid": 1.20,
+        "kc_end": 0.75,
+        "stage_days_json": {"ini": 30, "dev": 30, "mid": 60, "late": 30},
+    },
+    {
+        "id": uuid.UUID("10000000-0000-4000-8000-000000000005"),
+        "slug": "cotton",
+        "name": "Cotton",
+        "color_key": "cotton",
+        "base_temp_c": 15.0,
+        "upper_temp_c": 32.0,
+        "kc_ini": 0.35,
+        "kc_mid": 1.15,
+        "kc_end": 0.50,
+        "stage_days_json": {"ini": 30, "dev": 50, "mid": 60, "late": 55},
+    },
+    {
+        "id": uuid.UUID("10000000-0000-4000-8000-000000000006"),
+        "slug": "groundnut",
+        "name": "Groundnut (Peanut)",
+        "color_key": "pulse",
+        "base_temp_c": 10.0,
+        "upper_temp_c": 32.0,
+        "kc_ini": 0.40,
+        "kc_mid": 1.15,
+        "kc_end": 0.60,
+        "stage_days_json": {"ini": 25, "dev": 35, "mid": 45, "late": 25},
+    },
+    {
+        "id": uuid.UUID("10000000-0000-4000-8000-000000000007"),
+        "slug": "sunflower",
+        "name": "Sunflower",
+        "color_key": "wheat",
+        "base_temp_c": 8.0,
+        "upper_temp_c": 30.0,
+        "kc_ini": 0.35,
+        "kc_mid": 1.15,
+        "kc_end": 0.35,
+        "stage_days_json": {"ini": 25, "dev": 35, "mid": 45, "late": 25},
+    },
+    {
+        "id": uuid.UUID("10000000-0000-4000-8000-000000000008"),
+        "slug": "tomato_field",
+        "name": "Tomato (Field)",
+        "color_key": "pulse",
+        "base_temp_c": 10.0,
+        "upper_temp_c": 30.0,
+        "kc_ini": 0.60,
+        "kc_mid": 1.15,
+        "kc_end": 0.80,
+        "stage_days_json": {"ini": 30, "dev": 40, "mid": 45, "late": 30},
+    },
+)
 
 
 class RecordingEmailAdapter(EmailAdapter):
@@ -157,6 +262,12 @@ def test_context() -> Generator[
             "DiscardGeometryColumn", 2, lambda *_a: 1
         )
         dbapi_conn.create_function(  # type: ignore[attr-defined]
+            "CreateSpatialIndex", 2, lambda *_a: 1
+        )
+        dbapi_conn.create_function(  # type: ignore[attr-defined]
+            "DisableSpatialIndex", 2, lambda *_a: 1
+        )
+        dbapi_conn.create_function(  # type: ignore[attr-defined]
             "GeomFromEWKT", 1, lambda val: val
         )
         dbapi_conn.create_function(  # type: ignore[attr-defined]
@@ -179,10 +290,28 @@ def test_context() -> Generator[
         FarmQuota.__table__,
         AuditEvent.__table__,
         Job.__table__,
+        CropPreset.__table__,
+        Parcel.__table__,
+        FarmFeature.__table__,
+        Season.__table__,
     ):
         table.create(engine)
 
     session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    with session_factory() as seed_db:
+        for preset_data in _SEED_PRESETS:
+            seed_db.add(
+                CropPreset(
+                    **preset_data,  # type: ignore[arg-type]
+                    source_citation=(
+                        "FAO Irrigation and Drainage Paper No. 56 (Allen et al., 1998), "
+                        "Table 12; uncalibrated global baseline"
+                    ),
+                    version="fao56-t12-v1.0.0",
+                    region="global",
+                )
+            )
+        seed_db.commit()
     email_adapter = RecordingEmailAdapter()
     settings = make_test_settings()
     app = create_app(settings=settings, skip_infra_init=True)

@@ -149,7 +149,7 @@ export function LoamGridChart({
       aria-label={ariaLabel}
       style={{ height: `${effectiveHeight}px` }}
       className={cn(
-        "w-full min-w-0 rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-surface)] p-2",
+        "w-full min-w-0 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) p-2",
         className,
       )}
     />

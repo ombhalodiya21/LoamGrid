@@ -10,7 +10,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "min-w-0 rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-ink-primary)]",
+        "min-w-0 rounded-[12px] border border-(--lg-border) bg-(--lg-surface) text-(--lg-ink-primary)",
         className,
       )}
       {...props}
@@ -25,7 +25,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 border-b border-[var(--lg-border)] px-5 py-3.5",
+        "flex flex-wrap items-center justify-between gap-3 border-b border-(--lg-border) px-5 py-3.5",
         className,
       )}
       {...props}
@@ -40,7 +40,7 @@ export function CardTitle({
   return (
     <h2
       className={cn(
-        "font-[family-name:var(--font-display)] text-base font-semibold tracking-[-0.015em] text-[var(--lg-ink-primary)]",
+        "font-display text-base font-semibold tracking-[-0.015em] text-(--lg-ink-primary)",
         className,
       )}
       {...props}
@@ -54,7 +54,7 @@ export function CardDescription({
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={cn("text-sm text-[var(--lg-ink-secondary)]", className)}
+      className={cn("text-sm text-(--lg-ink-secondary)", className)}
       {...props}
     />
   );
@@ -74,7 +74,7 @@ export function CardFooter({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 border-t border-[var(--lg-border)] bg-[var(--lg-canvas)]/60 px-5 py-3 rounded-b-[12px]",
+        "flex flex-wrap items-center justify-between gap-2 border-t border-(--lg-border) bg-(--lg-canvas)/60 px-5 py-3 rounded-b-[12px]",
         className,
       )}
       {...props}

@@ -193,7 +193,7 @@ export function PlatformDiagnostics() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-[var(--lg-border)] pb-5">
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-(--lg-border) pb-5">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <LoamGridWordmark subtitle={t("subtitle")} />
           <Badge variant="neutral">{tb("phaseBadge")}</Badge>
@@ -202,23 +202,23 @@ export function PlatformDiagnostics() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/"
-            className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3.5 text-sm font-medium text-[var(--lg-ink-primary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]"
+            className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3.5 text-sm font-medium text-(--lg-ink-primary) transition-colors duration-150 hover:bg-(--lg-surface-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)"
           >
             {t("backToOverview")}
           </Link>
 
           <Link
             href="/design-system"
-            className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3.5 text-sm font-medium text-[var(--lg-ink-primary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]"
+            className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3.5 text-sm font-medium text-(--lg-ink-primary) transition-colors duration-150 hover:bg-(--lg-surface-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)"
           >
-            <Palette className="h-4 w-4 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
+            <Palette className="h-4 w-4 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
             {t("openDesignSystem")}
           </Link>
 
           <Button variant="secondary" onClick={() => openMethodology()}>
-            <BookOpen className="h-4 w-4 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
+            <BookOpen className="h-4 w-4 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
             {t("openMethodology")}
-            <kbd className="tabular-data rounded border border-[var(--lg-border)] bg-[var(--lg-surface-muted)] px-1.5 py-0.5 text-[10px] text-[var(--lg-ink-muted)]">
+            <kbd className="tabular-data rounded border border-(--lg-border) bg-(--lg-surface-muted) px-1.5 py-0.5 text-[10px] text-(--lg-ink-muted)">
               {tc("shortcutM")}
             </kbd>
           </Button>
@@ -251,7 +251,7 @@ export function PlatformDiagnostics() {
           <Card>
             <CardHeader>
               <div className="flex min-w-0 items-center gap-2">
-                <Activity className="h-4 w-4 shrink-0 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
+                <Activity className="h-4 w-4 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
                 <CardTitle>{t("healthCardTitle")}</CardTitle>
               </div>
               {state.health ? (
@@ -264,26 +264,26 @@ export function PlatformDiagnostics() {
             <CardContent>
               <dl className="space-y-2.5 text-sm">
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("apiBaseUrlLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("apiBaseUrlLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {clientEnv.NEXT_PUBLIC_API_BASE_URL}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("versionEnvLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("versionEnvLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health ? `${state.health.version} (${state.health.environment})` : "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("requestIdLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("requestIdLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.request_id ?? "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("checkedUtcLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("checkedUtcLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.timestamp_utc
                       ? formatUtcTimestamp(state.health.timestamp_utc)
                       : "—"}
@@ -296,7 +296,7 @@ export function PlatformDiagnostics() {
           <Card>
             <CardHeader>
               <div className="flex min-w-0 items-center gap-2">
-                <Database className="h-4 w-4 shrink-0 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
+                <Database className="h-4 w-4 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
                 <CardTitle>{t("databaseCardTitle")}</CardTitle>
               </div>
               <Badge variant={state.health?.database.healthy ? "pine" : "neutral"}>
@@ -310,20 +310,20 @@ export function PlatformDiagnostics() {
             <CardContent>
               <dl className="space-y-2.5 text-sm">
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("postgisVersionLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("postgisVersionLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.database.postgis_version ?? "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("alembicRevisionLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("alembicRevisionLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.database.alembic_revision ?? "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("queueStatsLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("queueStatsLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health
                       ? `${state.health.worker_queue.queued} / ${state.health.worker_queue.running} / ${state.health.worker_queue.dead_letter}`
                       : "—"}
@@ -336,7 +336,7 @@ export function PlatformDiagnostics() {
           <Card>
             <CardHeader>
               <div className="flex min-w-0 items-center gap-2">
-                <HardDrive className="h-4 w-4 shrink-0 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
+                <HardDrive className="h-4 w-4 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
                 <CardTitle>{t("storageCardTitle")}</CardTitle>
               </div>
               <Badge variant={state.health?.storage.healthy ? "pine" : "neutral"}>
@@ -350,20 +350,20 @@ export function PlatformDiagnostics() {
             <CardContent>
               <dl className="space-y-2.5 text-sm">
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("bucketLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("bucketLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.storage.bucket ?? "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("internalEndpointLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("internalEndpointLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.storage.internal_endpoint ?? "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("publicEndpointLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("publicEndpointLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.storage.public_endpoint ?? "—"}
                   </dd>
                 </div>
@@ -374,7 +374,7 @@ export function PlatformDiagnostics() {
           <Card>
             <CardHeader>
               <div className="flex min-w-0 items-center gap-2">
-                <ServerCog className="h-4 w-4 shrink-0 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
+                <ServerCog className="h-4 w-4 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
                 <CardTitle>{t("adaptersCardTitle")}</CardTitle>
               </div>
               <Badge variant="neutral">
@@ -384,26 +384,26 @@ export function PlatformDiagnostics() {
             <CardContent>
               <dl className="space-y-2.5 text-sm">
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("storageAdapterLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("storageAdapterLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.adapters.storage ?? "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("jobDispatcherLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("jobDispatcherLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.adapters.jobs ?? "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("rasterAdapterLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("rasterAdapterLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.adapters.raster ?? "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="shrink-0 text-[var(--lg-ink-secondary)]">{t("emailAdapterLabel")}</dt>
-                  <dd className="tabular-data min-w-0 truncate text-xs text-[var(--lg-ink-primary)]">
+                  <dt className="shrink-0 text-(--lg-ink-secondary)">{t("emailAdapterLabel")}</dt>
+                  <dd className="tabular-data min-w-0 truncate text-xs text-(--lg-ink-primary)">
                     {state.health?.adapters.email ?? "—"}
                   </dd>
                 </div>
@@ -415,7 +415,7 @@ export function PlatformDiagnostics() {
         <Card>
           <CardHeader>
             <div className="flex min-w-0 items-center gap-2">
-              <BookOpen className="h-4 w-4 shrink-0 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
+              <BookOpen className="h-4 w-4 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
               <CardTitle>{t("methodologySummaryTitle")}</CardTitle>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -432,7 +432,7 @@ export function PlatformDiagnostics() {
           <CardContent>
             {state.methodology ? (
               <div className="space-y-3">
-                <p className="text-sm text-[var(--lg-ink-secondary)]">
+                <p className="text-sm text-(--lg-ink-secondary)">
                   {state.methodology.advisory_boundary}
                 </p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -441,12 +441,12 @@ export function PlatformDiagnostics() {
                       key={item.id}
                       type="button"
                       onClick={() => openMethodology(item.id)}
-                      className="flex min-w-0 items-center justify-between gap-3 rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] px-3 py-2 text-left text-xs transition-colors duration-150 hover:bg-[var(--lg-surface-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]"
+                      className="flex min-w-0 items-center justify-between gap-3 rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) px-3 py-2 text-left text-xs transition-colors duration-150 hover:bg-(--lg-surface-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)"
                     >
-                      <span className="min-w-0 truncate font-medium text-[var(--lg-ink-primary)]">
+                      <span className="min-w-0 truncate font-medium text-(--lg-ink-primary)">
                         {item.name}
                       </span>
-                      <span className="tabular-data shrink-0 text-[var(--lg-ink-muted)]">
+                      <span className="tabular-data shrink-0 text-(--lg-ink-muted)">
                         {item.method_version}
                       </span>
                     </button>

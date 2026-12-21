@@ -230,6 +230,12 @@ def upgrade() -> None:
         sa.UniqueConstraint("farm_id", name=op.f("uq_farm_quotas_farm_id")),
     )
 
+    op.execute(
+        sa.text(
+            "UPDATE audit_events SET farm_id = NULL "
+            "WHERE farm_id IS NOT NULL AND farm_id NOT IN (SELECT id FROM farms)"
+        )
+    )
     op.create_foreign_key(
         op.f("fk_audit_events_farm_id_farms"),
         "audit_events",
@@ -246,6 +252,7 @@ def downgrade() -> None:
         "audit_events",
         type_="foreignkey",
     )
+    op.execute(sa.text("UPDATE audit_events SET farm_id = NULL WHERE farm_id IS NOT NULL"))
 
     op.drop_table("farm_quotas")
 

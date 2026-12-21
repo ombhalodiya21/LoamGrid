@@ -331,9 +331,15 @@ def accept_invitation(
     """Validate single-use invitation token, enforce email binding, and upsert membership."""
     now = datetime.now(UTC)
     token_digest = hash_opaque_token(raw_token.strip())
-    invitation = db.execute(
-        select(FarmInvitation).where(FarmInvitation.token_hash == token_digest)
-    ).scalar_one_or_none()
+    invitation = (
+        db.execute(
+            select(FarmInvitation)
+            .where(FarmInvitation.token_hash == token_digest)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        .scalar_one_or_none()
+    )
 
     if invitation is None:
         raise AppError(
@@ -343,7 +349,15 @@ def accept_invitation(
             details={"reason": "token_invalid"},
         )
 
-    farm = db.get(Farm, invitation.farm_id)
+    farm = (
+        db.execute(
+            select(Farm)
+            .where(Farm.id == invitation.farm_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        .scalar_one_or_none()
+    )
     if farm is None or farm.archived_at is not None:
         raise AppError(
             status_code=404,

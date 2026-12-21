@@ -7,14 +7,18 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import enMessages from "../../messages/en.json";
 import { apiClient, type FarmSummary } from "@/lib/api/client";
-import { AuthProvider } from "@/lib/auth/auth-context";
+import { AuthProvider, useAuth } from "@/lib/auth/auth-context";
 import { setInMemoryAccessToken } from "@/lib/auth/token-store";
-import { FarmProvider } from "@/lib/workspace/farm-context";
+import { FarmProvider, useFarms } from "@/lib/workspace/farm-context";
+import { MethodologyProvider } from "@/components/methodology/MethodologyDrawer";
+import { AppLeftRail } from "@/components/workspace/AppLeftRail";
 import { CreateFarmDialog } from "@/components/workspace/CreateFarmDialog";
 import { FarmSwitcher } from "@/components/workspace/FarmSwitcher";
 import { QuotaUsageCard } from "@/components/workspace/QuotaUsageCard";
 import MembersSettingsPage from "@/app/app/settings/members/page";
 import AcceptInvitationPage from "@/app/invitations/accept/page";
+import SignupPage from "@/app/signup/page";
+import VerifyEmailPage from "@/app/verify-email/page";
 
 const mockPush = vi.fn();
 const mockReplace = vi.fn();
@@ -447,5 +451,200 @@ describe("Phase 5 multi-farm components, quotas, RBAC dialogs & invitation accep
       expect(postCalls).toContain("/api/v1/invitations/accept");
       expect(mockReplace).toHaveBeenCalledWith(`/app/farms/${FARM_A_ID}`);
     });
+  });
+
+  it("clears persisted activeFarmId on sign-out and cross-user login in FarmProvider", async () => {
+    const user = userEvent.setup();
+    document.cookie = "loamgrid_session_hint=1; Path=/";
+    window.sessionStorage.setItem("loamgrid_active_farm_id", FARM_A_ID);
+
+    const SECOND_USER = {
+      ...SAMPLE_OWNER_USER,
+      id: AGRO_USER_ID,
+      email: "agro@example.org",
+      display_name: "Asha Patel",
+    };
+
+    let activeUser = SAMPLE_OWNER_USER;
+    let activeFarms = [SAMPLE_FARM_A];
+
+    vi.spyOn(apiClient, "POST").mockImplementation(async (path) => {
+      if (path === "/api/v1/auth/refresh" || path === "/api/v1/auth/login") {
+        return {
+          data: { access_token: "tok-switch", token_type: "bearer", expires_in: 900, user: activeUser },
+          response: new Response(null, { status: 200 }),
+        } as never;
+      }
+      if (path === "/api/v1/auth/logout") {
+        return { data: { message: "Signed out." }, response: new Response(null, { status: 200 }) } as never;
+      }
+      return { data: undefined, response: new Response(null, { status: 404 }) } as never;
+    });
+
+    vi.spyOn(apiClient, "GET").mockImplementation(async (path) => {
+      if (path === "/api/v1/farms") {
+        return {
+          data: { items: activeFarms, total: activeFarms.length, limit: 100, offset: 0 },
+          response: new Response(null, { status: 200 }),
+        } as never;
+      }
+      return { data: undefined, response: new Response(null, { status: 404 }) } as never;
+    });
+
+    function IsolationProbe() {
+      const { login, logout } = useAuth();
+      const { activeFarmId, farms } = useFarms();
+      return (
+        <div>
+          <span data-testid="probe-active-farm">{activeFarmId ?? "none"}</span>
+          <span data-testid="probe-farm-count">{farms.length}</span>
+          <button type="button" onClick={() => void logout()}>
+            Sign out probe
+          </button>
+          <button type="button" onClick={() => void login("agro@example.org", "Password123!")}>
+            Sign in user B
+          </button>
+        </div>
+      );
+    }
+
+    renderWithProviders(<IsolationProbe />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("probe-active-farm")).toHaveTextContent(FARM_A_ID);
+    });
+    expect(window.sessionStorage.getItem("loamgrid_active_farm_id")).toBe(FARM_A_ID);
+
+    // Sign out clears persisted activeFarmId immediately
+    await user.click(screen.getByRole("button", { name: "Sign out probe" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("probe-active-farm")).toHaveTextContent("none");
+      expect(window.sessionStorage.getItem("loamgrid_active_farm_id")).toBeNull();
+    });
+
+    // User B signs in and receives only User B's farms without leaking Farm A
+    activeUser = SECOND_USER;
+    activeFarms = [SAMPLE_FARM_B];
+    await user.click(screen.getByRole("button", { name: "Sign in user B" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("probe-active-farm")).toHaveTextContent(FARM_B_ID);
+    });
+    expect(window.sessionStorage.getItem("loamgrid_active_farm_id")).not.toBe(FARM_A_ID);
+  });
+
+  it("preserves sanitized invitation next path across signup -> verify-email -> login", async () => {
+    const user = userEvent.setup();
+    const inviteNext = "/invitations/accept?token=invite-next-preserve-1234";
+    mockPathname = "/signup";
+    mockSearchParams = new URLSearchParams(`next=${encodeURIComponent(inviteNext)}`);
+
+    vi.spyOn(apiClient, "POST").mockImplementation(async (path) => {
+      if (path === "/api/v1/auth/register") {
+        return {
+          data: {
+            id: AGRO_USER_ID,
+            email: "agro@example.org",
+            display_name: "Asha Patel",
+            email_verified_at: null,
+            preferred_units: "metric",
+            currency_code: "USD",
+            locale: "en",
+            created_at: "2026-12-20T04:00:00Z",
+          },
+          response: new Response(null, { status: 201 }),
+        } as never;
+      }
+      if (path === "/api/v1/auth/verify") {
+        return {
+          data: { message: "Email verified." },
+          response: new Response(null, { status: 200 }),
+        } as never;
+      }
+      return { data: undefined, response: new Response(null, { status: 404 }) } as never;
+    });
+
+    const signupView = renderWithProviders(<SignupPage />, { withFarms: false });
+    await user.type(screen.getByLabelText(/Display name/i), "Asha Patel");
+    await user.type(screen.getByLabelText(/Email address/i), "agro@example.org");
+    await user.type(screen.getByLabelText(/^Password/i), "InviteFlowPassword2026!");
+    await user.click(screen.getByRole("button", { name: "Create free workspace" }));
+
+    const verifyLink = await screen.findByRole("link", { name: /Need to resend verification/i });
+    expect(verifyLink).toHaveAttribute(
+      "href",
+      expect.stringContaining(`/verify-email?next=${encodeURIComponent(inviteNext)}`),
+    );
+    signupView.unmount();
+
+    // Simulate user clicking verification email link without ?next= in URL
+    mockPathname = "/verify-email";
+    mockSearchParams = new URLSearchParams("token=email-verify-token-999");
+
+    renderWithProviders(<VerifyEmailPage />, { withFarms: false });
+    await user.click(screen.getByRole("button", { name: "Verify email address" }));
+    const continueToSignIn = await screen.findByRole("link", { name: "Continue to sign in" });
+    expect(continueToSignIn).toHaveAttribute(
+      "href",
+      `/login?next=${encodeURIComponent(inviteNext)}`,
+    );
+  });
+
+  it("AppLeftRail renders navigation slots and opens MethodologyDrawer", async () => {
+    const user = userEvent.setup();
+    document.cookie = "loamgrid_session_hint=1; Path=/";
+    mockPathname = `/app/farms/${FARM_A_ID}`;
+
+    vi.spyOn(apiClient, "POST").mockResolvedValue({
+      data: { access_token: "tok-rail", token_type: "bearer", expires_in: 900, user: SAMPLE_OWNER_USER },
+      response: new Response(null, { status: 200 }),
+    } as never);
+
+    vi.spyOn(apiClient, "GET").mockImplementation(async (path) => {
+      if (path === "/api/v1/farms") {
+        return {
+          data: { items: [SAMPLE_FARM_A], total: 1, limit: 100, offset: 0 },
+          response: new Response(null, { status: 200 }),
+        } as never;
+      }
+      if (path === "/api/v1/methodology") {
+        return {
+          data: {
+            version: "0.2.0",
+            request_id: "req-meth",
+            timestamp_utc: "2026-12-20T04:00:00Z",
+            formulas: [],
+            attributions: [],
+            advisory_boundary: "Decision-support only.",
+          },
+          response: new Response(null, { status: 200 }),
+        } as never;
+      }
+      return { data: undefined, response: new Response(null, { status: 404 }) } as never;
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <AuthProvider>
+          <MethodologyProvider>
+            <FarmProvider>
+              <AppLeftRail />
+            </FarmProvider>
+          </MethodologyProvider>
+        </AuthProvider>
+      </NextIntlClientProvider>,
+    );
+
+    const mapLinks = await screen.findAllByRole("link", { name: "Map & Parcels" });
+    await waitFor(() => {
+      expect(mapLinks[0]).toHaveAttribute("href", `/app/farms/${FARM_A_ID}`);
+    });
+    expect(mapLinks[0]).toHaveAttribute("aria-current", "page");
+
+    const methButtons = screen.getAllByRole("button", { name: "Methodology (M)" });
+    await user.click(methButtons[0]!);
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "Methodology & Provenance Registry",
+    );
   });
 });

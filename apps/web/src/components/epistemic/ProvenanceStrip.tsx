@@ -40,13 +40,13 @@ export function ProvenanceStrip({ provenance, className }: ProvenanceStripProps)
     <div
       data-data-kind={dataKind}
       className={cn(
-        "flex min-w-0 items-center justify-between gap-3 border-t border-[var(--lg-border)] bg-[var(--lg-canvas)]/70 px-4 py-2 text-xs",
+        "flex min-w-0 items-center justify-between gap-3 border-t border-(--lg-border) bg-(--lg-canvas)/70 px-4 py-2 text-xs",
         className,
       )}
     >
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <EpistemicBadge badge={provenance.epistemic_badge} />
-        <span className="min-w-0 max-w-full truncate font-medium text-[var(--lg-ink-secondary)]">
+        <span className="min-w-0 max-w-full truncate font-medium text-(--lg-ink-secondary)">
           {provenance.source_name}
         </span>
         <TooltipProvider delayDuration={150}>
@@ -54,7 +54,7 @@ export function ProvenanceStrip({ provenance, className }: ProvenanceStripProps)
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="tabular-data cursor-help rounded-[4px] text-[11px] text-[var(--lg-ink-muted)] underline decoration-dotted underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]"
+                className="tabular-data cursor-help rounded-[4px] text-[11px] text-(--lg-ink-muted) underline decoration-dotted underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)"
               >
                 {shortObserved}
               </button>
@@ -65,7 +65,7 @@ export function ProvenanceStrip({ provenance, className }: ProvenanceStripProps)
           </Tooltip>
         </TooltipProvider>
         {qualifier ? (
-          <span className="tabular-data rounded-full border border-[var(--lg-border)] bg-[var(--lg-surface)] px-2 py-0.5 text-[11px] text-[var(--lg-ink-muted)]">
+          <span className="tabular-data rounded-full border border-(--lg-border) bg-(--lg-surface) px-2 py-0.5 text-[11px] text-(--lg-ink-muted)">
             {qualifier}
           </span>
         ) : null}

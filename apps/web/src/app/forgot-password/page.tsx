@@ -71,8 +71,8 @@ export default function ForgotPasswordPage() {
         </Button>
       </form>
 
-      <p className="text-center text-xs text-[var(--lg-ink-secondary)]">
-        <Link href="/login" className="font-semibold text-[var(--lg-pine)] hover:underline">
+      <p className="text-center text-xs text-(--lg-ink-secondary)">
+        <Link href="/login" className="font-semibold text-(--lg-pine) hover:underline">
           {t("backToSignIn")}
         </Link>
       </p>

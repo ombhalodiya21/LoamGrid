@@ -140,6 +140,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/crop-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List seeded FAO-56 baseline crop presets with citations */
+        get: operations["list_crop_presets_api_v1_crop_presets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/demo/workspace": {
         parameters: {
             query?: never;
@@ -192,6 +209,24 @@ export interface paths {
         head?: never;
         /** Update farm name, country, timezone, or default location */
         patch: operations["update_farm_api_v1_farms__farm_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active permanent farm features for a farm */
+        get: operations["list_farm_features_api_v1_farms__farm_id__features_get"];
+        put?: never;
+        /** Create a permanent farm infrastructure feature (Point, LineString, or Polygon) */
+        post: operations["create_farm_feature_api_v1_farms__farm_id__features_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/farms/{farm_id}/invitations": {
@@ -264,6 +299,41 @@ export interface paths {
         patch: operations["update_farm_member_api_v1_farms__farm_id__members__member_id__patch"];
         trace?: never;
     };
+    "/api/v1/farms/{farm_id}/parcels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active parcels for a farm with active and previous season crops */
+        get: operations["list_farm_parcels_api_v1_farms__farm_id__parcels_get"];
+        put?: never;
+        /** Create a parcel with PostGIS topology validation, geodesic area, and quota lock */
+        post: operations["create_parcel_api_v1_farms__farm_id__parcels_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/parcels/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate and import up to 25 parcels from a GeoJSON Feature or FeatureCollection */
+        post: operations["import_parcels_api_v1_farms__farm_id__parcels_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms/{farm_id}/quotas": {
         parameters: {
             query?: never;
@@ -296,6 +366,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/features/{feature_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive a permanent farm feature */
+        delete: operations["archive_farm_feature_api_v1_features__feature_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update a permanent farm feature */
+        patch: operations["update_farm_feature_api_v1_features__feature_id__patch"];
         trace?: never;
     };
     "/api/v1/health": {
@@ -384,6 +472,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parcels/{parcel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get full parcel detail including seasons history and geometry provenance */
+        get: operations["get_parcel_api_v1_parcels__parcel_id__get"];
+        put?: never;
+        post?: never;
+        /** Soft-archive a parcel */
+        delete: operations["archive_parcel_api_v1_parcels__parcel_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update parcel name, status, notes, or boundary with PostGIS re-validation */
+        patch: operations["update_parcel_api_v1_parcels__parcel_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/seasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List crop rotation seasons for a parcel */
+        get: operations["list_parcel_seasons_api_v1_parcels__parcel_id__seasons_get"];
+        put?: never;
+        /** Create a crop season for a parcel */
+        post: operations["create_parcel_season_api_v1_parcels__parcel_id__seasons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/seasons/{season_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive a crop season */
+        delete: operations["archive_season_api_v1_seasons__season_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update a crop season */
+        patch: operations["update_season_api_v1_seasons__season_id__patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -422,6 +565,33 @@ export interface components {
             status: "accepted";
         };
         /**
+         * ArchiveFarmFeatureResponse
+         * @description Confirmation payload after soft-archiving a farm feature.
+         */
+        ArchiveFarmFeatureResponse: {
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @default archived
+             * @constant
+             */
+            status: "archived";
+        };
+        /**
          * ArchiveFarmResponse
          * @description Confirmation payload after soft-archiving a farm.
          */
@@ -443,6 +613,60 @@ export interface components {
              */
             status: "archived";
         };
+        /**
+         * ArchiveParcelResponse
+         * @description Confirmation payload after soft-archiving a parcel.
+         */
+        ArchiveParcelResponse: {
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @default archived
+             * @constant
+             */
+            status: "archived";
+        };
+        /**
+         * ArchiveSeasonResponse
+         * @description Confirmation payload after soft-archiving a crop season.
+         */
+        ArchiveSeasonResponse: {
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /**
+             * Status
+             * @default archived
+             * @constant
+             */
+            status: "archived";
+        };
         /** AuthTokenResponse */
         AuthTokenResponse: {
             /** Access Token */
@@ -456,6 +680,21 @@ export interface components {
              */
             token_type: "bearer";
             user: components["schemas"]["UserSummary"];
+        };
+        /**
+         * CreateFarmFeatureRequest
+         * @description Payload for creating a permanent farm infrastructure feature.
+         */
+        CreateFarmFeatureRequest: {
+            category: components["schemas"]["FarmFeatureCategory"];
+            /** Geometry */
+            geometry: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
         };
         /**
          * CreateFarmRequest
@@ -481,6 +720,99 @@ export interface components {
              */
             email: string;
             role: components["schemas"]["FarmRole"];
+        };
+        /**
+         * CreateParcelRequest
+         * @description Payload for creating a parcel with PostGIS geometry validation and optional initial season.
+         */
+        CreateParcelRequest: {
+            /** Boundary */
+            boundary: {
+                [key: string]: unknown;
+            };
+            initial_season?: components["schemas"]["InlineInitialSeasonRequest"] | null;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+            /** Parcel Code */
+            parcel_code?: string | null;
+            /** @default active */
+            status: components["schemas"]["ParcelStatus"];
+        };
+        /**
+         * CreateSeasonRequest
+         * @description Payload for adding a crop season to an existing parcel.
+         */
+        CreateSeasonRequest: {
+            /** Crop Name */
+            crop_name: string;
+            /** Crop Preset Id */
+            crop_preset_id?: string | null;
+            /** Expected Harvest Date */
+            expected_harvest_date?: string | null;
+            /** @default rainfed */
+            irrigation_method: components["schemas"]["IrrigationMethod"];
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Season Year
+             * @default 2026
+             */
+            season_year: number;
+            /** Sowing Date */
+            sowing_date?: string | null;
+            /** @default active */
+            status: components["schemas"]["SeasonStatus"];
+            /** Variety */
+            variety?: string | null;
+        };
+        /**
+         * CropPresetListResponse
+         * @description List of available FAO-56 crop presets.
+         */
+        CropPresetListResponse: {
+            /** Items */
+            items: components["schemas"]["CropPresetSummary"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * CropPresetSummary
+         * @description Seeded FAO-56 baseline crop preset with citation and thermal/Kc curves.
+         */
+        CropPresetSummary: {
+            /** Base Temp C */
+            base_temp_c: number;
+            /** Color Key */
+            color_key: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kc End */
+            kc_end: number;
+            /** Kc Ini */
+            kc_ini: number;
+            /** Kc Mid */
+            kc_mid: number;
+            /** Name */
+            name: string;
+            /** Region */
+            region: string;
+            /** Slug */
+            slug: string;
+            /** Source Citation */
+            source_citation: string;
+            /** Stage Days Json */
+            stage_days_json: {
+                [key: string]: number;
+            };
+            /** Upper Temp C */
+            upper_temp_c: number;
+            /** Version */
+            version: string;
         };
         /**
          * DataKind
@@ -814,6 +1146,60 @@ export interface components {
             error: components["schemas"]["ErrorDetail"];
         };
         /**
+         * FarmFeatureCategory
+         * @description Permanent non-crop farm infrastructure categories.
+         * @enum {string}
+         */
+        FarmFeatureCategory: "irrigation_pipe" | "drain" | "gate" | "bore_well" | "storage_shed" | "access_track" | "power_hazard" | "other";
+        /**
+         * FarmFeatureListResponse
+         * @description Paginated list of permanent farm features.
+         */
+        FarmFeatureListResponse: {
+            /** Items */
+            items: components["schemas"]["FarmFeatureSummary"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * FarmFeatureSummary
+         * @description Permanent farm feature summary with typed WGS84 GeoJSON geometry.
+         */
+        FarmFeatureSummary: {
+            category: components["schemas"]["FarmFeatureCategory"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Geometry */
+            geometry: components["schemas"]["GeoJsonPoint"] | components["schemas"]["GeoJsonLineString"] | components["schemas"]["GeoJsonPolygon"];
+            geometry_type: components["schemas"]["FeatureGeometryType"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
          * FarmInvitationListResponse
          * @description Paginated list of farm invitations.
          */
@@ -1025,6 +1411,12 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * FeatureGeometryType
+         * @description Supported GeoJSON geometry types for permanent farm features.
+         * @enum {string}
+         */
+        FeatureGeometryType: "Point" | "LineString" | "Polygon";
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
             /**
@@ -1044,12 +1436,66 @@ export interface components {
              */
             status: "ok";
         };
+        /**
+         * GeoJsonLineString
+         * @description GeoJSON LineString geometry in WGS84.
+         */
+        GeoJsonLineString: {
+            /** Coordinates */
+            coordinates: number[][];
+            /**
+             * Type
+             * @constant
+             */
+            type: "LineString";
+        };
+        /**
+         * GeoJsonPoint
+         * @description GeoJSON Point geometry in WGS84.
+         */
+        GeoJsonPoint: {
+            /** Coordinates */
+            coordinates: number[];
+            /**
+             * Type
+             * @constant
+             */
+            type: "Point";
+        };
+        /**
+         * GeoJsonPolygon
+         * @description GeoJSON Polygon geometry in WGS84.
+         */
+        GeoJsonPolygon: {
+            /** Coordinates */
+            coordinates: number[][][];
+            /**
+             * Type
+             * @constant
+             */
+            type: "Polygon";
+        };
         /** GeoPoint */
         GeoPoint: {
             /** Lat */
             lat: number;
             /** Lon */
             lon: number;
+        };
+        /**
+         * GeometryProvenance
+         * @description Provenance metadata disclosing geodesic area and local UTM CRS projection.
+         */
+        GeometryProvenance: {
+            /** Area Method */
+            area_method: string;
+            /**
+             * Centroid Srid
+             * @default 4326
+             */
+            centroid_srid: number;
+            /** Perimeter Crs */
+            perimeter_crs: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1083,6 +1529,78 @@ export interface components {
             worker_queue: components["schemas"]["WorkerQueueStats"];
         };
         /**
+         * ImportFeatureError
+         * @description Actionable per-feature error returned during GeoJSON import validation.
+         */
+        ImportFeatureError: {
+            /** Code */
+            code: string;
+            /** Feature Index */
+            feature_index: number;
+            /** Feature Name */
+            feature_name: string | null;
+            /** Message */
+            message: string;
+        };
+        /**
+         * ImportParcelsRequest
+         * @description Validated GeoJSON Feature or FeatureCollection import request.
+         */
+        ImportParcelsRequest: {
+            /**
+             * All Or Nothing
+             * @default true
+             */
+            all_or_nothing: boolean;
+            /** Geojson */
+            geojson: {
+                [key: string]: unknown;
+            };
+            /** Season Year */
+            season_year?: number | null;
+        };
+        /**
+         * ImportParcelsResponse
+         * @description Batch GeoJSON import result with created IDs and per-feature validation report.
+         */
+        ImportParcelsResponse: {
+            /** Created Parcel Ids */
+            created_parcel_ids: string[];
+            /** Errors */
+            errors: components["schemas"]["ImportFeatureError"][];
+            /** Imported Count */
+            imported_count: number;
+            /** Rejected Count */
+            rejected_count: number;
+        };
+        /**
+         * InlineInitialSeasonRequest
+         * @description Optional inline season created atomically when saving a new parcel.
+         */
+        InlineInitialSeasonRequest: {
+            /** Crop Name */
+            crop_name: string;
+            /** Crop Preset Id */
+            crop_preset_id?: string | null;
+            /** Expected Harvest Date */
+            expected_harvest_date?: string | null;
+            /** @default rainfed */
+            irrigation_method: components["schemas"]["IrrigationMethod"];
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Season Year
+             * @default 2026
+             */
+            season_year: number;
+            /** Sowing Date */
+            sowing_date?: string | null;
+            /** @default active */
+            status: components["schemas"]["SeasonStatus"];
+            /** Variety */
+            variety?: string | null;
+        };
+        /**
          * InvitationPreviewResponse
          * @description Scanner-safe read-only invitation metadata returned before explicit acceptance.
          */
@@ -1112,6 +1630,12 @@ export interface components {
              */
             status: "pending" | "accepted" | "revoked" | "expired";
         };
+        /**
+         * IrrigationMethod
+         * @description Crop season irrigation delivery method.
+         * @enum {string}
+         */
+        IrrigationMethod: "rainfed" | "drip" | "sprinkler" | "furrow" | "flood" | "pivot" | "other";
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1189,6 +1713,81 @@ export interface components {
              * Format: date-time
              */
             start: string;
+        };
+        /**
+         * ParcelDetailResponse
+         * @description Full parcel detail including multi-year seasons and geometry provenance.
+         */
+        ParcelDetailResponse: {
+            geometry_provenance: components["schemas"]["GeometryProvenance"];
+            parcel: components["schemas"]["ParcelSummary"];
+            /** Seasons */
+            seasons: components["schemas"]["SeasonSummary"][];
+        };
+        /**
+         * ParcelListResponse
+         * @description Paginated parcel directory for a farm and selected season year.
+         */
+        ParcelListResponse: {
+            /** Items */
+            items: components["schemas"]["ParcelSummary"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Season Year */
+            season_year: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ParcelStatus
+         * @description Parcel lifecycle status.
+         * @enum {string}
+         */
+        ParcelStatus: "active" | "fallow" | "archived";
+        /**
+         * ParcelSummary
+         * @description Parcel representation with WGS84 GeoJSON boundary, geodesic metrics, and rotation summaries.
+         */
+        ParcelSummary: {
+            active_season: components["schemas"]["SeasonBrief"] | null;
+            /** Area Ha */
+            area_ha: number;
+            boundary: components["schemas"]["GeoJsonPolygon"];
+            centroid: components["schemas"]["FarmLocationPoint"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string | null;
+            /** Parcel Code */
+            parcel_code: string;
+            /** Perimeter Crs Epsg */
+            perimeter_crs_epsg: number;
+            /** Perimeter M */
+            perimeter_m: number;
+            previous_season: components["schemas"]["SeasonBrief"] | null;
+            status: components["schemas"]["ParcelStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * PreferredUnits
@@ -1353,6 +1952,100 @@ export interface components {
             status: "revoked";
         };
         /**
+         * SeasonBrief
+         * @description Compact season descriptor embedded on parcel list items for sidebar rotation display.
+         */
+        SeasonBrief: {
+            /** Color Key */
+            color_key: string | null;
+            /** Crop Name */
+            crop_name: string;
+            /** Crop Preset Id */
+            crop_preset_id: string | null;
+            /** Expected Harvest Date */
+            expected_harvest_date: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            irrigation_method: components["schemas"]["IrrigationMethod"];
+            /** Season Year */
+            season_year: number;
+            /** Sowing Date */
+            sowing_date: string | null;
+            status: components["schemas"]["SeasonStatus"];
+            /** Variety */
+            variety: string | null;
+        };
+        /**
+         * SeasonListResponse
+         * @description Paginated list of crop seasons for a parcel.
+         */
+        SeasonListResponse: {
+            /** Items */
+            items: components["schemas"]["SeasonSummary"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * SeasonStatus
+         * @description Crop season lifecycle state.
+         * @enum {string}
+         */
+        SeasonStatus: "planned" | "active" | "harvested" | "archived";
+        /**
+         * SeasonSummary
+         * @description Full crop season record.
+         */
+        SeasonSummary: {
+            /** Color Key */
+            color_key: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Crop Name */
+            crop_name: string;
+            /** Crop Preset Id */
+            crop_preset_id: string | null;
+            /** Crop Preset Slug */
+            crop_preset_slug: string | null;
+            /** Expected Harvest Date */
+            expected_harvest_date: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            irrigation_method: components["schemas"]["IrrigationMethod"];
+            /** Notes */
+            notes: string | null;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Season Year */
+            season_year: number;
+            /** Sowing Date */
+            sowing_date: string | null;
+            status: components["schemas"]["SeasonStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Variety */
+            variety: string | null;
+        };
+        /**
          * StorageHealth
          * @description Non-secret storage health check output.
          */
@@ -1409,6 +2102,21 @@ export interface components {
             value?: number | components["schemas"]["UncertaintyBounds"] | null;
         };
         /**
+         * UpdateFarmFeatureRequest
+         * @description Partial update payload for a permanent farm feature.
+         */
+        UpdateFarmFeatureRequest: {
+            category?: components["schemas"]["FarmFeatureCategory"] | null;
+            /** Geometry */
+            geometry?: {
+                [key: string]: unknown;
+            } | null;
+            /** Name */
+            name?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /**
          * UpdateFarmRequest
          * @description Partial update payload for farm settings.
          */
@@ -1429,6 +2137,23 @@ export interface components {
             role?: components["schemas"]["FarmRole"] | null;
             status?: components["schemas"]["MembershipStatus"] | null;
         };
+        /**
+         * UpdateParcelRequest
+         * @description Partial update payload for a parcel's metadata, status, or boundary.
+         */
+        UpdateParcelRequest: {
+            /** Boundary */
+            boundary?: {
+                [key: string]: unknown;
+            } | null;
+            /** Name */
+            name?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Parcel Code */
+            parcel_code?: string | null;
+            status?: components["schemas"]["ParcelStatus"] | null;
+        };
         /** UpdateProfileRequest */
         UpdateProfileRequest: {
             /** Currency Code */
@@ -1438,6 +2163,28 @@ export interface components {
             /** Locale */
             locale?: string | null;
             preferred_units?: components["schemas"]["PreferredUnits"] | null;
+        };
+        /**
+         * UpdateSeasonRequest
+         * @description Partial update payload for a crop season.
+         */
+        UpdateSeasonRequest: {
+            /** Crop Name */
+            crop_name?: string | null;
+            /** Crop Preset Id */
+            crop_preset_id?: string | null;
+            /** Expected Harvest Date */
+            expected_harvest_date?: string | null;
+            irrigation_method?: components["schemas"]["IrrigationMethod"] | null;
+            /** Notes */
+            notes?: string | null;
+            /** Season Year */
+            season_year?: number | null;
+            /** Sowing Date */
+            sowing_date?: string | null;
+            status?: components["schemas"]["SeasonStatus"] | null;
+            /** Variety */
+            variety?: string | null;
         };
         /** UserProfileResponse */
         UserProfileResponse: {
@@ -1909,6 +2656,44 @@ export interface operations {
             };
         };
     };
+    list_crop_presets_api_v1_crop_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropPresetListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_demo_workspace_api_v1_demo_workspace_get: {
         parameters: {
             query?: never;
@@ -2177,6 +2962,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FarmSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_farm_features_api_v1_farms__farm_id__features_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FarmFeatureListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_farm_feature_api_v1_farms__farm_id__features_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFarmFeatureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FarmFeatureSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unauthorized */
@@ -2636,6 +3553,219 @@ export interface operations {
             };
         };
     };
+    list_farm_parcels_api_v1_farms__farm_id__parcels_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                season_year?: number | null;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParcelListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_parcel_api_v1_farms__farm_id__parcels_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateParcelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParcelSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    import_parcels_api_v1_farms__farm_id__parcels_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportParcelsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportParcelsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_farm_quotas_api_v1_farms__farm_id__quotas_get: {
         parameters: {
             query?: never;
@@ -2747,6 +3877,135 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    archive_farm_feature_api_v1_features__feature_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveFarmFeatureResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_farm_feature_api_v1_features__feature_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFarmFeatureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FarmFeatureSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3048,6 +4307,444 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_parcel_api_v1_parcels__parcel_id__get: {
+        parameters: {
+            query?: {
+                season_year?: number | null;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParcelDetailResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_parcel_api_v1_parcels__parcel_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveParcelResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_parcel_api_v1_parcels__parcel_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateParcelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParcelSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_parcel_seasons_api_v1_parcels__parcel_id__seasons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_parcel_season_api_v1_parcels__parcel_id__seasons_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSeasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    archive_season_api_v1_seasons__season_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                season_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSeasonResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_season_api_v1_seasons__season_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                season_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSeasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

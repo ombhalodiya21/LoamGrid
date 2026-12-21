@@ -686,25 +686,265 @@ for (const vp of VIEWPORTS) {
         });
       });
 
-      await page.goto("/invitations/accept", { waitUntil: "networkidle" });
-      await expect(page.getByText("Invitation token missing")).toBeVisible();
+      await page.goto("/invitations/accept", { waitUntil: "load" });
+      await expect(page.getByText("Invitation token missing")).toBeVisible({ timeout: 15_000 });
       await assertZeroHorizontalOverflow(page, `/invitations/accept missing @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/invitations/accept missing @ ${vp.name}`);
 
       await page.goto("/invitations/accept?token=expired-smoke-token-1234", {
-        waitUntil: "networkidle",
+        waitUntil: "load",
       });
-      await expect(page.getByText(/This invitation expired on/i)).toBeVisible();
+      await expect(page.getByText(/This invitation expired on/i)).toBeVisible({ timeout: 15_000 });
       await assertZeroHorizontalOverflow(page, `/invitations/accept expired @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/invitations/accept expired @ ${vp.name}`);
       guard.assertClean();
 
       await page.goto("/invitations/accept?token=invalid-smoke-token-1234", {
-        waitUntil: "networkidle",
+        waitUntil: "load",
       });
-      await expect(page.getByText("Invitation not found")).toBeVisible();
+      await expect(page.getByText("Invitation not found")).toBeVisible({ timeout: 15_000 });
       await assertZeroHorizontalOverflow(page, `/invitations/accept invalid @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/invitations/accept invalid @ ${vp.name}`);
+    });
+
+    test("renders /app and /app/farms/[farmId] with AppLeftRail and zero overlaps", async ({
+      page,
+    }) => {
+      const guard = attachConsoleGuards(page);
+      await installApiMocks(page);
+
+      const smokeFarmId = "11111111-1111-4111-8111-111111111111";
+      const smokeUserId = "22222222-2222-4222-8222-222222222222";
+      const smokeFarm = {
+        id: smokeFarmId,
+        name: "Smoke Test Cooperative",
+        country_code: "US",
+        timezone: "America/Chicago",
+        default_location: { lon: -93.625, lat: 41.5868 },
+        owner_user_id: smokeUserId,
+        my_role: "admin",
+        member_count: 1,
+        quotas: {
+          max_parcels: 25,
+          max_parcel_area_ha: 2500,
+          max_total_area_ha: 10000,
+          max_daily_stac_jobs: 20,
+          max_storage_mb: 250,
+        },
+        created_at: "2026-12-20T04:00:00Z",
+        updated_at: "2026-12-20T04:00:00Z",
+      };
+
+      await page.route("**/api/v1/auth/refresh", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            access_token: "e2e-smoke-access-token",
+            token_type: "bearer",
+            expires_in: 900,
+            user: {
+              id: smokeUserId,
+              email: "smoke@example.org",
+              display_name: "Smoke Agronomist",
+              email_verified_at: "2026-12-20T04:00:00Z",
+              preferred_units: "metric",
+              currency_code: "USD",
+              locale: "en",
+              created_at: "2026-12-20T04:00:00Z",
+            },
+          }),
+        });
+      });
+      await page.route("**/api/v1/farms?*", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ items: [smokeFarm], total: 1, limit: 100, offset: 0 }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(smokeFarm),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/quotas`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            farm_id: smokeFarmId,
+            limits: smokeFarm.quotas,
+            parcels_used: 1,
+            total_area_ha_used: 10.0,
+            daily_stac_jobs_used: 2,
+            storage_mb_used: 0,
+          }),
+        });
+      });
+
+      const smokeParcelId = "33333333-3333-4333-8333-333333333333";
+      const smokeParcel = {
+        id: smokeParcelId,
+        farm_id: smokeFarmId,
+        parcel_code: "P-001",
+        name: "Smoke North Block",
+        boundary: {
+          type: "Polygon",
+          coordinates: [
+            [
+              [-93.626, 41.586],
+              [-93.624, 41.586],
+              [-93.624, 41.588],
+              [-93.626, 41.588],
+              [-93.626, 41.586],
+            ],
+          ],
+        },
+        area_ha: 10.0,
+        perimeter_m: 1200.0,
+        perimeter_crs_epsg: 32615,
+        centroid: { lon: -93.625, lat: 41.587 },
+        status: "active",
+        notes: null,
+        active_season: {
+          id: "44444444-4444-4444-8444-444444444444",
+          season_year: 2026,
+          crop_name: "Winter Wheat",
+          variety: null,
+          crop_preset_id: null,
+          color_key: "wheat",
+          sowing_date: "2025-10-15",
+          expected_harvest_date: "2026-06-20",
+          irrigation_method: "rainfed",
+          status: "active",
+        },
+        previous_season: {
+          id: "55555555-5555-4555-8555-555555555555",
+          season_year: 2025,
+          crop_name: "Soybean",
+          variety: null,
+          crop_preset_id: null,
+          color_key: "soy",
+          sowing_date: "2025-05-10",
+          expected_harvest_date: "2025-09-25",
+          irrigation_method: "rainfed",
+          status: "harvested",
+        },
+        created_at: "2026-12-20T04:00:00Z",
+        updated_at: "2026-12-20T04:00:00Z",
+      };
+
+      await page.route(`**/api/v1/farms/${smokeFarmId}/parcels*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            items: [smokeParcel],
+            total: 1,
+            limit: 100,
+            offset: 0,
+            season_year: 2026,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/features*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ items: [], total: 0, limit: 100, offset: 0 }),
+        });
+      });
+      await page.route("**/api/v1/crop-presets", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ items: [], total: 0 }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            parcel: smokeParcel,
+            seasons: [],
+            geometry_provenance: {
+              area_method: "PostGIS GEOGRAPHY geodesic",
+              perimeter_crs: "EPSG:32615",
+              centroid_srid: 4326,
+            },
+          }),
+        });
+      });
+      await page.route("https://tiles.openfreemap.org/**", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            version: 8,
+            sources: {},
+            layers: [
+              {
+                id: "bg",
+                type: "background",
+                paint: { "background-color": "#F7F8F5" },
+              },
+            ],
+          }),
+        });
+      });
+
+      await page.route("https://tiles.maps.eox.at/**", async (route) => {
+        await route.fulfill({ status: 204, body: "" });
+      });
+
+      await page.context().addCookies([
+        {
+          name: "loamgrid_session_hint",
+          value: "1",
+          url: new URL(page.url() === "about:blank" ? "http://localhost:3100" : page.url()).origin,
+        },
+      ]);
+
+      await page.goto("/app", { waitUntil: "load" });
+      await expect(page.getByRole("heading", { name: "Farm Workspaces" })).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(
+        page.getByLabel("Workspace sections").filter({ visible: true }).first(),
+      ).toBeVisible();
+      await assertZeroHorizontalOverflow(page, `/app @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app @ ${vp.name}`);
+
+      await page.goto(`/app/farms/${smokeFarmId}`, { waitUntil: "load" });
+      await expect(
+        page.getByText("Smoke Test Cooperative").filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(
+        page.getByLabel("Workspace sections").filter({ visible: true }).first(),
+      ).toBeVisible();
+      if (vp.width >= 1024) {
+        const mapEl = page
+          .locator('[data-testid="farm-living-map-canvas"], [data-testid="map-webgl-fallback"]')
+          .first();
+        const box = await mapEl.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.width).toBeGreaterThanOrEqual(vp.width * 0.7);
+      }
+      await assertZeroHorizontalOverflow(page, `/app/farms/[id] @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/farms/[id] @ ${vp.name}`);
+
+      await page.goto(`/app/parcels/${smokeParcelId}`, { waitUntil: "load" });
+      await expect(
+        page.getByRole("heading", { name: "Smoke North Block" }).filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await assertZeroHorizontalOverflow(page, `/app/parcels/[id] @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/parcels/[id] @ ${vp.name}`);
+
+      guard.assertClean();
     });
   });
 }

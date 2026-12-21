@@ -13,7 +13,13 @@ from sqlalchemy.orm import Session, sessionmaker
 from loamgrid_core.adapters.email import EmailMessage
 from loamgrid_core.config import Settings
 from loamgrid_core.models.auth import AuditEvent, User
-from loamgrid_core.models.farms import FarmInvitation, FarmMembership, FarmRole
+from loamgrid_core.models.farms import (
+    Farm,
+    FarmInvitation,
+    FarmMembership,
+    FarmRole,
+    MembershipStatus,
+)
 from loamgrid_core.security import create_access_token, hash_opaque_token, hash_password
 
 
@@ -261,3 +267,96 @@ def test_reinvite_revokes_prior_token_and_rejects_expired_or_revoked_tokens(
     )
     assert expired_accept.status_code == 400
     assert expired_accept.json()["error"]["code"] == "invalid_input"
+
+
+def test_suspended_member_reinvite_reactivates_cleanly_and_archived_farm_blocks_accept(
+    test_context: tuple[TestClient, sessionmaker[Session], _EmailRecorder, Settings],
+) -> None:
+    client, session_factory, email_adapter, settings = test_context
+    _, admin_token = _create_verified_user(
+        session_factory, settings, email="owner-reinv@example.org", display_name="Owner"
+    )
+    suspended_id, suspended_token = _create_verified_user(
+        session_factory, settings, email="suspended.reinv@example.org", display_name="Suspended"
+    )
+
+    farm_id = client.post(
+        "/api/v1/farms",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"name": "Reactivate Coop", "country_code": "US", "timezone": "UTC"},
+    ).json()["id"]
+    farm_uuid = uuid.UUID(farm_id)
+
+    # Seed an existing SUSPENDED membership for the user
+    with session_factory() as db:
+        db.add(
+            FarmMembership(
+                farm_id=farm_uuid,
+                user_id=suspended_id,
+                role=FarmRole.RESEARCHER,
+                status=MembershipStatus.SUSPENDED,
+            )
+        )
+        db.commit()
+
+    # Re-inviting suspended user as agronomist succeeds and reactivates the existing row
+    inv_resp = client.post(
+        f"/api/v1/farms/{farm_id}/invitations",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"email": "suspended.reinv@example.org", "role": "agronomist"},
+    )
+    assert inv_resp.status_code == 201
+    token1 = _extract_invite_token(email_adapter.sent[0].text_body)
+
+    accept_resp = client.post(
+        "/api/v1/invitations/accept",
+        headers={"Authorization": f"Bearer {suspended_token}"},
+        json={"token": token1},
+    )
+    assert accept_resp.status_code == 200
+    assert accept_resp.json()["role"] == "agronomist"
+
+    with session_factory() as db:
+        memberships = db.execute(
+            select(FarmMembership).where(
+                FarmMembership.farm_id == farm_uuid,
+                FarmMembership.user_id == suspended_id,
+            )
+        ).scalars().all()
+        assert len(memberships) == 1
+        assert memberships[0].status == MembershipStatus.ACTIVE
+        assert memberships[0].role == FarmRole.AGRONOMIST
+
+        # Verify audit events never contain the raw token
+        audits = db.execute(
+            select(AuditEvent).where(AuditEvent.farm_id == farm_uuid)
+        ).scalars().all()
+        for audit in audits:
+            assert token1 not in str(audit.detail_json)
+
+    # Create a second pending invite, archive farm in DB, and confirm accept/preview return 404
+    _, second_token = _create_verified_user(
+        session_factory, settings, email="late.invitee@example.org", display_name="Late"
+    )
+    inv2_resp = client.post(
+        f"/api/v1/farms/{farm_id}/invitations",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"email": "late.invitee@example.org", "role": "farmer"},
+    )
+    assert inv2_resp.status_code == 201
+    token2 = _extract_invite_token(email_adapter.sent[1].text_body)
+
+    with session_factory() as db:
+        farm_row = db.get(Farm, farm_uuid)
+        assert farm_row is not None
+        farm_row.archived_at = datetime.now(UTC)
+        db.commit()
+
+    assert client.get(f"/api/v1/invitations/preview?token={token2}").status_code == 404
+    archived_accept = client.post(
+        "/api/v1/invitations/accept",
+        headers={"Authorization": f"Bearer {second_token}"},
+        json={"token": token2},
+    )
+    assert archived_accept.status_code == 404
+    assert archived_accept.json()["error"]["code"] == "not_found"

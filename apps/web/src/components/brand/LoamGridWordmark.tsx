@@ -16,15 +16,15 @@ export function LoamGridWordmark({
 }: LoamGridWordmarkProps) {
   return (
     <div className={cn("inline-flex items-center gap-3", className)}>
-      <div className="shrink-0 rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-surface)] p-1">
+      <div className="shrink-0 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) p-1">
         <LoamGridMark size={markSize} />
       </div>
       <div className="flex flex-col">
-        <span className="font-[family-name:var(--font-display)] text-xl leading-none font-semibold tracking-[-0.02em] text-[var(--lg-ink-primary)]">
+        <span className="font-display text-xl leading-none font-semibold tracking-[-0.02em] text-(--lg-ink-primary)">
           LoamGrid
         </span>
         {subtitle ? (
-          <span className="mt-1 text-xs text-[var(--lg-ink-secondary)]">{subtitle}</span>
+          <span className="mt-1 text-xs text-(--lg-ink-secondary)">{subtitle}</span>
         ) : null}
       </div>
     </div>
