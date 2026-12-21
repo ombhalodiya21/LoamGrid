@@ -102,12 +102,55 @@ def test_settings_enforces_jwt_secret_and_cookie_security_in_non_local_envs() ->
     )
     assert prod.AUTH_COOKIE_SECURE is True
 
-    none_local = Settings(
+    with pytest.raises(ValidationError, match="AUTH_COOKIE_SECURE must be True"):
+        Settings(
+            _env_file=None,
+            **_base_env(
+                APP_ENV="local",
+                AUTH_COOKIE_SAMESITE="none",
+                AUTH_COOKIE_SECURE="false",
+            ),  # type: ignore[arg-type]
+        )
+
+    none_secure = Settings(
         _env_file=None,
         **_base_env(
             APP_ENV="local",
             AUTH_COOKIE_SAMESITE="none",
-            AUTH_COOKIE_SECURE="false",
+            AUTH_COOKIE_SECURE="true",
         ),  # type: ignore[arg-type]
     )
-    assert none_local.AUTH_COOKIE_SECURE is True
+    assert none_secure.AUTH_COOKIE_SECURE is True
+
+
+def test_settings_normalizes_cors_origins_and_defaults_trust_proxy_false() -> None:
+    settings = Settings(
+        _env_file=None,
+        **_base_env(
+            CORS_ALLOW_ORIGINS="https://app.loamgrid.org/, http://localhost:3000///",
+        ),  # type: ignore[arg-type]
+    )
+    assert settings.CORS_ALLOW_ORIGINS == [
+        "https://app.loamgrid.org",
+        "http://localhost:3000",
+    ]
+    assert settings.TRUST_PROXY_HEADERS is False
+
+
+def test_settings_validates_farm_quota_defaults_and_area_invariant() -> None:
+    defaults = Settings(_env_file=None, **_base_env())  # type: ignore[arg-type]
+    assert defaults.FARM_INVITATION_TTL_DAYS == 7
+    assert defaults.DEFAULT_MAX_PARCELS_PER_FARM == 25
+    assert defaults.DEFAULT_MAX_PARCEL_AREA_HA == 2500.0
+    assert defaults.DEFAULT_MAX_TOTAL_AREA_HA == 10000.0
+    assert defaults.DEFAULT_MAX_DAILY_STAC_JOBS == 20
+    assert defaults.DEFAULT_MAX_STORAGE_MB == 250
+
+    with pytest.raises(ValidationError, match="DEFAULT_MAX_TOTAL_AREA_HA"):
+        Settings(
+            _env_file=None,
+            **_base_env(
+                DEFAULT_MAX_PARCEL_AREA_HA="5000.0",
+                DEFAULT_MAX_TOTAL_AREA_HA="1000.0",
+            ),  # type: ignore[arg-type]
+        )

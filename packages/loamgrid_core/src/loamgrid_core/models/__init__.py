@@ -15,6 +15,14 @@ from loamgrid_core.models.base import (
     TimestampMixin,
     UUIDPrimaryKeyMixin,
 )
+from loamgrid_core.models.farms import (
+    Farm,
+    FarmInvitation,
+    FarmMembership,
+    FarmQuota,
+    FarmRole,
+    MembershipStatus,
+)
 from loamgrid_core.models.infra import Job, JobStatus, ProviderCache
 
 __all__ = [
@@ -24,8 +32,14 @@ __all__ = [
     "Base",
     "EmailToken",
     "EmailTokenPurpose",
+    "Farm",
+    "FarmInvitation",
+    "FarmMembership",
+    "FarmQuota",
+    "FarmRole",
     "Job",
     "JobStatus",
+    "MembershipStatus",
     "PreferredUnits",
     "ProviderCache",
     "SoftDeleteMixin",

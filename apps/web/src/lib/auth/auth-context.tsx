@@ -11,11 +11,15 @@ import {
   type AuthTokenResponse,
   type UserSummary,
 } from "@/lib/api/client";
+import { clientEnv } from "@/lib/env";
 import {
+  broadcastAuthCleared,
   hasSessionHintCookie,
   registerTokenRefreshHandler,
+  runDeduplicatedRefresh,
   setInMemoryAccessToken,
   setSessionHintCookie,
+  subscribeAuthBroadcast,
 } from "@/lib/auth/token-store";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -53,6 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = React.useState<UserSummary | null>(null);
   const [accessToken, setAccessToken] = React.useState<string | null>(null);
   const mountedRef = React.useRef(true);
+  const explicitlyLoggedOutRef = React.useRef(false);
 
   React.useEffect(() => {
     mountedRef.current = true;
@@ -62,6 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyAuthenticatedState = React.useCallback((payload: AuthTokenResponse) => {
+    explicitlyLoggedOutRef.current = false;
     setInMemoryAccessToken(payload.access_token);
     setSessionHintCookie(true);
     if (mountedRef.current) {
@@ -81,7 +87,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const attemptRefresh = React.useCallback(async (): Promise<string | null> => {
+  const executeRefresh = React.useCallback(async (): Promise<string | null> => {
     try {
       const res = await apiClient.POST("/api/v1/auth/refresh");
       if (res.data) {
@@ -97,30 +103,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [applyAuthenticatedState, clearAuthenticatedState]);
 
   React.useEffect(() => {
-    registerTokenRefreshHandler(attemptRefresh);
+    registerTokenRefreshHandler(executeRefresh);
     return () => {
       registerTokenRefreshHandler(null);
     };
-  }, [attemptRefresh]);
+  }, [executeRefresh]);
 
   React.useEffect(() => {
+    return subscribeAuthBroadcast(() => {
+      explicitlyLoggedOutRef.current = true;
+      clearAuthenticatedState();
+    });
+  }, [clearAuthenticatedState]);
+
+  React.useEffect(() => {
+    if (explicitlyLoggedOutRef.current) {
+      return;
+    }
+    if (accessToken && user) {
+      return;
+    }
+
     const onProtectedRoute = pathname?.startsWith("/app") ?? false;
     if (!onProtectedRoute && !hasSessionHintCookie()) {
       const timer = window.setTimeout(() => {
-        setStatus((prev) => (prev === "authenticated" ? prev : "unauthenticated"));
+        if (mountedRef.current) {
+          setStatus((prev) => (prev === "authenticated" ? prev : "unauthenticated"));
+        }
       }, 0);
       return () => {
         window.clearTimeout(timer);
       };
     }
 
-    if (accessToken && user) {
-      return;
-    }
-
-    void attemptRefresh();
+    void runDeduplicatedRefresh(clientEnv.NEXT_PUBLIC_API_BASE_URL);
     return undefined;
-  }, [pathname, accessToken, user, attemptRefresh]);
+  }, [pathname, accessToken, user]);
 
   const login = React.useCallback(
     async (email: string, password: string): Promise<LoginResult> => {
@@ -151,12 +169,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = React.useCallback(async () => {
+    explicitlyLoggedOutRef.current = true;
     try {
       await apiClient.POST("/api/v1/auth/logout");
     } catch {
       // Always clear local session state even if network call fails.
     } finally {
       clearAuthenticatedState();
+      broadcastAuthCleared("logout");
     }
   }, [clearAuthenticatedState]);
 

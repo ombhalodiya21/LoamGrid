@@ -178,9 +178,9 @@ class AuditEvent(UUIDPrimaryKeyMixin, Base):
         nullable=True,
         default=None,
     )
-    # Phase 5 will add the foreign key constraint once the farms table lands.
     farm_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
+        ForeignKey("farms.id", ondelete="SET NULL"),
         nullable=True,
         default=None,
     )

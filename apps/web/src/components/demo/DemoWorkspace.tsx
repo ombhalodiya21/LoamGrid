@@ -79,7 +79,7 @@ function ParcelBoundaryPreview({ parcel }: { parcel: DemoParcel }) {
             viewBox="0 0 212 160"
             className="h-36 w-full max-w-[220px]"
             role="img"
-            aria-label={`${parcel.name} polygon schematic`}
+            aria-label={t("boundarySchematicAria", { name: parcel.name })}
           >
             <rect
               x="1"
@@ -253,7 +253,7 @@ export function DemoWorkspace() {
       },
       yAxis: {
         type: "value",
-        name: "VWC (%)",
+        name: t("chartYAxisLabel"),
         min: 18,
         max: 32,
         nameTextStyle: {
@@ -265,16 +265,16 @@ export function DemoWorkspace() {
       },
       series: [
         modeledLineSeries({
-          name: "FAO-56 Baseline (ESTIMATED)",
+          name: t("chartSeriesModeled"),
           data: activeParcel.soil_moisture_comparison.modeled_vwc_pct,
         }),
         measuredLineSeries({
-          name: "Field Probe Check (MEASURED)",
+          name: t("chartSeriesMeasured"),
           data: activeParcel.soil_moisture_comparison.measured_vwc_pct,
         }),
       ],
     };
-  }, [activeParcel]);
+  }, [activeParcel, t]);
 
   return (
     <div className="min-h-screen bg-[var(--lg-canvas)] text-[var(--lg-ink-primary)]">
@@ -308,7 +308,7 @@ export function DemoWorkspace() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <LoamGridWordmark
             markSize={28}
-            subtitle={fetchState.workspace?.farm_name ?? "Valley View Demonstration Farm"}
+            subtitle={fetchState.workspace?.farm_name ?? t("defaultFarmName")}
           />
           <div className="flex flex-wrap items-center gap-2">
             {fetchState.workspace ? (
@@ -489,7 +489,7 @@ export function DemoWorkspace() {
                           </CardHeader>
                           <CardContent className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
                             <div>
-                              <div className="text-[var(--lg-ink-muted)]">Mean</div>
+                              <div className="text-[var(--lg-ink-muted)]">{t("meanLabel")}</div>
                               <div
                                 className={
                                   satPass.data.status === "unavailable"
@@ -552,7 +552,9 @@ export function DemoWorkspace() {
                           <InlineAlert variant="warning" title={t("insufficientTitle")}>
                             <p>{t("insufficientHint")}</p>
                             <p className="tabular-data mt-1 font-medium">
-                              Reference ET0: {activeParcel.water_balance.data.latest_et0_mm.toFixed(1)} mm/day · Missing:{" "}
+                              {t("insufficientReferenceLabel")}:{" "}
+                              {activeParcel.water_balance.data.latest_et0_mm.toFixed(1)} mm/day ·{" "}
+                              {t("insufficientMissingLabel")}:{" "}
                               {(activeParcel.water_balance.provenance.missing_inputs ?? []).join(", ")}
                             </p>
                           </InlineAlert>
@@ -560,25 +562,33 @@ export function DemoWorkspace() {
                           <div className="space-y-3">
                             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                               <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">ET0</div>
+                                <div className="text-[11px] text-[var(--lg-ink-muted)]">
+                                  {t("waterEt0Label")}
+                                </div>
                                 <div className="tabular-data mt-0.5 text-sm font-semibold">
                                   {activeParcel.water_balance.data.latest_et0_mm.toFixed(2)} mm
                                 </div>
                               </div>
                               <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">Crop ETc</div>
+                                <div className="text-[11px] text-[var(--lg-ink-muted)]">
+                                  {t("waterEtcLabel")}
+                                </div>
                                 <div className="tabular-data mt-0.5 text-sm font-semibold">
                                   {activeParcel.water_balance.data.latest_etc_mm?.toFixed(2) ?? "—"} mm
                                 </div>
                               </div>
                               <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">Depletion</div>
+                                <div className="text-[11px] text-[var(--lg-ink-muted)]">
+                                  {t("waterDepletionLabel")}
+                                </div>
                                 <div className="tabular-data mt-0.5 text-sm font-semibold">
                                   {activeParcel.water_balance.data.latest_depletion_mm?.toFixed(1) ?? "—"} mm
                                 </div>
                               </div>
                               <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">Cumulative GDD</div>
+                                <div className="text-[11px] text-[var(--lg-ink-muted)]">
+                                  {t("waterGddLabel")}
+                                </div>
                                 <div className="tabular-data mt-0.5 text-sm font-semibold">
                                   {activeParcel.water_balance.data.latest_gdd_cumulative?.toFixed(1) ?? "—"} °C·d
                                 </div>
@@ -589,11 +599,11 @@ export function DemoWorkspace() {
                               <table className="w-full min-w-[460px] text-left text-xs">
                                 <thead className="border-b border-[var(--lg-border)] bg-[var(--lg-canvas)] text-[var(--lg-ink-muted)]">
                                   <tr>
-                                    <th className="px-3 py-2 font-medium">Date</th>
-                                    <th className="px-3 py-2 font-medium">ET0 (mm)</th>
-                                    <th className="px-3 py-2 font-medium">ETc (mm)</th>
-                                    <th className="px-3 py-2 font-medium">Depletion (mm)</th>
-                                    <th className="px-3 py-2 font-medium">GDD</th>
+                                    <th className="px-3 py-2 font-medium">{t("waterColDate")}</th>
+                                    <th className="px-3 py-2 font-medium">{t("waterColEt0")}</th>
+                                    <th className="px-3 py-2 font-medium">{t("waterColEtc")}</th>
+                                    <th className="px-3 py-2 font-medium">{t("waterColDepletion")}</th>
+                                    <th className="px-3 py-2 font-medium">{t("waterColGdd")}</th>
                                   </tr>
                                 </thead>
                                 <tbody className="tabular-data divide-y divide-[var(--lg-border)]">

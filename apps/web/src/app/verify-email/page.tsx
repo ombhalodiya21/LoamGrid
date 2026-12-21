@@ -18,11 +18,10 @@ function VerifyEmailInner() {
   const searchParams = useSearchParams();
   const tokenParam = searchParams?.get("token")?.trim() ?? "";
 
-  const attemptedTokensRef = React.useRef<Set<string>>(new Set());
-
+  const inFlightRef = React.useRef(false);
   const [verifyState, setVerifyState] = React.useState<
     "idle" | "verifying" | "verified" | "error"
-  >(tokenParam ? "verifying" : "idle");
+  >("idle");
   const [verifyMessage, setVerifyMessage] = React.useState<string | null>(null);
 
   const [resendEmail, setResendEmail] = React.useState("");
@@ -30,30 +29,32 @@ function VerifyEmailInner() {
   const [resendMessage, setResendMessage] = React.useState<string | null>(null);
   const [resendError, setResendError] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    if (!tokenParam) return;
-    if (attemptedTokensRef.current.has(tokenParam)) return;
-    attemptedTokensRef.current.add(tokenParam);
-
+  async function handleConfirmVerification() {
+    if (!tokenParam || inFlightRef.current || verifyState === "verified") {
+      return;
+    }
+    inFlightRef.current = true;
     setVerifyState("verifying");
-    void apiClient
-      .POST("/api/v1/auth/verify", {
+    setVerifyMessage(null);
+
+    try {
+      const res = await apiClient.POST("/api/v1/auth/verify", {
         body: { token: tokenParam },
-      })
-      .then((res) => {
-        if (res.data) {
-          setVerifyState("verified");
-          setVerifyMessage(res.data.message);
-          return;
-        }
-        setVerifyState("error");
-        setVerifyMessage(extractErrorMessage(res.error, t("genericRequestError")));
-      })
-      .catch((err) => {
-        setVerifyState("error");
-        setVerifyMessage(extractErrorMessage(err, t("genericRequestError")));
       });
-  }, [tokenParam, t]);
+      if (res.data) {
+        setVerifyState("verified");
+        setVerifyMessage(res.data.message);
+        return;
+      }
+      setVerifyState("error");
+      setVerifyMessage(extractErrorMessage(res.error, t("genericRequestError")));
+    } catch (err) {
+      setVerifyState("error");
+      setVerifyMessage(extractErrorMessage(err, t("genericRequestError")));
+    } finally {
+      inFlightRef.current = false;
+    }
+  }
 
   async function handleResend(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -79,8 +80,22 @@ function VerifyEmailInner() {
 
   return (
     <SplitAuthLayout title={t("verifyTitle")} subtitle={t("verifySubtitle")}>
-      {verifyState === "verifying" ? (
-        <InlineAlert variant="info">{t("verifyingStatus")}</InlineAlert>
+      {tokenParam && (verifyState === "idle" || verifyState === "verifying") ? (
+        <div className="space-y-4 rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-4">
+          <p className="text-sm leading-relaxed text-[var(--lg-ink-secondary)]">
+            {t("verifyConfirmPrompt")}
+          </p>
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            className="w-full"
+            onClick={() => void handleConfirmVerification()}
+            disabled={verifyState === "verifying"}
+          >
+            {verifyState === "verifying" ? t("verifyingStatus") : t("verifyConfirmButton")}
+          </Button>
+        </div>
       ) : null}
 
       {verifyState === "verified" ? (
@@ -127,7 +142,7 @@ function VerifyEmailInner() {
 
             <Button
               type="submit"
-              variant="primary"
+              variant={tokenParam ? "secondary" : "primary"}
               size="lg"
               className="w-full"
               disabled={resending}

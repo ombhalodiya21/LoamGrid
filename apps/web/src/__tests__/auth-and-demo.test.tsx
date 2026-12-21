@@ -1,16 +1,26 @@
 // Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
 
+import * as React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import enMessages from "../../messages/en.json";
+import { apiClient } from "@/lib/api/client";
 import { sanitizeNextPath } from "@/lib/auth/redirect";
-import { AuthProvider } from "@/lib/auth/auth-context";
-import { setInMemoryAccessToken, setSessionHintCookie } from "@/lib/auth/token-store";
+import { AuthProvider, useAuth } from "@/lib/auth/auth-context";
+import {
+  AUTH_BROADCAST_CHANNEL,
+  getInMemoryAccessToken,
+  registerTokenRefreshHandler,
+  setInMemoryAccessToken,
+  setSessionHintCookie,
+} from "@/lib/auth/token-store";
 import { MethodologyProvider } from "@/components/methodology/MethodologyDrawer";
 import { DemoWorkspace } from "@/components/demo/DemoWorkspace";
 import LoginPage from "@/app/login/page";
+import ResetPasswordPage from "@/app/reset-password/page";
+import VerifyEmailPage from "@/app/verify-email/page";
 import ProfileSettingsPage from "@/app/app/settings/profile/page";
 
 const mockReplace = vi.fn();
@@ -646,6 +656,7 @@ describe("Phase 4 Auth, Open-Redirect, Public Demo & Profile", () => {
     mockReplace.mockReset();
     mockPathname = "/login";
     mockSearchParams = new URLSearchParams();
+    registerTokenRefreshHandler(null);
     setInMemoryAccessToken(null);
     setSessionHintCookie(false);
   });
@@ -654,13 +665,179 @@ describe("Phase 4 Auth, Open-Redirect, Public Demo & Profile", () => {
     vi.restoreAllMocks();
   });
 
-  it("blocks open-redirect targets and permits only relative /app paths", () => {
+  it("blocks open-redirect targets and permits only relative /app and /demo paths", () => {
     expect(sanitizeNextPath("https://evil.com")).toBe("/app");
+    expect(sanitizeNextPath("http://evil.com/app")).toBe("/app");
+    expect(sanitizeNextPath("javascript:alert(1)")).toBe("/app");
     expect(sanitizeNextPath("//evil.com/app")).toBe("/app");
     expect(sanitizeNextPath("/\\evil.com")).toBe("/app");
-    expect(sanitizeNextPath("/demo")).toBe("/app");
+    expect(sanitizeNextPath("/app/../evil")).toBe("/app");
+    expect(sanitizeNextPath("/app\nSet-Cookie: a=1")).toBe("/app");
+    expect(sanitizeNextPath("/app-other")).toBe("/app");
+    expect(sanitizeNextPath("/demo")).toBe("/demo");
+    expect(sanitizeNextPath("/demo?parcel=north")).toBe("/demo?parcel=north");
     expect(sanitizeNextPath("/app")).toBe("/app");
-    expect(sanitizeNextPath("/app/settings/profile")).toBe("/app/settings/profile");
+    expect(sanitizeNextPath("/app/settings/profile?saved=1")).toBe("/app/settings/profile?saved=1");
+  });
+
+  it("deduplicates 3 simultaneous 401 responses into a single POST /api/v1/auth/refresh call", async () => {
+    setInMemoryAccessToken("expired-jwt");
+    let refreshCalls = 0;
+    let meCalls = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const req = input as Request;
+      const url = typeof input === "string" ? input : req.url;
+      if (url.endsWith("/api/v1/auth/refresh")) {
+        refreshCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return new Response(
+          JSON.stringify({
+            access_token: "fresh-jwt-999",
+            token_type: "bearer",
+            expires_in: 900,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/v1/me")) {
+        meCalls += 1;
+        const authHeader = req.headers.get("Authorization");
+        if (authHeader === "Bearer fresh-jwt-999") {
+          return new Response(
+            JSON.stringify({
+              id: "00000000-0000-0000-0000-000000000001",
+              email: "asha@example.org",
+              display_name: "Asha Patel",
+              email_verified_at: "2026-12-20T00:00:00Z",
+              preferred_units: "metric",
+              currency_code: "USD",
+              locale: "en",
+              created_at: "2026-12-20T00:00:00Z",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            error: { code: "unauthenticated", message: "Expired", request_id: "req-1", details: {} },
+          }),
+          { status: 401, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    const [r1, r2, r3] = await Promise.all([
+      apiClient.GET("/api/v1/me"),
+      apiClient.GET("/api/v1/me"),
+      apiClient.GET("/api/v1/me"),
+    ]);
+
+    expect(refreshCalls).toBe(1);
+    expect(meCalls).toBe(6);
+    expect(r1.data?.email).toBe("asha@example.org");
+    expect(r2.data?.email).toBe("asha@example.org");
+    expect(r3.data?.email).toBe("asha@example.org");
+    expect(getInMemoryAccessToken()).toBe("fresh-jwt-999");
+  });
+
+  it("clears in-memory auth state across tabs via BroadcastChannel and avoids public 401 refresh without hint", async () => {
+    mockPathname = "/";
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    function StatusProbe() {
+      const { status, user } = useAuth();
+      return <div data-testid="auth-probe">{`${status}:${user?.email ?? "none"}`}</div>;
+    }
+
+    renderApp(<StatusProbe />);
+    expect(await screen.findByText("unauthenticated:none")).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Now test BroadcastChannel clearing an authenticated tab
+    fetchSpy.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          access_token: "tab-jwt-1",
+          token_type: "bearer",
+          expires_in: 900,
+          user: {
+            id: "00000000-0000-0000-0000-000000000001",
+            email: "asha@example.org",
+            display_name: "Asha Patel",
+            email_verified_at: "2026-12-20T00:00:00Z",
+            preferred_units: "metric",
+            currency_code: "USD",
+            locale: "en",
+            created_at: "2026-12-20T00:00:00Z",
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    mockPathname = "/app";
+    setSessionHintCookie(true);
+
+    const { unmount } = renderApp(<StatusProbe />);
+    expect(await screen.findByText("authenticated:asha@example.org")).toBeInTheDocument();
+
+    if (typeof BroadcastChannel !== "undefined") {
+      const sender = new BroadcastChannel(AUTH_BROADCAST_CHANNEL);
+      sender.postMessage({ type: "AUTH_CLEARED", reason: "password_reset" });
+      sender.close();
+
+      await waitFor(() => {
+        expect(screen.getAllByTestId("auth-probe").every((el) => el.textContent === "unauthenticated:none")).toBe(true);
+      });
+      expect(getInMemoryAccessToken()).toBeNull();
+    }
+    unmount();
+  });
+
+  it("does not auto-consume /verify-email or submit /reset-password on mount under StrictMode", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/verify-email";
+    mockSearchParams = new URLSearchParams("token=single-use-verify-token-123456");
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: "verified",
+          message: "Email address verified. You can now sign in to your LoamGrid workspace.",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const { unmount } = render(
+      <React.StrictMode>
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <AuthProvider>
+            <MethodologyProvider>
+              <VerifyEmailPage />
+            </MethodologyProvider>
+          </AuthProvider>
+        </NextIntlClientProvider>
+      </React.StrictMode>,
+    );
+
+    const confirmBtn = screen.getByRole("button", { name: "Verify email address" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    await user.click(confirmBtn);
+    expect(await screen.findByText("Email verified")).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // Reset password never submits on mount either
+    fetchSpy.mockClear();
+    mockPathname = "/reset-password";
+    mockSearchParams = new URLSearchParams("token=single-use-reset-token-123456");
+
+    renderApp(<ResetPasswordPage />);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Update password" })).toBeEnabled();
   });
 
   it("rejects next=https://evil.com on login and supports 1-click unverified resend", async () => {

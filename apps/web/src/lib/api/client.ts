@@ -5,8 +5,11 @@ import type { paths, components } from "./generated";
 import { clientEnv } from "../env";
 import {
   getInMemoryAccessToken,
+  getRefreshInFlight,
   runDeduplicatedRefresh,
 } from "../auth/token-store";
+
+export { getRefreshInFlight, runDeduplicatedRefresh };
 
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type MethodologyResponse = components["schemas"]["MethodologyResponse"];
@@ -16,6 +19,21 @@ export type UserProfileResponse = components["schemas"]["UserProfileResponse"];
 export type AuthTokenResponse = components["schemas"]["AuthTokenResponse"];
 export type DemoWorkspaceResponse = components["schemas"]["DemoWorkspaceResponse"];
 export type DemoParcel = components["schemas"]["DemoParcel"];
+export type FarmRole = components["schemas"]["FarmRole"];
+export type MembershipStatus = components["schemas"]["MembershipStatus"];
+export type FarmLocationPoint = components["schemas"]["FarmLocationPoint"];
+export type FarmQuotaLimits = components["schemas"]["FarmQuotaLimits"];
+export type FarmQuotaStatusResponse = components["schemas"]["FarmQuotaStatusResponse"];
+export type FarmSummary = components["schemas"]["FarmSummary"];
+export type FarmListResponse = components["schemas"]["FarmListResponse"];
+export type FarmMemberSummary = components["schemas"]["FarmMemberSummary"];
+export type FarmMemberListResponse = components["schemas"]["FarmMemberListResponse"];
+export type FarmInvitationSummary = components["schemas"]["FarmInvitationSummary"];
+export type FarmInvitationListResponse = components["schemas"]["FarmInvitationListResponse"];
+export type InvitationPreviewResponse = components["schemas"]["InvitationPreviewResponse"];
+export type AcceptInvitationResponse = components["schemas"]["AcceptInvitationResponse"];
+export type ArchiveFarmResponse = components["schemas"]["ArchiveFarmResponse"];
+export type RemoveMemberResponse = components["schemas"]["RemoveMemberResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;
@@ -62,7 +80,10 @@ async function authAwareFetch(input: RequestInfo | URL, init?: RequestInit): Pro
   const isAuthBypass =
     url.includes("/api/v1/auth/login") ||
     url.includes("/api/v1/auth/refresh") ||
-    url.includes("/api/v1/auth/register");
+    url.includes("/api/v1/auth/register") ||
+    url.includes("/api/v1/auth/logout") ||
+    url.includes("/api/v1/auth/verify") ||
+    url.includes("/api/v1/auth/password/");
 
   const token = getInMemoryAccessToken();
   const primaryReq = buildAuthorizedRequest(originalReq, token, false);
@@ -75,7 +96,13 @@ async function authAwareFetch(input: RequestInfo | URL, init?: RequestInit): Pro
     retryTemplate !== null &&
     !primaryReq.headers.has("X-LoamGrid-Auth-Retry")
   ) {
-    const refreshedToken = await runDeduplicatedRefresh();
+    let requestOrigin = clientEnv.NEXT_PUBLIC_API_BASE_URL;
+    try {
+      requestOrigin = new URL(originalReq.url).origin;
+    } catch {
+      // Fall back to configured API base URL for relative URLs.
+    }
+    const refreshedToken = await runDeduplicatedRefresh(requestOrigin);
     if (refreshedToken) {
       const retryReq = buildAuthorizedRequest(retryTemplate, refreshedToken, true);
       return globalThis.fetch(retryReq);

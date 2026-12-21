@@ -15,7 +15,9 @@ from loamgrid_api.errors import register_exception_handlers
 from loamgrid_api.logging import configure_logging, request_id_ctx
 from loamgrid_api.routers.auth import router as auth_router
 from loamgrid_api.routers.demo import router as demo_router
+from loamgrid_api.routers.farms import router as farms_router
 from loamgrid_api.routers.health import router as health_router
+from loamgrid_api.routers.invitations import router as invitations_router
 from loamgrid_api.routers.me import router as me_router
 from loamgrid_api.routers.methodology import router as methodology_router
 from loamgrid_core.adapters.email import create_email_adapter
@@ -123,6 +125,8 @@ def create_app(
     fastapi_app.include_router(methodology_router)
     fastapi_app.include_router(auth_router)
     fastapi_app.include_router(me_router)
+    fastapi_app.include_router(farms_router)
+    fastapi_app.include_router(invitations_router)
     fastapi_app.include_router(demo_router)
 
     return fastapi_app
