@@ -58,6 +58,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 _REFRESH_COOKIE_PATH = "/api/v1/auth"
+_SESSION_HINT_COOKIE_NAME = "loamgrid_session_hint"
+_SESSION_HINT_COOKIE_PATH = "/"
 
 
 def _to_user_summary(user: User) -> UserSummary:
@@ -74,14 +76,25 @@ def _to_user_summary(user: User) -> UserSummary:
 
 
 def _set_refresh_cookie(response: Response, *, raw_token: str, settings: Settings) -> None:
+    max_age = settings.REFRESH_TOKEN_TTL_DAYS * 86_400
     response.set_cookie(
         key=settings.AUTH_COOKIE_NAME,
         value=raw_token,
-        max_age=settings.REFRESH_TOKEN_TTL_DAYS * 86_400,
+        max_age=max_age,
         path=_REFRESH_COOKIE_PATH,
         domain=settings.AUTH_COOKIE_DOMAIN,
         secure=settings.AUTH_COOKIE_SECURE,
         httponly=True,
+        samesite=settings.AUTH_COOKIE_SAMESITE,
+    )
+    response.set_cookie(
+        key=_SESSION_HINT_COOKIE_NAME,
+        value="1",
+        max_age=max_age,
+        path=_SESSION_HINT_COOKIE_PATH,
+        domain=settings.AUTH_COOKIE_DOMAIN,
+        secure=settings.AUTH_COOKIE_SECURE,
+        httponly=False,
         samesite=settings.AUTH_COOKIE_SAMESITE,
     )
 
@@ -95,13 +108,20 @@ def _clear_refresh_cookie(response: Response, *, settings: Settings) -> None:
         httponly=True,
         samesite=settings.AUTH_COOKIE_SAMESITE,
     )
+    response.delete_cookie(
+        key=_SESSION_HINT_COOKIE_NAME,
+        path=_SESSION_HINT_COOKIE_PATH,
+        domain=settings.AUTH_COOKIE_DOMAIN,
+        secure=settings.AUTH_COOKIE_SECURE,
+        httponly=False,
+        samesite=settings.AUTH_COOKIE_SAMESITE,
+    )
 
 
-def _clear_cookie_headers(settings: Settings) -> dict[str, str]:
+def _clear_cookie_headers(settings: Settings) -> list[tuple[str, str]]:
     probe = Response()
     _clear_refresh_cookie(probe, settings=settings)
-    header_val = probe.headers.get("set-cookie")
-    return {"Set-Cookie": header_val} if header_val else {}
+    return [("set-cookie", val) for val in probe.headers.getlist("set-cookie")]
 
 
 def _request_id(request: Request) -> str:
@@ -507,7 +527,7 @@ def refresh_session(
             status_code=401,
             code="unauthenticated",
             message="Refresh session is missing.",
-            headers=_clear_cookie_headers(settings),
+            extra_headers=_clear_cookie_headers(settings),
         )
 
     token_digest = hash_opaque_token(raw_refresh)
@@ -520,7 +540,7 @@ def refresh_session(
             status_code=401,
             code="unauthenticated",
             message="Refresh session is invalid.",
-            headers=_clear_cookie_headers(settings),
+            extra_headers=_clear_cookie_headers(settings),
         )
 
     now = datetime.now(UTC)
@@ -542,7 +562,7 @@ def refresh_session(
             resource_type="auth_session",
             resource_id=str(session_row.id),
             request_id=_request_id(request),
-            ip_address=get_client_ip(request),
+            ip_address=get_client_ip(request, settings=settings),
             detail={"family_id": str(session_row.family_id)},
         )
         session.commit()
@@ -550,7 +570,7 @@ def refresh_session(
             status_code=401,
             code="unauthenticated",
             message="Session token reuse detected. Sign in again.",
-            headers=_clear_cookie_headers(settings),
+            extra_headers=_clear_cookie_headers(settings),
         )
 
     if session_row.expires_at <= now:
@@ -560,7 +580,7 @@ def refresh_session(
             status_code=401,
             code="unauthenticated",
             message="Refresh session has expired. Sign in again.",
-            headers=_clear_cookie_headers(settings),
+            extra_headers=_clear_cookie_headers(settings),
         )
 
     user = session.get(User, session_row.user_id)
@@ -576,7 +596,7 @@ def refresh_session(
             status_code=401,
             code="unauthenticated",
             message="Account is unavailable for session refresh.",
-            headers=_clear_cookie_headers(settings),
+            extra_headers=_clear_cookie_headers(settings),
         )
 
     new_raw_refresh = generate_opaque_token()

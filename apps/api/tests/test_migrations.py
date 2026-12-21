@@ -23,39 +23,54 @@ def _alembic_config() -> Config:
     return cfg
 
 
-def test_migration_0002_offline_upgrade_and_downgrade_sql() -> None:
+def test_migrations_0001_to_0003_offline_upgrade_and_downgrade_sql() -> None:
     cfg = _alembic_config()
     script = ScriptDirectory.from_config(cfg)
     revisions = list(script.walk_revisions("base", "head"))
     revision_ids = [rev.revision for rev in revisions]
-    assert revision_ids == ["0002_auth_identity_and_audit", "0001_bootstrap_infra"]
+    assert revision_ids == [
+        "0003_farms_rbac_and_quotas",
+        "0002_auth_identity_and_audit",
+        "0001_bootstrap_infra",
+    ]
 
     upgrade_buf = io.StringIO()
     with contextlib.redirect_stdout(upgrade_buf):
         command.upgrade(_alembic_config(), "head", sql=True)
     upgrade_sql = upgrade_buf.getvalue()
 
-    for expected_table in ("users", "auth_sessions", "email_tokens", "audit_events"):
+    for expected_table in (
+        "users",
+        "auth_sessions",
+        "email_tokens",
+        "audit_events",
+        "farms",
+        "farm_memberships",
+        "farm_invitations",
+        "farm_quotas",
+    ):
         assert f"CREATE TABLE {expected_table}" in upgrade_sql
-    assert "CREATE TYPE preferred_units" in upgrade_sql
-    assert "CREATE TYPE email_token_purpose" in upgrade_sql
+    assert "CREATE TYPE farm_role" in upgrade_sql
+    assert "CREATE TYPE membership_status" in upgrade_sql
+    assert "fk_audit_events_farm_id_farms" in upgrade_sql
 
-    downgrade_buf = io.StringIO()
-    with contextlib.redirect_stdout(downgrade_buf):
+    downgrade_0003_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_0003_buf):
         command.downgrade(
             _alembic_config(),
-            "0002_auth_identity_and_audit:0001_bootstrap_infra",
+            "0003_farms_rbac_and_quotas:0002_auth_identity_and_audit",
             sql=True,
         )
-    downgrade_sql = downgrade_buf.getvalue()
+    downgrade_0003_sql = downgrade_0003_buf.getvalue()
 
-    for expected_table in ("audit_events", "email_tokens", "auth_sessions", "users"):
-        assert f"DROP TABLE {expected_table}" in downgrade_sql
-    assert "DROP TYPE email_token_purpose" in downgrade_sql
-    assert "DROP TYPE preferred_units" in downgrade_sql
+    assert "fk_audit_events_farm_id_farms" in downgrade_0003_sql
+    for expected_table in ("farm_quotas", "farm_invitations", "farm_memberships", "farms"):
+        assert f"DROP TABLE {expected_table}" in downgrade_0003_sql
+    assert "DROP TYPE membership_status" in downgrade_0003_sql
+    assert "DROP TYPE farm_role" in downgrade_0003_sql
 
 
-def test_migration_0002_live_round_trip_when_integration_enabled() -> None:
+def test_migration_0003_live_round_trip_when_integration_enabled() -> None:
     if os.environ.get("LOAMGRID_RUN_INTEGRATION") != "1":
         pytest.skip("Set LOAMGRID_RUN_INTEGRATION=1 with live PostGIS to run live Alembic round-trip.")
 
@@ -70,15 +85,15 @@ def test_migration_0002_live_round_trip_when_integration_enabled() -> None:
     engine = create_db_engine(db_url)
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0002_auth_identity_and_audit"
+        assert rev == "0003_farms_rbac_and_quotas"
 
-    command.downgrade(cfg, "0001_bootstrap_infra")
+    command.downgrade(cfg, "0002_auth_identity_and_audit")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0001_bootstrap_infra"
+        assert rev == "0002_auth_identity_and_audit"
 
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0002_auth_identity_and_audit"
+        assert rev == "0003_farms_rbac_and_quotas"
     engine.dispose()

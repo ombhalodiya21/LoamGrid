@@ -143,3 +143,46 @@ def build_password_reset_email(
         text_body=text_body,
         html_body=html_body,
     )
+
+
+def build_farm_invitation_email(
+    *,
+    to_email: str,
+    farm_name: str,
+    inviter_name: str,
+    role: str,
+    accept_url: str,
+    ttl_days: int,
+) -> EmailMessage:
+    """Build cooperative farm invitation email in daylight styling."""
+    expiry_note = f"This single-use invitation expires in {ttl_days} days."
+    security_note = (
+        "You must sign in or create an account with this exact email address to accept. "
+        "If you did not expect this invitation, you can ignore this email."
+    )
+    text_body = (
+        f"Hello,\n\n"
+        f"{inviter_name} invited you to join '{farm_name}' on LoamGrid with the role '{role}'.\n\n"
+        "Review and accept the invitation here:\n"
+        f"{accept_url}\n\n"
+        f"{expiry_note}\n"
+        f"{security_note}\n"
+    )
+    html_body = _render_daylight_card(
+        heading=f"Invitation to join {farm_name}",
+        greeting="Hello,",
+        body_line=(
+            f"{inviter_name} invited you to collaborate on {farm_name} on LoamGrid "
+            f"with the {role} role."
+        ),
+        cta_label="Review invitation",
+        cta_url=accept_url,
+        expiry_note=expiry_note,
+        security_note=security_note,
+    )
+    return EmailMessage(
+        to=to_email,
+        subject=f"Invitation to join {farm_name} on LoamGrid",
+        text_body=text_body,
+        html_body=html_body,
+    )

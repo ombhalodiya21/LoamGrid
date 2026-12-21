@@ -77,6 +77,17 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    session: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> User | None:
+    """Validate Bearer JWT when present; return None for unauthenticated requests."""
+    if credentials is None:
+        return None
+    return get_current_user(credentials=credentials, session=session, settings=settings)
+
+
 def require_verified_user(user: User = Depends(get_current_user)) -> User:
     """Ensure the authenticated user has completed email verification."""
     if user.email_verified_at is None:

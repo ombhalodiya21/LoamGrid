@@ -9,7 +9,26 @@ from sqlalchemy.orm import Session
 
 from loamgrid_core.models.auth import AuditEvent
 
-_SENSITIVE_KEY_MARKERS = ("password", "token", "secret", "cookie", "authorization")
+_SENSITIVE_KEY_MARKERS = (
+    "password",
+    "passwd",
+    "token",
+    "secret",
+    "cookie",
+    "authorization",
+    "credential",
+    "api_key",
+)
+
+
+def _redact_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        return _redact_detail(value)
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, tuple):
+        return [_redact_value(item) for item in value]
+    return value
 
 
 def _redact_detail(detail: dict[str, Any] | None) -> dict[str, Any]:
@@ -17,13 +36,11 @@ def _redact_detail(detail: dict[str, Any] | None) -> dict[str, Any]:
         return {}
     sanitized: dict[str, Any] = {}
     for key, value in detail.items():
-        lower_key = key.lower()
+        lower_key = str(key).lower()
         if any(marker in lower_key for marker in _SENSITIVE_KEY_MARKERS):
             sanitized[key] = "[REDACTED]"
-        elif isinstance(value, dict):
-            sanitized[key] = _redact_detail(value)
         else:
-            sanitized[key] = value
+            sanitized[key] = _redact_value(value)
     return sanitized
 
 

@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from geoalchemy2 import Geometry
 from sqlalchemy import create_engine, event
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB, UUID
 from sqlalchemy.ext.compiler import compiles
@@ -22,6 +23,13 @@ from loamgrid_core.adapters.email import EmailAdapter, EmailMessage
 from loamgrid_core.adapters.storage import StorageHealth
 from loamgrid_core.config import Settings
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
+from loamgrid_core.models.farms import (
+    Farm,
+    FarmInvitation,
+    FarmMembership,
+    FarmQuota,
+)
+from loamgrid_core.models.infra import Job
 
 
 @compiles(CITEXT, "sqlite")
@@ -37,6 +45,11 @@ def _compile_jsonb_sqlite(_type: object, _compiler: object, **_kw: object) -> st
 @compiles(UUID, "sqlite")
 def _compile_uuid_sqlite(_type: object, _compiler: object, **_kw: object) -> str:
     return "CHAR(36)"
+
+
+@compiles(Geometry, "sqlite")
+def _compile_geometry_sqlite(_type: object, _compiler: object, **_kw: object) -> str:
+    return "TEXT"
 
 
 @compiles(TextClause, "sqlite")
@@ -60,7 +73,17 @@ def _normalize_sqlite_utc(target: object, *_args: object) -> None:
             setattr(target, col.key, val.replace(tzinfo=UTC))
 
 
-for _model_cls in (User, AuthSession, EmailToken, AuditEvent):
+for _model_cls in (
+    User,
+    AuthSession,
+    EmailToken,
+    AuditEvent,
+    Farm,
+    FarmMembership,
+    FarmInvitation,
+    FarmQuota,
+    Job,
+):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
 
@@ -127,12 +150,35 @@ def test_context() -> Generator[
         dbapi_conn.create_function(  # type: ignore[attr-defined]
             "now", 0, lambda: datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")
         )
+        dbapi_conn.create_function(  # type: ignore[attr-defined]
+            "RecoverGeometryColumn", 5, lambda *_a: 1
+        )
+        dbapi_conn.create_function(  # type: ignore[attr-defined]
+            "DiscardGeometryColumn", 2, lambda *_a: 1
+        )
+        dbapi_conn.create_function(  # type: ignore[attr-defined]
+            "GeomFromEWKT", 1, lambda val: val
+        )
+        dbapi_conn.create_function(  # type: ignore[attr-defined]
+            "AsEWKB", 1, lambda val: val
+        )
+        dbapi_conn.create_function(  # type: ignore[attr-defined]
+            "ST_GeomFromEWKT", 1, lambda val: val
+        )
+        dbapi_conn.create_function(  # type: ignore[attr-defined]
+            "ST_AsText", 1, lambda val: val
+        )
 
     for table in (
         User.__table__,
         AuthSession.__table__,
         EmailToken.__table__,
+        Farm.__table__,
+        FarmMembership.__table__,
+        FarmInvitation.__table__,
+        FarmQuota.__table__,
         AuditEvent.__table__,
+        Job.__table__,
     ):
         table.create(engine)
 

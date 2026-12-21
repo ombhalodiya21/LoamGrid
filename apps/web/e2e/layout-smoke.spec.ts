@@ -648,5 +648,63 @@ for (const vp of VIEWPORTS) {
       await expect(popover).toBeHidden();
       guard.assertClean();
     });
+
+    test("renders /invitations/accept missing/invalid token states cleanly", async ({ page }) => {
+      const guard = attachConsoleGuards(page);
+      await installApiMocks(page);
+      await page.route("**/api/v1/invitations/preview*", async (route) => {
+        const url = new URL(route.request().url());
+        const tok = url.searchParams.get("token");
+        if (tok === "expired-smoke-token-1234") {
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              farm_id: "11111111-1111-4111-8111-111111111111",
+              farm_name: "Valley View Cooperative",
+              role: "agronomist",
+              inviter_display_name: "Farm Admin",
+              invited_email_masked: "a***@example.org",
+              expires_at: "2026-12-01T00:00:00Z",
+              status: "expired",
+              email_matches: null,
+            }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "not_found",
+              message: "Invitation not found.",
+              request_id: "req-e2e-inv-404",
+              details: {},
+            },
+          }),
+        });
+      });
+
+      await page.goto("/invitations/accept", { waitUntil: "networkidle" });
+      await expect(page.getByText("Invitation token missing")).toBeVisible();
+      await assertZeroHorizontalOverflow(page, `/invitations/accept missing @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/invitations/accept missing @ ${vp.name}`);
+
+      await page.goto("/invitations/accept?token=expired-smoke-token-1234", {
+        waitUntil: "networkidle",
+      });
+      await expect(page.getByText(/This invitation expired on/i)).toBeVisible();
+      await assertZeroHorizontalOverflow(page, `/invitations/accept expired @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/invitations/accept expired @ ${vp.name}`);
+      guard.assertClean();
+
+      await page.goto("/invitations/accept?token=invalid-smoke-token-1234", {
+        waitUntil: "networkidle",
+      });
+      await expect(page.getByText("Invitation not found")).toBeVisible();
+      await assertZeroHorizontalOverflow(page, `/invitations/accept invalid @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/invitations/accept invalid @ ${vp.name}`);
+    });
   });
 }

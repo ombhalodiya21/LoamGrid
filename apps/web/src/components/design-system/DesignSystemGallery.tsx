@@ -32,6 +32,7 @@ import { useMethodology } from "@/components/methodology/MethodologyDrawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FormField } from "@/components/ui/form-field";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { Input } from "@/components/ui/input";
@@ -259,6 +260,8 @@ export function DesignSystemGallery() {
   const t = useTranslations("designSystem");
   const { openMethodology } = useMethodology();
   const [selectedParcel, setSelectedParcel] = useState("north-ridge");
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmVariant, setConfirmVariant] = useState<"primary" | "destructive">("primary");
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
@@ -352,8 +355,43 @@ export function DesignSystemGallery() {
               <Button variant="primary">Draw parcel</Button>
               <Button variant="secondary">Export GeoJSON</Button>
               <Button variant="ghost">Inspect pass</Button>
-              <Button variant="destructive">Archive parcel</Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  setConfirmVariant("destructive");
+                  setConfirmOpen(true);
+                }}
+              >
+                Archive parcel
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setConfirmVariant("primary");
+                  setConfirmOpen(true);
+                }}
+              >
+                Confirm dialog
+              </Button>
             </div>
+            <ConfirmDialog
+              open={confirmOpen}
+              onOpenChange={setConfirmOpen}
+              variant={confirmVariant}
+              title={
+                confirmVariant === "destructive"
+                  ? "Archive parcel boundary?"
+                  : "Queue Sentinel-2 sync?"
+              }
+              description={
+                confirmVariant === "destructive"
+                  ? "Archiving hides this parcel from active mapping while preserving audit records."
+                  : "Fetch clear Sentinel-2 L2A passes for this parcel geometry."
+              }
+              confirmLabel={confirmVariant === "destructive" ? "Archive parcel" : "Start sync"}
+              onConfirm={() => setConfirmOpen(false)}
+            />
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Input aria-label="Parcel search input" placeholder="Search parcel name or code..." />
               <Input

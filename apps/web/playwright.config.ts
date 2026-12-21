@@ -2,7 +2,11 @@
 
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3100";
+const isAuthFlow = process.argv.some((arg) => arg.includes("auth-flow"));
+const baseURL =
+  process.env.PLAYWRIGHT_BASE_URL ||
+  process.env.WEB_URL ||
+  (isAuthFlow ? "http://localhost:3000" : "http://localhost:3100");
 
 export default defineConfig({
   testDir: "./e2e",
@@ -20,16 +24,17 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: process.env.PLAYWRIGHT_BASE_URL
-    ? undefined
-    : {
-        command: "npm run dev -- --port 3100",
-        url: baseURL,
-        reuseExistingServer: !process.env.CI,
-        timeout: 120_000,
-        env: {
-          ...process.env,
-          ENABLE_DESIGN_SYSTEM: process.env.ENABLE_DESIGN_SYSTEM ?? "true",
+  webServer:
+    process.env.PLAYWRIGHT_BASE_URL || process.env.WEB_URL || isAuthFlow
+      ? undefined
+      : {
+          command: "npm run dev -- --port 3100",
+          url: baseURL,
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+          env: {
+            ...process.env,
+            ENABLE_DESIGN_SYSTEM: process.env.ENABLE_DESIGN_SYSTEM ?? "true",
+          },
         },
-      },
 });

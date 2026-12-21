@@ -52,14 +52,15 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] `pytest` security/profile/demo/migration suite (26 passed, 1 live-integration skipped), Vitest (52 passed), and 4-viewport Playwright layout smoke suite (28 passed) pass with zero OpenAPI/TypeScript drift.
 
-### Phase 5: Multi-Farm RBAC, BOLA & Quotas (Next)
+### Phase 5: Multi-Farm RBAC, Cooperative Invitations & Quotas
 - **Deliverables:**
-  - [ ] `farms`, `farm_memberships`, `farm_invitations`, `farm_quotas`, `audit_events.farm_id` FK, and centralized `require_farm_role` BOLA dependency
-  - [ ] Standardized error handler returning all 9 canonical error codes (`400`–`503`) across farm-scoped routes
-- **Exit Gate:**
-  - [ ] Negative BOLA `pytest` suite confirms cross-farm access returns `404 not_found` / `403 insufficient_scope`; quota ceiling tests return `422 quota_exceeded`.
+  - [x] Alembic migration `0003_farms_rbac_invitations_quotas` (`farms`, `farm_memberships`, `farm_invitations`, `farm_quotas`, and `audit_events.farm_id` FK -> `farms.id` with clean downgrade)
+  - [x] Centralized FastAPI BOLA dependency (`FarmPermission`, `require_farm_permission`, WebSocket-ready `authorize_farm_access`), atomic ownership transfer, last-admin/owner guards, signed single-use cooperative invitations (`EmailAdapter`), and `QuotaService`
+  - [x] Frontend `FarmProvider`, `FarmSwitcher`, `CreateFarmDialog`, `QuotaUsageCard`, `/app` multi-farm directory, `/app/farms/[farmId]` workspace shell, `/app/settings/members`, and scanner-safe `/invitations/accept`
+- **Exit Gate (Verified):**
+  - [x] Backend BOLA/invitation/quota/migration `pytest` suite (39 passed, 1 live-integration skipped), Vitest (64 passed), 4-viewport Playwright layout smoke suite (32 passed), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift.
 
-### Phase 6: Parcel GIS, Permanent Farm Features & Daylight Map Shell
+### Phase 6: Parcel GIS, Permanent Farm Features & Daylight Map Shell (Next)
 - **Deliverables:**
   - [ ] Parcel CRUD + GeoJSON/KML upload + topology validation (`400 invalid_geometry`) + geodesic ha/perimeter calculation
   - [ ] `farm_features` CRUD (borewells, ponds, canals, pump houses, tracks, structures, hazards)

@@ -70,6 +70,14 @@ class Settings(BaseSettings):
     AUTH_COOKIE_SAMESITE: CookieSameSite = "lax"
     AUTH_COOKIE_SECURE: bool = False
     AUTH_COOKIE_DOMAIN: str | None = None
+    TRUST_PROXY_HEADERS: bool = False
+
+    FARM_INVITATION_TTL_DAYS: int = Field(default=7, ge=1, le=90)
+    DEFAULT_MAX_PARCELS_PER_FARM: int = Field(default=25, ge=1)
+    DEFAULT_MAX_PARCEL_AREA_HA: float = Field(default=2500.0, gt=0.0)
+    DEFAULT_MAX_TOTAL_AREA_HA: float = Field(default=10000.0, gt=0.0)
+    DEFAULT_MAX_DAILY_STAC_JOBS: int = Field(default=20, ge=1)
+    DEFAULT_MAX_STORAGE_MB: int = Field(default=250, ge=1)
 
     CORS_ALLOW_ORIGINS: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
@@ -106,14 +114,15 @@ class Settings(BaseSettings):
                 parsed = json.loads(stripped)
                 if not isinstance(parsed, list):
                     raise ValueError("CORS_ALLOW_ORIGINS JSON must be a list of origins.")
-                origins = [str(item).strip() for item in parsed if str(item).strip()]
+                raw_origins = [str(item).strip() for item in parsed]
             else:
-                origins = [part.strip() for part in stripped.split(",") if part.strip()]
+                raw_origins = [part.strip() for part in stripped.split(",")]
         elif isinstance(value, list):
-            origins = [str(item).strip() for item in value if str(item).strip()]
+            raw_origins = [str(item).strip() for item in value]
         else:
             raise ValueError("CORS_ALLOW_ORIGINS must be a list or comma-separated string.")
 
+        origins = [origin.rstrip("/") for origin in raw_origins if origin.rstrip("/")]
         if not origins:
             raise ValueError("CORS_ALLOW_ORIGINS must contain at least one explicit origin.")
         if any(origin == "*" for origin in origins):
@@ -144,8 +153,19 @@ class Settings(BaseSettings):
         elif len(self.JWT_SECRET_KEY.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET_KEY must be at least 32 characters.")
 
-        if self.APP_ENV != "local" or self.AUTH_COOKIE_SAMESITE == "none":
+        if self.AUTH_COOKIE_SAMESITE == "none" and not self.AUTH_COOKIE_SECURE:
+            raise ValueError(
+                "AUTH_COOKIE_SECURE must be True when AUTH_COOKIE_SAMESITE='none'."
+            )
+
+        if self.APP_ENV != "local":
             self.AUTH_COOKIE_SECURE = True
+
+        if self.DEFAULT_MAX_TOTAL_AREA_HA < self.DEFAULT_MAX_PARCEL_AREA_HA:
+            raise ValueError(
+                "DEFAULT_MAX_TOTAL_AREA_HA must be greater than or equal to "
+                "DEFAULT_MAX_PARCEL_AREA_HA."
+            )
 
         return self
 

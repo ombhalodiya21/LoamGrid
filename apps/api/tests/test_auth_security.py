@@ -5,11 +5,17 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 
+from fastapi import Request
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from loamgrid_api.dependencies.rate_limit import reset_rate_limiter
+from loamgrid_api.dependencies.rate_limit import (
+    SlidingWindowRateLimiter,
+    get_client_ip,
+    reset_rate_limiter,
+)
+from loamgrid_api.services.audit import _redact_detail
 from loamgrid_core.adapters.email import EmailMessage
 from loamgrid_core.config import Settings
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, EmailTokenPurpose, User
@@ -104,9 +110,19 @@ def test_register_verify_login_refresh_reuse_detection_and_logout(
 
     initial_refresh = client.cookies.get(settings.AUTH_COOKIE_NAME)
     assert initial_refresh is not None
-    assert "httponly" in login_resp.headers["set-cookie"].lower()
+    set_cookie_headers = login_resp.headers.get_list("set-cookie")
+    refresh_cookie_header = next(
+        h for h in set_cookie_headers if h.startswith(f"{settings.AUTH_COOKIE_NAME}=")
+    )
+    hint_cookie_header = next(
+        h for h in set_cookie_headers if h.startswith("loamgrid_session_hint=1")
+    )
+    assert "httponly" in refresh_cookie_header.lower()
+    assert "path=/api/v1/auth" in refresh_cookie_header.lower()
+    assert "httponly" not in hint_cookie_header.lower()
+    assert "path=/" in hint_cookie_header.lower()
 
-    # 6. CSRF guard rejects refresh and logout without X-LoamGrid-CSRF: 1
+    # 6. CSRF guard rejects refresh and logout without X-LoamGrid-CSRF: 1 or disallowed Origin
     csrf_missing_refresh = client.post("/api/v1/auth/refresh")
     assert csrf_missing_refresh.status_code == 403
     assert csrf_missing_refresh.json()["error"]["code"] == "insufficient_scope"
@@ -114,11 +130,17 @@ def test_register_verify_login_refresh_reuse_detection_and_logout(
     csrf_missing_logout = client.post("/api/v1/auth/logout")
     assert csrf_missing_logout.status_code == 403
 
-    bad_origin = client.post(
+    bad_origin_refresh = client.post(
         "/api/v1/auth/refresh",
         headers={"X-LoamGrid-CSRF": "1", "Origin": "https://evil.example"},
     )
-    assert bad_origin.status_code == 403
+    assert bad_origin_refresh.status_code == 403
+
+    bad_origin_logout = client.post(
+        "/api/v1/auth/logout",
+        headers={"X-LoamGrid-CSRF": "1", "Origin": "https://evil.example"},
+    )
+    assert bad_origin_logout.status_code == 403
 
     # 7. Valid refresh rotates session and issues new cookie
     refresh_resp = client.post(
@@ -139,13 +161,16 @@ def test_register_verify_login_refresh_reuse_detection_and_logout(
     assert reuse_resp.status_code == 401
     assert reuse_resp.json()["error"]["code"] == "unauthenticated"
 
-    # Even the newer rotated token in that family must now be rejected
+    # Even the newer rotated token in that family must now be rejected, and both cookies cleared
     client.cookies.set(settings.AUTH_COOKIE_NAME, rotated_refresh)
     after_reuse_resp = client.post(
         "/api/v1/auth/refresh",
         headers={"X-LoamGrid-CSRF": "1"},
     )
     assert after_reuse_resp.status_code == 401
+    cleared_headers = after_reuse_resp.headers.get_list("set-cookie")
+    assert any(h.startswith(f"{settings.AUTH_COOKIE_NAME}=") and "max-age=0" in h.lower() for h in cleared_headers)
+    assert any(h.startswith("loamgrid_session_hint=") and "max-age=0" in h.lower() for h in cleared_headers)
 
     with session_factory() as db:
         sessions = db.execute(select(AuthSession)).scalars().all()
@@ -295,3 +320,148 @@ def test_rate_limiter_enforces_429_with_retry_after(
     assert blocked.status_code == 429
     assert blocked.json()["error"]["code"] == "rate_limited"
     assert int(blocked.headers["Retry-After"]) >= 1
+
+
+def test_proxy_ip_extraction_respects_trust_proxy_headers() -> None:
+    def _proxy_settings(*, trust_proxy_headers: bool) -> Settings:
+        return Settings(
+            _env_file=None,
+            APP_ENV="local",
+            DATABASE_URL="postgresql+psycopg://loamgrid:loamgrid@localhost:5432/loamgrid",
+            S3_INTERNAL_ENDPOINT_URL="http://localhost:8333",
+            S3_PUBLIC_ENDPOINT_URL="http://localhost:8333",
+            S3_ACCESS_KEY_ID="loamgrid_local_key",  # type: ignore[arg-type]
+            S3_SECRET_ACCESS_KEY="loamgrid_local_secret",  # type: ignore[arg-type]
+            TRUST_PROXY_HEADERS=trust_proxy_headers,
+        )
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "headers": [
+            (b"cf-connecting-ip", b"198.51.100.77"),
+            (b"x-forwarded-for", b"203.0.113.9, 10.0.0.1"),
+        ],
+        "client": ("127.0.0.1", 51234),
+    }
+    request = Request(scope)  # type: ignore[arg-type]
+
+    untrusted = _proxy_settings(trust_proxy_headers=False)
+    assert get_client_ip(request, settings=untrusted) == "127.0.0.1"
+
+    trusted = _proxy_settings(trust_proxy_headers=True)
+    assert get_client_ip(request, settings=trusted) == "198.51.100.77"
+
+    # Without CF-Connecting-IP, trusted mode falls back to leftmost valid X-Forwarded-For hop
+    scope_xff = {
+        **scope,
+        "headers": [(b"x-forwarded-for", b"203.0.113.9, 10.0.0.1")],
+    }
+    assert get_client_ip(Request(scope_xff), settings=trusted) == "203.0.113.9"  # type: ignore[arg-type]
+
+    # Invalid/spoofed header value falls back safely to client.host
+    scope_bad = {
+        **scope,
+        "headers": [(b"cf-connecting-ip", b"not-an-ip"), (b"x-forwarded-for", b"bad-ip")],
+    }
+    assert get_client_ip(Request(scope_bad), settings=trusted) == "127.0.0.1"  # type: ignore[arg-type]
+
+
+def test_bounded_sliding_window_rate_limiter_prunes_expired_and_caps_memory() -> None:
+    limiter = SlidingWindowRateLimiter(max_keys=4)
+    for i in range(4):
+        assert limiter.check(f"k:{i}", limit=2, window_seconds=60, now=100.0) is None
+    assert limiter.bucket_count() == 4
+
+    # Adding keys at same timestamp evicts oldest-seen keys so bucket count never exceeds max_keys
+    for i in range(4, 10):
+        assert limiter.check(f"k:{i}", limit=2, window_seconds=60, now=100.0) is None
+        assert limiter.bucket_count() <= 4
+
+    # Expired buckets are pruned cleanly when window elapses
+    assert limiter.check("fresh", limit=2, window_seconds=60, now=200.0) is None
+    assert limiter.bucket_count() == 1
+
+
+def test_soft_deleted_and_inactive_users_rejected_across_auth_and_me(
+    test_context: tuple[TestClient, sessionmaker[Session], _EmailRecorder, Settings],
+) -> None:
+    client, session_factory, email_adapter, settings = test_context
+    email = "softdelete@example.org"
+    password = "SoftDeleteStrongPass123"
+
+    client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "display_name": "Soft Delete", "password": password},
+    )
+    tok = _extract_token(email_adapter.sent[0].text_body, "/verify-email")
+    assert client.post("/api/v1/auth/verify", json={"token": tok}).status_code == 200
+
+    login_resp = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert login_resp.status_code == 200
+    access_token = login_resp.json()["access_token"]
+    refresh_cookie = client.cookies.get(settings.AUTH_COOKIE_NAME)
+    assert refresh_cookie is not None
+
+    # Archive user -> get_current_user, login, refresh, and forgot_password all reject/withhold
+    with session_factory() as db:
+        user = db.execute(select(User).where(User.email == email)).scalar_one()
+        user.archived_at = datetime.now(UTC)
+        db.commit()
+
+    assert (
+        client.get("/api/v1/me", headers={"Authorization": f"Bearer {access_token}"}).status_code
+        == 401
+    )
+    assert client.post("/api/v1/auth/login", json={"email": email, "password": password}).status_code == 401
+    assert client.post("/api/v1/auth/refresh", headers={"X-LoamGrid-CSRF": "1"}).status_code == 401
+
+    sent_before = len(email_adapter.sent)
+    forgot_archived = client.post("/api/v1/auth/password/forgot", json={"email": email})
+    assert forgot_archived.status_code == 200
+    assert len(email_adapter.sent) == sent_before
+
+    # Unarchive but set is_active=False -> still rejected across all endpoints
+    with session_factory() as db:
+        user = db.execute(select(User).where(User.email == email)).scalar_one()
+        user.archived_at = None
+        user.is_active = False
+        db.commit()
+
+    assert (
+        client.get("/api/v1/me", headers={"Authorization": f"Bearer {access_token}"}).status_code
+        == 401
+    )
+    assert client.post("/api/v1/auth/login", json={"email": email, "password": password}).status_code == 401
+    client.cookies.set(settings.AUTH_COOKIE_NAME, refresh_cookie)
+    assert client.post("/api/v1/auth/refresh", headers={"X-LoamGrid-CSRF": "1"}).status_code == 401
+    assert client.post("/api/v1/auth/password/forgot", json={"email": email}).status_code == 200
+    assert len(email_adapter.sent) == sent_before
+
+
+def test_audit_redaction_strips_secrets_from_nested_dicts_and_lists() -> None:
+    redacted = _redact_detail(
+        {
+            "password": "plain-password",
+            "nested": {
+                "refresh_token": "raw-token",
+                "cookie_header": "loamgrid_refresh=abc",
+                "safe_key": "ok",
+            },
+            "items": [
+                {"authorization": "Bearer xyz", "field": "preferred_units"},
+            ],
+        }
+    )
+    assert redacted == {
+        "password": "[REDACTED]",
+        "nested": {
+            "refresh_token": "[REDACTED]",
+            "cookie_header": "[REDACTED]",
+            "safe_key": "ok",
+        },
+        "items": [
+            {"authorization": "[REDACTED]", "field": "preferred_units"},
+        ],
+    }

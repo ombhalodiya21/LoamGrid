@@ -7,6 +7,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { apiClient, extractErrorMessage } from "@/lib/api/client";
+import {
+  broadcastAuthCleared,
+  setInMemoryAccessToken,
+  setSessionHintCookie,
+} from "@/lib/auth/token-store";
 import { SplitAuthLayout } from "@/components/auth/SplitAuthLayout";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -50,6 +55,9 @@ function ResetPasswordInner() {
         },
       });
       if (res.data) {
+        setInMemoryAccessToken(null);
+        setSessionHintCookie(false);
+        broadcastAuthCleared("password_reset");
         setSuccessMsg(res.data.message);
         return;
       }

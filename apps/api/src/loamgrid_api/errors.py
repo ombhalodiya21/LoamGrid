@@ -33,6 +33,7 @@ class AppError(Exception):
         message: str,
         details: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        extra_headers: list[tuple[str, str]] | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
@@ -40,6 +41,7 @@ class AppError(Exception):
         self.message = message
         self.details = details or {}
         self.headers = headers or {}
+        self.extra_headers = extra_headers or []
 
 
 def _request_id(request: Request) -> str:
@@ -54,6 +56,7 @@ def _error_response(
     request_id: str,
     details: dict[str, Any] | None = None,
     headers: dict[str, str] | None = None,
+    extra_headers: list[tuple[str, str]] | None = None,
 ) -> JSONResponse:
     envelope = ErrorEnvelope(
         error=ErrorDetail(
@@ -63,11 +66,15 @@ def _error_response(
             details=details or {},
         )
     )
-    return JSONResponse(
+    response = JSONResponse(
         status_code=status_code,
         content=envelope.model_dump(mode="json"),
         headers=headers or None,
     )
+    if extra_headers:
+        for header_name, header_value in extra_headers:
+            response.headers.append(header_name, header_value)
+    return response
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -82,6 +89,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             request_id=_request_id(request),
             details=exc.details,
             headers=exc.headers,
+            extra_headers=exc.extra_headers,
         )
 
     @app.exception_handler(RequestValidationError)

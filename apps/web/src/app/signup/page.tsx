@@ -4,8 +4,10 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { apiClient, extractErrorMessage } from "@/lib/api/client";
+import { sanitizeNextPath } from "@/lib/auth/redirect";
 import { SplitAuthLayout } from "@/components/auth/SplitAuthLayout";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -13,8 +15,16 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 
-export default function SignupPage() {
+function SignupFormInner() {
   const t = useTranslations("auth");
+  const searchParams = useSearchParams();
+
+  const nextPath = React.useMemo(
+    () => sanitizeNextPath(searchParams?.get("next"), "/app"),
+    [searchParams],
+  );
+  const loginHref =
+    nextPath !== "/app" ? `/login?next=${encodeURIComponent(nextPath)}` : "/login";
 
   const [displayName, setDisplayName] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -68,7 +78,7 @@ export default function SignupPage() {
               {t("goToVerifyLink")}
             </Link>
             <Link
-              href="/login"
+              href={loginHref}
               className="inline-flex h-9 items-center rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-4 text-xs font-medium text-[var(--lg-ink-primary)] hover:bg-[var(--lg-surface-muted)]"
             >
               {t("signInLink")}
@@ -131,12 +141,20 @@ export default function SignupPage() {
 
           <p className="text-center text-xs text-[var(--lg-ink-secondary)]">
             {t("alreadyHaveAccount")}{" "}
-            <Link href="/login" className="font-semibold text-[var(--lg-pine)] hover:underline">
+            <Link href={loginHref} className="font-semibold text-[var(--lg-pine)] hover:underline">
               {t("signInLink")}
             </Link>
           </p>
         </>
       )}
     </SplitAuthLayout>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <SignupFormInner />
+    </React.Suspense>
   );
 }

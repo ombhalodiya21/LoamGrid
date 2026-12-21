@@ -2,101 +2,167 @@
 
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
-import { Compass, Settings, ShieldCheck } from "lucide-react";
+import { ArrowRight, Compass, Globe2, MapPin, Plus, ShieldCheck, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/lib/auth/auth-context";
+import { useFarms } from "@/lib/workspace/farm-context";
+import { CreateFarmDialog } from "@/components/workspace/CreateFarmDialog";
+import { DataPanel } from "@/components/epistemic/DataPanel";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { InlineAlert } from "@/components/ui/inline-alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function WorkspaceHomePage() {
-  const t = useTranslations("workspace");
+  const tw = useTranslations("workspace");
+  const tf = useTranslations("farms");
   const { user } = useAuth();
+  const { farms, isLoading, error, requestId, refreshFarms, selectFarm } = useFarms();
+  const [createOpen, setCreateOpen] = React.useState(false);
+
+  const panelStatus = isLoading ? "loading" : error ? "error" : "ready";
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-[-0.02em] text-[var(--lg-ink-primary)]">
-            {t("welcomeHeading")}
-          </h1>
-          <Badge variant="pine">
-            <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-            {user?.email_verified_at ? "Verified" : "Pending"}
-          </Badge>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-(--lg-ink-primary)">
+              {farms.length === 0 && !isLoading ? tf("onboardingTitle") : tf("directoryTitle")}
+            </h1>
+            <Badge variant="pine">
+              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              {user?.email_verified_at ? tw("statusVerified") : tw("statusPending")}
+            </Badge>
+          </div>
+          <p className="text-sm text-(--lg-ink-secondary)">
+            {farms.length === 0 && !isLoading ? tf("onboardingBody") : tf("directorySubtitle")}
+          </p>
         </div>
-        <p className="text-sm text-[var(--lg-ink-secondary)]">
-          {t("welcomeSubheading", { name: user?.display_name ?? "" })}
-        </p>
+
+        {farms.length > 0 ? (
+          <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            {tf("createFarmButton")}
+          </Button>
+        ) : null}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
-          <CardHeader>
-            <CardTitle>{t("activePreferencesTitle")}</CardTitle>
-            <Link
-              href="/app/settings/profile"
-              className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3 text-xs font-medium text-[var(--lg-ink-primary)] hover:bg-[var(--lg-surface-muted)]"
-            >
-              <Settings className="h-3.5 w-3.5 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
-              {t("editProfileButton")}
-            </Link>
-          </CardHeader>
-          <CardContent>
-            <dl className="space-y-3 text-sm">
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--lg-ink-secondary)]">{t("verifiedEmailLabel")}</dt>
-                <dd className="tabular-data text-xs font-medium text-[var(--lg-ink-primary)]">
-                  {user?.email ?? "—"}
-                </dd>
+      <DataPanel
+        status={panelStatus}
+        errorMessage={error}
+        requestId={requestId}
+        onRetry={() => void refreshFarms()}
+        loadingSkeletonCount={3}
+      >
+        {farms.length === 0 ? (
+          <Card className="max-w-2xl">
+            <CardHeader>
+              <div>
+                <p className="text-[11px] font-semibold tracking-[0.04em] uppercase text-(--lg-pine)">
+                  {tf("onboardingEyebrow")}
+                </p>
+                <CardTitle className="mt-1">{tf("onboardingTitle")}</CardTitle>
               </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--lg-ink-secondary)]">{t("unitsLabel")}</dt>
-                <dd className="tabular-data text-xs font-semibold uppercase text-[var(--lg-pine)]">
-                  {user?.preferred_units ?? "metric"}
-                </dd>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm leading-relaxed text-(--lg-ink-secondary)">
+                {tf("onboardingBody")}
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
+                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  {tf("onboardingPrimaryCta")}
+                </Button>
+                <Link
+                  href="/demo"
+                  className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-4 text-sm font-medium text-(--lg-ink-primary) transition-colors duration-150 hover:bg-(--lg-surface-muted)"
+                >
+                  <Compass className="h-4 w-4 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                  {tf("onboardingSecondaryCta")}
+                </Link>
               </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--lg-ink-secondary)]">{t("currencyLabel")}</dt>
-                <dd className="tabular-data text-xs font-semibold text-[var(--lg-ink-primary)]">
-                  {user?.currency_code ?? "USD"}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--lg-ink-secondary)]">{t("localeLabel")}</dt>
-                <dd className="tabular-data text-xs font-medium text-[var(--lg-ink-primary)]">
-                  {user?.locale ?? "en"}
-                </dd>
-              </div>
-            </dl>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {farms.map((farm) => {
+              const isOwner = farm.owner_user_id === user?.id;
+              return (
+                <Card key={farm.id} className="flex flex-col justify-between">
+                  <CardHeader className="items-start">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <CardTitle className="truncate">{farm.name}</CardTitle>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="pine">{tf(`roles.${farm.my_role}`)}</Badge>
+                        {isOwner ? <Badge variant="neutral">{tf("ownerBadge")}</Badge> : null}
+                      </div>
+                    </div>
+                  </CardHeader>
 
-        <Card className="lg:col-span-6">
-          <CardHeader>
-            <CardTitle>{t("milestoneNoteTitle")}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <InlineAlert variant="info">{t("milestoneNoteBody")}</InlineAlert>
-            <div className="flex flex-wrap items-center gap-3">
-              <Link
-                href="/demo"
-                className="inline-flex h-9 items-center gap-2 rounded-[8px] bg-[var(--lg-pine)] px-4 text-sm font-medium text-[var(--lg-ink-inverse)] transition-colors duration-150 hover:bg-[var(--lg-pine-hover)]"
-              >
-                <Compass className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                {t("openDemoButton")}
-              </Link>
-              <Link
-                href="/app/settings/profile"
-                className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-4 text-sm font-medium text-[var(--lg-ink-primary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)]"
-              >
-                {t("editProfileButton")}
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+                  <CardContent className="space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-(--lg-ink-secondary)">
+                        <Globe2 className="h-3.5 w-3.5 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
+                        {tf("countryLabel")} / {tf("timezoneLabel")}
+                      </span>
+                      <span className="tabular-data truncate font-medium text-(--lg-ink-primary)">
+                        {farm.country_code} · {farm.timezone}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-(--lg-ink-secondary)">
+                        <Users className="h-3.5 w-3.5 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
+                        {tf("memberCountLabel", { count: farm.member_count })}
+                      </span>
+                      <span className="tabular-data text-(--lg-ink-muted)">
+                        {tf("quotaSummaryLabel", {
+                          parcels: farm.quotas.max_parcels,
+                          area: farm.quotas.max_total_area_ha,
+                        })}
+                      </span>
+                    </div>
+
+                    {farm.default_location ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-(--lg-ink-secondary)">
+                          <MapPin className="h-3.5 w-3.5 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
+                          {tf("locationLabel")}
+                        </span>
+                        <span className="tabular-data font-medium text-(--lg-ink-primary)">
+                          {farm.default_location.lat.toFixed(4)}, {farm.default_location.lon.toFixed(4)}
+                        </span>
+                      </div>
+                    ) : null}
+                  </CardContent>
+
+                  <CardFooter>
+                    <Link
+                      href={`/app/settings/members?farmId=${encodeURIComponent(farm.id)}`}
+                      onClick={() => selectFarm(farm.id)}
+                      className="text-xs font-medium text-(--lg-ink-secondary) hover:text-(--lg-ink-primary) hover:underline"
+                    >
+                      {tf("manageMembersLink")}
+                    </Link>
+                    <Link
+                      href={`/app/farms/${farm.id}`}
+                      onClick={() => selectFarm(farm.id)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-(--lg-pine) hover:underline"
+                    >
+                      {tf("openWorkspaceLink")}
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    </Link>
+                  </CardFooter>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </DataPanel>
+
+      <CreateFarmDialog open={createOpen} onOpenChange={setCreateOpen} />
     </div>
   );
 }

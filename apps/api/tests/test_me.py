@@ -74,6 +74,21 @@ def test_me_requires_auth_updates_profile_and_rejects_extra_fields(
     assert extra_resp.status_code == 422
     assert extra_resp.json()["error"]["code"] == "invalid_input"
 
+    # Whitespace-only display_name and invalid currency_code fail validation
+    ws_resp = client.patch(
+        "/api/v1/me",
+        headers=headers,
+        json={"display_name": "   "},
+    )
+    assert ws_resp.status_code == 422
+
+    bad_currency = client.patch(
+        "/api/v1/me",
+        headers=headers,
+        json={"currency_code": "12A"},
+    )
+    assert bad_currency.status_code == 422
+
     with session_factory() as db:
         actions = [ev.action for ev in db.execute(select(AuditEvent)).scalars().all()]
         assert "profile.update" in actions

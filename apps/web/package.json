@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e:smoke": "playwright test e2e/layout-smoke.spec.ts",
+    "test:e2e:auth": "playwright test e2e/auth-flow.spec.ts",
     "generate:api": "openapi-typescript ../../packages/contracts/openapi.json -o src/lib/api/generated.ts"
   },
   "dependencies": {
