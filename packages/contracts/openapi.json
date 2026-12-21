@@ -55,6 +55,40 @@
         "title": "AcceptInvitationResponse",
         "type": "object"
       },
+      "ArchiveFarmFeatureResponse": {
+        "additionalProperties": false,
+        "description": "Confirmation payload after soft-archiving a farm feature.",
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "title": "Archived At",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "archived",
+            "default": "archived",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "archived_at"
+        ],
+        "title": "ArchiveFarmFeatureResponse",
+        "type": "object"
+      },
       "ArchiveFarmResponse": {
         "additionalProperties": false,
         "description": "Confirmation payload after soft-archiving a farm.",
@@ -81,6 +115,74 @@
           "archived_at"
         ],
         "title": "ArchiveFarmResponse",
+        "type": "object"
+      },
+      "ArchiveParcelResponse": {
+        "additionalProperties": false,
+        "description": "Confirmation payload after soft-archiving a parcel.",
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "title": "Archived At",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "archived",
+            "default": "archived",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "archived_at"
+        ],
+        "title": "ArchiveParcelResponse",
+        "type": "object"
+      },
+      "ArchiveSeasonResponse": {
+        "additionalProperties": false,
+        "description": "Confirmation payload after soft-archiving a crop season.",
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "title": "Archived At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "archived",
+            "default": "archived",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "parcel_id",
+          "archived_at"
+        ],
+        "title": "ArchiveSeasonResponse",
         "type": "object"
       },
       "AuthTokenResponse": {
@@ -110,6 +212,45 @@
           "user"
         ],
         "title": "AuthTokenResponse",
+        "type": "object"
+      },
+      "CreateFarmFeatureRequest": {
+        "additionalProperties": false,
+        "description": "Payload for creating a permanent farm infrastructure feature.",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/FarmFeatureCategory"
+          },
+          "geometry": {
+            "additionalProperties": true,
+            "title": "Geometry",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "geometry"
+        ],
+        "title": "CreateFarmFeatureRequest",
         "type": "object"
       },
       "CreateFarmRequest": {
@@ -171,6 +312,262 @@
           "role"
         ],
         "title": "CreateInvitationRequest",
+        "type": "object"
+      },
+      "CreateParcelRequest": {
+        "additionalProperties": false,
+        "description": "Payload for creating a parcel with PostGIS geometry validation and optional initial season.",
+        "properties": {
+          "boundary": {
+            "additionalProperties": true,
+            "title": "Boundary",
+            "type": "object"
+          },
+          "initial_season": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InlineInitialSeasonRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "parcel_code": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Code"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ParcelStatus",
+            "default": "active"
+          }
+        },
+        "required": [
+          "name",
+          "boundary"
+        ],
+        "title": "CreateParcelRequest",
+        "type": "object"
+      },
+      "CreateSeasonRequest": {
+        "additionalProperties": false,
+        "description": "Payload for adding a crop season to an existing parcel.",
+        "properties": {
+          "crop_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Crop Name",
+            "type": "string"
+          },
+          "crop_preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Preset Id"
+          },
+          "expected_harvest_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Harvest Date"
+          },
+          "irrigation_method": {
+            "$ref": "#/components/schemas/IrrigationMethod",
+            "default": "rainfed"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "season_year": {
+            "default": 2026,
+            "maximum": 2100.0,
+            "minimum": 1900.0,
+            "title": "Season Year",
+            "type": "integer"
+          },
+          "sowing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sowing Date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SeasonStatus",
+            "default": "active"
+          },
+          "variety": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variety"
+          }
+        },
+        "required": [
+          "crop_name"
+        ],
+        "title": "CreateSeasonRequest",
+        "type": "object"
+      },
+      "CropPresetListResponse": {
+        "additionalProperties": false,
+        "description": "List of available FAO-56 crop presets.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CropPresetSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CropPresetListResponse",
+        "type": "object"
+      },
+      "CropPresetSummary": {
+        "additionalProperties": false,
+        "description": "Seeded FAO-56 baseline crop preset with citation and thermal/Kc curves.",
+        "properties": {
+          "base_temp_c": {
+            "title": "Base Temp C",
+            "type": "number"
+          },
+          "color_key": {
+            "title": "Color Key",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kc_end": {
+            "title": "Kc End",
+            "type": "number"
+          },
+          "kc_ini": {
+            "title": "Kc Ini",
+            "type": "number"
+          },
+          "kc_mid": {
+            "title": "Kc Mid",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "source_citation": {
+            "title": "Source Citation",
+            "type": "string"
+          },
+          "stage_days_json": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Stage Days Json",
+            "type": "object"
+          },
+          "upper_temp_c": {
+            "title": "Upper Temp C",
+            "type": "number"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "color_key",
+          "base_temp_c",
+          "upper_temp_c",
+          "kc_ini",
+          "kc_mid",
+          "kc_end",
+          "stage_days_json",
+          "source_citation",
+          "version",
+          "region"
+        ],
+        "title": "CropPresetSummary",
         "type": "object"
       },
       "DataKind": {
@@ -1124,6 +1521,128 @@
         "title": "ErrorEnvelope",
         "type": "object"
       },
+      "FarmFeatureCategory": {
+        "description": "Permanent non-crop farm infrastructure categories.",
+        "enum": [
+          "irrigation_pipe",
+          "drain",
+          "gate",
+          "bore_well",
+          "storage_shed",
+          "access_track",
+          "power_hazard",
+          "other"
+        ],
+        "title": "FarmFeatureCategory",
+        "type": "string"
+      },
+      "FarmFeatureListResponse": {
+        "additionalProperties": false,
+        "description": "Paginated list of permanent farm features.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FarmFeatureSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "FarmFeatureListResponse",
+        "type": "object"
+      },
+      "FarmFeatureSummary": {
+        "additionalProperties": false,
+        "description": "Permanent farm feature summary with typed WGS84 GeoJSON geometry.",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/FarmFeatureCategory"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeoJsonPoint"
+              },
+              {
+                "$ref": "#/components/schemas/GeoJsonLineString"
+              },
+              {
+                "$ref": "#/components/schemas/GeoJsonPolygon"
+              }
+            ],
+            "title": "Geometry"
+          },
+          "geometry_type": {
+            "$ref": "#/components/schemas/FeatureGeometryType"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "name",
+          "category",
+          "geometry_type",
+          "geometry",
+          "notes",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FarmFeatureSummary",
+        "type": "object"
+      },
       "FarmInvitationListResponse": {
         "additionalProperties": false,
         "description": "Paginated list of farm invitations.",
@@ -1574,6 +2093,16 @@
         "title": "FarmSummary",
         "type": "object"
       },
+      "FeatureGeometryType": {
+        "description": "Supported GeoJSON geometry types for permanent farm features.",
+        "enum": [
+          "Point",
+          "LineString",
+          "Polygon"
+        ],
+        "title": "FeatureGeometryType",
+        "type": "string"
+      },
       "ForgotPasswordRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1609,6 +2138,87 @@
         "title": "GenericMessageResponse",
         "type": "object"
       },
+      "GeoJsonLineString": {
+        "additionalProperties": false,
+        "description": "GeoJSON LineString geometry in WGS84.",
+        "properties": {
+          "coordinates": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "type": {
+            "const": "LineString",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "GeoJsonLineString",
+        "type": "object"
+      },
+      "GeoJsonPoint": {
+        "additionalProperties": false,
+        "description": "GeoJSON Point geometry in WGS84.",
+        "properties": {
+          "coordinates": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "type": {
+            "const": "Point",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "GeoJsonPoint",
+        "type": "object"
+      },
+      "GeoJsonPolygon": {
+        "additionalProperties": false,
+        "description": "GeoJSON Polygon geometry in WGS84.",
+        "properties": {
+          "coordinates": {
+            "items": {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "type": {
+            "const": "Polygon",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "GeoJsonPolygon",
+        "type": "object"
+      },
       "GeoPoint": {
         "additionalProperties": false,
         "properties": {
@@ -1626,6 +2236,31 @@
           "lon"
         ],
         "title": "GeoPoint",
+        "type": "object"
+      },
+      "GeometryProvenance": {
+        "additionalProperties": false,
+        "description": "Provenance metadata disclosing geodesic area and local UTM CRS projection.",
+        "properties": {
+          "area_method": {
+            "title": "Area Method",
+            "type": "string"
+          },
+          "centroid_srid": {
+            "default": 4326,
+            "title": "Centroid Srid",
+            "type": "integer"
+          },
+          "perimeter_crs": {
+            "title": "Perimeter Crs",
+            "type": "string"
+          }
+        },
+        "required": [
+          "area_method",
+          "perimeter_crs"
+        ],
+        "title": "GeometryProvenance",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1700,6 +2335,206 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "ImportFeatureError": {
+        "additionalProperties": false,
+        "description": "Actionable per-feature error returned during GeoJSON import validation.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "feature_index": {
+            "title": "Feature Index",
+            "type": "integer"
+          },
+          "feature_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature Name"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feature_index",
+          "feature_name",
+          "code",
+          "message"
+        ],
+        "title": "ImportFeatureError",
+        "type": "object"
+      },
+      "ImportParcelsRequest": {
+        "additionalProperties": false,
+        "description": "Validated GeoJSON Feature or FeatureCollection import request.",
+        "properties": {
+          "all_or_nothing": {
+            "default": true,
+            "title": "All Or Nothing",
+            "type": "boolean"
+          },
+          "geojson": {
+            "additionalProperties": true,
+            "title": "Geojson",
+            "type": "object"
+          },
+          "season_year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Year"
+          }
+        },
+        "required": [
+          "geojson"
+        ],
+        "title": "ImportParcelsRequest",
+        "type": "object"
+      },
+      "ImportParcelsResponse": {
+        "additionalProperties": false,
+        "description": "Batch GeoJSON import result with created IDs and per-feature validation report.",
+        "properties": {
+          "created_parcel_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Created Parcel Ids",
+            "type": "array"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ImportFeatureError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "imported_count": {
+            "title": "Imported Count",
+            "type": "integer"
+          },
+          "rejected_count": {
+            "title": "Rejected Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created_parcel_ids",
+          "imported_count",
+          "rejected_count",
+          "errors"
+        ],
+        "title": "ImportParcelsResponse",
+        "type": "object"
+      },
+      "InlineInitialSeasonRequest": {
+        "additionalProperties": false,
+        "description": "Optional inline season created atomically when saving a new parcel.",
+        "properties": {
+          "crop_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Crop Name",
+            "type": "string"
+          },
+          "crop_preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Preset Id"
+          },
+          "expected_harvest_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Harvest Date"
+          },
+          "irrigation_method": {
+            "$ref": "#/components/schemas/IrrigationMethod",
+            "default": "rainfed"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "season_year": {
+            "default": 2026,
+            "maximum": 2100.0,
+            "minimum": 1900.0,
+            "title": "Season Year",
+            "type": "integer"
+          },
+          "sowing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sowing Date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SeasonStatus",
+            "default": "active"
+          },
+          "variety": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variety"
+          }
+        },
+        "required": [
+          "crop_name"
+        ],
+        "title": "InlineInitialSeasonRequest",
+        "type": "object"
+      },
       "InvitationPreviewResponse": {
         "additionalProperties": false,
         "description": "Scanner-safe read-only invitation metadata returned before explicit acceptance.",
@@ -1769,6 +2604,20 @@
         ],
         "title": "InvitationPreviewResponse",
         "type": "object"
+      },
+      "IrrigationMethod": {
+        "description": "Crop season irrigation delivery method.",
+        "enum": [
+          "rainfed",
+          "drip",
+          "sprinkler",
+          "furrow",
+          "flood",
+          "pivot",
+          "other"
+        ],
+        "title": "IrrigationMethod",
+        "type": "string"
       },
       "LoginRequest": {
         "additionalProperties": false,
@@ -1953,6 +2802,185 @@
           "end"
         ],
         "title": "ObservedTimeRange",
+        "type": "object"
+      },
+      "ParcelDetailResponse": {
+        "additionalProperties": false,
+        "description": "Full parcel detail including multi-year seasons and geometry provenance.",
+        "properties": {
+          "geometry_provenance": {
+            "$ref": "#/components/schemas/GeometryProvenance"
+          },
+          "parcel": {
+            "$ref": "#/components/schemas/ParcelSummary"
+          },
+          "seasons": {
+            "items": {
+              "$ref": "#/components/schemas/SeasonSummary"
+            },
+            "title": "Seasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parcel",
+          "seasons",
+          "geometry_provenance"
+        ],
+        "title": "ParcelDetailResponse",
+        "type": "object"
+      },
+      "ParcelListResponse": {
+        "additionalProperties": false,
+        "description": "Paginated parcel directory for a farm and selected season year.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ParcelSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "season_year": {
+            "title": "Season Year",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "season_year"
+        ],
+        "title": "ParcelListResponse",
+        "type": "object"
+      },
+      "ParcelStatus": {
+        "description": "Parcel lifecycle status.",
+        "enum": [
+          "active",
+          "fallow",
+          "archived"
+        ],
+        "title": "ParcelStatus",
+        "type": "string"
+      },
+      "ParcelSummary": {
+        "additionalProperties": false,
+        "description": "Parcel representation with WGS84 GeoJSON boundary, geodesic metrics, and rotation summaries.",
+        "properties": {
+          "active_season": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeasonBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "area_ha": {
+            "title": "Area Ha",
+            "type": "number"
+          },
+          "boundary": {
+            "$ref": "#/components/schemas/GeoJsonPolygon"
+          },
+          "centroid": {
+            "$ref": "#/components/schemas/FarmLocationPoint"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "parcel_code": {
+            "title": "Parcel Code",
+            "type": "string"
+          },
+          "perimeter_crs_epsg": {
+            "title": "Perimeter Crs Epsg",
+            "type": "integer"
+          },
+          "perimeter_m": {
+            "title": "Perimeter M",
+            "type": "number"
+          },
+          "previous_season": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeasonBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ParcelStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "parcel_code",
+          "name",
+          "boundary",
+          "area_ha",
+          "perimeter_m",
+          "perimeter_crs_epsg",
+          "centroid",
+          "status",
+          "notes",
+          "active_season",
+          "previous_season",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ParcelSummary",
         "type": "object"
       },
       "PreferredUnits": {
@@ -2339,6 +3367,282 @@
         "title": "RevokeInvitationResponse",
         "type": "object"
       },
+      "SeasonBrief": {
+        "additionalProperties": false,
+        "description": "Compact season descriptor embedded on parcel list items for sidebar rotation display.",
+        "properties": {
+          "color_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color Key"
+          },
+          "crop_name": {
+            "title": "Crop Name",
+            "type": "string"
+          },
+          "crop_preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Preset Id"
+          },
+          "expected_harvest_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Harvest Date"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "irrigation_method": {
+            "$ref": "#/components/schemas/IrrigationMethod"
+          },
+          "season_year": {
+            "title": "Season Year",
+            "type": "integer"
+          },
+          "sowing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sowing Date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SeasonStatus"
+          },
+          "variety": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variety"
+          }
+        },
+        "required": [
+          "id",
+          "season_year",
+          "crop_name",
+          "variety",
+          "crop_preset_id",
+          "color_key",
+          "sowing_date",
+          "expected_harvest_date",
+          "irrigation_method",
+          "status"
+        ],
+        "title": "SeasonBrief",
+        "type": "object"
+      },
+      "SeasonListResponse": {
+        "additionalProperties": false,
+        "description": "Paginated list of crop seasons for a parcel.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SeasonSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "SeasonListResponse",
+        "type": "object"
+      },
+      "SeasonStatus": {
+        "description": "Crop season lifecycle state.",
+        "enum": [
+          "planned",
+          "active",
+          "harvested",
+          "archived"
+        ],
+        "title": "SeasonStatus",
+        "type": "string"
+      },
+      "SeasonSummary": {
+        "additionalProperties": false,
+        "description": "Full crop season record.",
+        "properties": {
+          "color_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color Key"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "crop_name": {
+            "title": "Crop Name",
+            "type": "string"
+          },
+          "crop_preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Preset Id"
+          },
+          "crop_preset_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Preset Slug"
+          },
+          "expected_harvest_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Harvest Date"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "irrigation_method": {
+            "$ref": "#/components/schemas/IrrigationMethod"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "season_year": {
+            "title": "Season Year",
+            "type": "integer"
+          },
+          "sowing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sowing Date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SeasonStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "variety": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variety"
+          }
+        },
+        "required": [
+          "id",
+          "parcel_id",
+          "farm_id",
+          "season_year",
+          "crop_name",
+          "variety",
+          "crop_preset_id",
+          "crop_preset_slug",
+          "color_key",
+          "sowing_date",
+          "expected_harvest_date",
+          "irrigation_method",
+          "status",
+          "notes",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SeasonSummary",
+        "type": "object"
+      },
       "StorageHealth": {
         "additionalProperties": false,
         "description": "Non-secret storage health check output.",
@@ -2507,6 +3811,61 @@
         "title": "UncertaintySpec",
         "type": "object"
       },
+      "UpdateFarmFeatureRequest": {
+        "additionalProperties": false,
+        "description": "Partial update payload for a permanent farm feature.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FarmFeatureCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geometry"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "title": "UpdateFarmFeatureRequest",
+        "type": "object"
+      },
       "UpdateFarmRequest": {
         "additionalProperties": false,
         "description": "Partial update payload for farm settings.",
@@ -2592,6 +3951,74 @@
         "title": "UpdateMemberRequest",
         "type": "object"
       },
+      "UpdateParcelRequest": {
+        "additionalProperties": false,
+        "description": "Partial update payload for a parcel's metadata, status, or boundary.",
+        "properties": {
+          "boundary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boundary"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "parcel_code": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Code"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParcelStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "UpdateParcelRequest",
+        "type": "object"
+      },
       "UpdateProfileRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2646,6 +4073,120 @@
           }
         },
         "title": "UpdateProfileRequest",
+        "type": "object"
+      },
+      "UpdateSeasonRequest": {
+        "additionalProperties": false,
+        "description": "Partial update payload for a crop season.",
+        "properties": {
+          "crop_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name"
+          },
+          "crop_preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Preset Id"
+          },
+          "expected_harvest_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Harvest Date"
+          },
+          "irrigation_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IrrigationMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "season_year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Year"
+          },
+          "sowing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sowing Date"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeasonStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "variety": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variety"
+          }
+        },
+        "title": "UpdateSeasonRequest",
         "type": "object"
       },
       "UserProfileResponse": {
@@ -3322,6 +4863,52 @@
         ]
       }
     },
+    "/api/v1/crop-presets": {
+      "get": {
+        "operationId": "list_crop_presets_api_v1_crop_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CropPresetListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List seeded FAO-56 baseline crop presets with citations",
+        "tags": [
+          "seasons"
+        ]
+      }
+    },
     "/api/v1/demo/workspace": {
       "get": {
         "operationId": "get_demo_workspace_api_v1_demo_workspace_get",
@@ -3738,6 +5325,203 @@
         ]
       }
     },
+    "/api/v1/farms/{farm_id}/features": {
+      "get": {
+        "operationId": "list_farm_features_api_v1_farms__farm_id__features_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FarmFeatureListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List active permanent farm features for a farm",
+        "tags": [
+          "features"
+        ]
+      },
+      "post": {
+        "operationId": "create_farm_feature_api_v1_farms__farm_id__features_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFarmFeatureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FarmFeatureSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create a permanent farm infrastructure feature (Point, LineString, or Polygon)",
+        "tags": [
+          "features"
+        ]
+      }
+    },
     "/api/v1/farms/{farm_id}/invitations": {
       "get": {
         "operationId": "list_farm_invitations_api_v1_farms__farm_id__invitations_get",
@@ -3757,7 +5541,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 50,
+              "default": 25,
               "maximum": 100,
               "minimum": 1,
               "title": "Limit",
@@ -4072,7 +5856,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 50,
+              "default": 25,
               "maximum": 100,
               "minimum": 1,
               "title": "Limit",
@@ -4358,6 +6142,329 @@
         ]
       }
     },
+    "/api/v1/farms/{farm_id}/parcels": {
+      "get": {
+        "operationId": "list_farm_parcels_api_v1_farms__farm_id__parcels_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "season_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 1900,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Season Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParcelListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List active parcels for a farm with active and previous season crops",
+        "tags": [
+          "parcels"
+        ]
+      },
+      "post": {
+        "operationId": "create_parcel_api_v1_farms__farm_id__parcels_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateParcelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParcelSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create a parcel with PostGIS topology validation, geodesic area, and quota lock",
+        "tags": [
+          "parcels"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/parcels/import": {
+      "post": {
+        "operationId": "import_parcels_api_v1_farms__farm_id__parcels_import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportParcelsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportParcelsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Validate and import up to 25 parcels from a GeoJSON Feature or FeatureCollection",
+        "tags": [
+          "parcels"
+        ]
+      }
+    },
     "/api/v1/farms/{farm_id}/quotas": {
       "get": {
         "operationId": "get_farm_quotas_api_v1_farms__farm_id__quotas_get",
@@ -4531,6 +6638,180 @@
         "summary": "Transfer farm ownership atomically to an active verified member",
         "tags": [
           "farms"
+        ]
+      }
+    },
+    "/api/v1/features/{feature_id}": {
+      "delete": {
+        "operationId": "archive_farm_feature_api_v1_features__feature_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feature_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Feature Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveFarmFeatureResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Soft-archive a permanent farm feature",
+        "tags": [
+          "features"
+        ]
+      },
+      "patch": {
+        "operationId": "update_farm_feature_api_v1_features__feature_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feature_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Feature Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFarmFeatureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FarmFeatureSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update a permanent farm feature",
+        "tags": [
+          "features"
         ]
       }
     },
@@ -4888,6 +7169,612 @@
         "summary": "Return LoamGrid starter scientific formula registry and dataset attributions",
         "tags": [
           "methodology"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}": {
+      "delete": {
+        "operationId": "archive_parcel_api_v1_parcels__parcel_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveParcelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Soft-archive a parcel",
+        "tags": [
+          "parcels"
+        ]
+      },
+      "get": {
+        "operationId": "get_parcel_api_v1_parcels__parcel_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "season_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 1900,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Season Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParcelDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get full parcel detail including seasons history and geometry provenance",
+        "tags": [
+          "parcels"
+        ]
+      },
+      "patch": {
+        "operationId": "update_parcel_api_v1_parcels__parcel_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateParcelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParcelSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update parcel name, status, notes, or boundary with PostGIS re-validation",
+        "tags": [
+          "parcels"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/seasons": {
+      "get": {
+        "operationId": "list_parcel_seasons_api_v1_parcels__parcel_id__seasons_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List crop rotation seasons for a parcel",
+        "tags": [
+          "seasons"
+        ]
+      },
+      "post": {
+        "operationId": "create_parcel_season_api_v1_parcels__parcel_id__seasons_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSeasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create a crop season for a parcel",
+        "tags": [
+          "seasons"
+        ]
+      }
+    },
+    "/api/v1/seasons/{season_id}": {
+      "delete": {
+        "operationId": "archive_season_api_v1_seasons__season_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Season Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveSeasonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Soft-archive a crop season",
+        "tags": [
+          "seasons"
+        ]
+      },
+      "patch": {
+        "operationId": "update_season_api_v1_seasons__season_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Season Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSeasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update a crop season",
+        "tags": [
+          "seasons"
         ]
       }
     }

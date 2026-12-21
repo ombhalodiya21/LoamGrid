@@ -18,7 +18,7 @@ export const SheetOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-[var(--lg-z-drawer)] bg-[rgba(20,28,22,0.18)] transition-opacity duration-150 ease-[cubic-bezier(0.2,0,0,1)]",
+      "fixed inset-0 z-(--lg-z-drawer) bg-[rgba(20,28,22,0.18)] transition-opacity duration-150 ease-[cubic-bezier(0.2,0,0,1)]",
       className,
     )}
     {...props}
@@ -37,7 +37,7 @@ export const SheetContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed inset-y-0 right-0 z-[var(--lg-z-drawer)] flex w-full max-w-xl flex-col border-l border-[var(--lg-border)] bg-[var(--lg-surface)] font-[family-name:var(--font-sans)] text-[var(--lg-ink-primary)] outline-none",
+        "fixed inset-y-0 right-0 z-[45] flex w-full max-w-xl flex-col border-l border-(--lg-border) bg-(--lg-surface) font-sans text-(--lg-ink-primary) outline-none",
         "transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)]",
         className,
       )}
@@ -46,7 +46,7 @@ export const SheetContent = React.forwardRef<
       {children}
       <DialogPrimitive.Close
         aria-label={closeLabel}
-        className="absolute top-4 right-4 inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-ink-secondary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)] hover:text-[var(--lg-ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]"
+        className="absolute top-4 right-4 inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-(--lg-border) bg-(--lg-surface) text-(--lg-ink-secondary) transition-colors duration-150 hover:bg-(--lg-surface-muted) hover:text-(--lg-ink-primary) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)"
       >
         <X className="h-4 w-4" strokeWidth={1.75} />
       </DialogPrimitive.Close>
@@ -62,7 +62,7 @@ export function SheetHeader({
   return (
     <div
       className={cn(
-        "border-b border-[var(--lg-border)] px-6 py-4 pr-14",
+        "border-b border-(--lg-border) px-6 py-4 pr-14",
         className,
       )}
       {...props}
@@ -77,7 +77,7 @@ export const SheetTitle = React.forwardRef<
   <DialogPrimitive.Title
     ref={ref}
     className={cn(
-      "font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-[var(--lg-ink-primary)]",
+      "font-display text-lg font-semibold tracking-[-0.02em] text-(--lg-ink-primary)",
       className,
     )}
     {...props}
@@ -91,7 +91,7 @@ export const SheetDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("mt-1 text-sm text-[var(--lg-ink-secondary)]", className)}
+    className={cn("mt-1 text-sm text-(--lg-ink-secondary)", className)}
     {...props}
   />
 ));

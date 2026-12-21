@@ -8,7 +8,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from loamgrid_core.config import get_settings
-from loamgrid_core.models import auth, farms, infra  # noqa: F401
+from loamgrid_core.models import auth, farms, infra, parcels  # noqa: F401
 from loamgrid_core.models.base import Base
 
 config = context.config

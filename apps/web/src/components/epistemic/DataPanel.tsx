@@ -60,7 +60,7 @@ export function DataPanel({
         aria-label={t("loadingTitle")}
         className={cn("space-y-3", minHeightClassName, className)}
       >
-        <p className="text-xs text-[var(--lg-ink-muted)]">{t("loadingTitle")}</p>
+        <p className="text-xs text-(--lg-ink-muted)">{t("loadingTitle")}</p>
         {Array.from({ length: loadingSkeletonCount }).map((_, idx) => (
           <Skeleton key={idx} className="h-9 w-full" />
         ))}
@@ -72,16 +72,16 @@ export function DataPanel({
     return (
       <div
         className={cn(
-          "flex flex-col items-start justify-center gap-3 rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-5",
+          "flex flex-col items-start justify-center gap-3 rounded-[12px] border border-(--lg-border) bg-(--lg-canvas) p-5",
           minHeightClassName,
           className,
         )}
       >
-        <div className="flex items-center gap-2 text-sm font-semibold text-[var(--lg-ink-primary)]">
-          <Inbox className="h-4 w-4 text-[var(--lg-ink-muted)]" strokeWidth={1.75} aria-hidden="true" />
+        <div className="flex items-center gap-2 text-sm font-semibold text-(--lg-ink-primary)">
+          <Inbox className="h-4 w-4 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
           <span>{emptyTitle ?? t("emptyTitle")}</span>
         </div>
-        <p className="text-sm text-[var(--lg-ink-secondary)]">
+        <p className="text-sm text-(--lg-ink-secondary)">
           {emptyDescription ?? t("emptyBody")}
         </p>
         {emptyActionLabel && onEmptyAction ? (
@@ -98,7 +98,7 @@ export function DataPanel({
       <div
         role="status"
         className={cn(
-          "flex flex-col items-start justify-center gap-3 rounded-[12px] border border-[var(--lg-badge-insufficient-border)] bg-[var(--lg-badge-insufficient-bg)] p-5 text-[var(--lg-badge-insufficient-text)]",
+          "flex flex-col items-start justify-center gap-3 rounded-[12px] border border-(--lg-badge-insufficient-border) bg-(--lg-badge-insufficient-bg) p-5 text-(--lg-badge-insufficient-text)",
           minHeightClassName,
           className,
         )}
@@ -123,7 +123,7 @@ export function DataPanel({
       <div
         role="alert"
         className={cn(
-          "flex min-w-0 flex-col items-start justify-center gap-3 rounded-[12px] border border-[var(--lg-badge-inspect-border)] bg-[var(--lg-badge-inspect-bg)] p-5 text-[var(--lg-badge-inspect-text)]",
+          "flex min-w-0 flex-col items-start justify-center gap-3 rounded-[12px] border border-(--lg-badge-inspect-border) bg-(--lg-badge-inspect-bg) p-5 text-(--lg-badge-inspect-text)",
           minHeightClassName,
           className,
         )}
@@ -158,7 +158,7 @@ export function DataPanel({
       <div className={cn("min-w-0 space-y-3", className)}>
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--lg-badge-provisional-border)] bg-[var(--lg-badge-provisional-bg)] px-3 py-2 text-xs text-[var(--lg-badge-provisional-text)]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-(--lg-badge-provisional-border) bg-(--lg-badge-provisional-bg) px-3 py-2 text-xs text-(--lg-badge-provisional-text)"
         >
           <span className="min-w-0 break-words [overflow-wrap:anywhere]">
             {t("stalePrefix")}{" "}

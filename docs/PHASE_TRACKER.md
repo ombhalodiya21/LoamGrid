@@ -60,14 +60,14 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] Backend BOLA/invitation/quota/migration `pytest` suite (39 passed, 1 live-integration skipped), Vitest (64 passed), 4-viewport Playwright layout smoke suite (32 passed), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift.
 
-### Phase 6: Parcel GIS, Permanent Farm Features & Daylight Map Shell (Next)
+### Phase 6: Parcel GIS, Permanent Farm Features & Daylight Map Shell
 - **Deliverables:**
-  - [ ] Parcel CRUD + GeoJSON/KML upload + topology validation (`400 invalid_geometry`) + geodesic ha/perimeter calculation
-  - [ ] `farm_features` CRUD (borewells, ponds, canals, pump houses, tracks, structures, hazards)
-  - [ ] 3-zone desktop daylight map workspace (`>= 70%` canvas, MapLibre GL JS + PMTiles, 12-color palette, corner lanes, shortcuts `D`, `F`, `/`, `Esc`)
-  - [ ] Global `crop_presets` seed catalog + `seasons` CRUD (`planned`, `active`, `harvested`, `fallow`)
-- **Exit Gate:**
-  - [ ] Authenticated user draws and saves a parcel + farm feature in under 60 seconds; Playwright verifies zero control overlap and strict light-mode styling.
+  - [x] Parcel CRUD + GeoJSON import + PostGIS-native topology validation (`400 invalid_geometry`) + geodesic ha & centroid-derived UTM perimeter calculation (`0004_parcels_features_seasons_presets.py`)
+  - [x] `farm_features` CRUD (`Point`, `LineString`, `Polygon` infrastructure: irrigation pipes, drains, gates, bore wells, sheds, tracks, hazards)
+  - [x] 3-zone desktop daylight map workspace (`>= 70%` canvas, MapLibre GL JS + PMTiles + Terra Draw, 12-color palette, corner lanes, shortcuts `D`, `F`, `/`, `Esc`, deep-links `/app/parcels/[parcelId]` and `/app/parcels/[parcelId]/map`)
+  - [x] Global `crop_presets` seed catalog (8 FAO-56 Table 12 presets) + multi-year `seasons` CRUD (`planned`, `active`, `harvested`, `archived`)
+- **Exit Gate (Verified):**
+  - [x] Authenticated user draws and saves a parcel + farm feature in under 60 seconds; backend PostGIS/RBAC/quota `pytest` suite (52 passed), Vitest (77 passed), Playwright 4-viewport smoke suite (36 passed), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift.
 
 ### Phase 7: Copernicus Sentinel-2 L2A Worker & Clipped WebP Overlays
 - **Deliverables:**

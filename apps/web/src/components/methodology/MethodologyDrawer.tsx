@@ -275,7 +275,7 @@ export function MethodologyDrawer({
         <SheetHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <BookOpen className="h-4 w-4 shrink-0 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
+              <BookOpen className="h-4 w-4 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
               <SheetTitle>{t("title")}</SheetTitle>
             </div>
             <Button
@@ -296,9 +296,9 @@ export function MethodologyDrawer({
         </SheetHeader>
 
         <div className="min-w-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-          <div className="space-y-2 rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3.5 text-xs text-[var(--lg-ink-secondary)]">
+          <div className="space-y-2 rounded-[12px] border border-(--lg-border) bg-(--lg-canvas) p-3.5 text-xs text-(--lg-ink-secondary)">
             <p className="break-words [overflow-wrap:anywhere]">{t("ndmiVsNdwiNote")}</p>
-            <p className="border-t border-[var(--lg-border)] pt-2 break-words [overflow-wrap:anywhere]">
+            <p className="border-t border-(--lg-border) pt-2 break-words [overflow-wrap:anywhere]">
               {t("redEdgeNote")}
             </p>
           </div>
@@ -316,11 +316,11 @@ export function MethodologyDrawer({
                   <div className="flex items-center justify-between gap-2">
                     <h3
                       id="methodology-formulas-heading"
-                      className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--lg-ink-primary)]"
+                      className="font-display text-sm font-semibold text-(--lg-ink-primary)"
                     >
                       {t("formulasHeading")}
                     </h3>
-                    <span className="tabular-data text-xs text-[var(--lg-ink-muted)]">
+                    <span className="tabular-data text-xs text-(--lg-ink-muted)">
                       {fetchState.data.formulas.length}
                     </span>
                   </div>
@@ -332,15 +332,15 @@ export function MethodologyDrawer({
                         <article
                           key={formula.id}
                           className={cn(
-                            "min-w-0 max-w-full rounded-[12px] border bg-[var(--lg-surface)] p-4",
+                            "min-w-0 max-w-full rounded-[12px] border bg-(--lg-surface) p-4",
                             isHighlighted
-                              ? "border-[var(--lg-meadow)] bg-[var(--lg-pine-soft)]/35"
-                              : "border-[var(--lg-border)]",
+                              ? "border-(--lg-meadow) bg-(--lg-pine-soft)/35"
+                              : "border-(--lg-border)",
                           )}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <h4 className="break-words [overflow-wrap:anywhere] text-sm font-semibold text-[var(--lg-ink-primary)]">
+                              <h4 className="break-words [overflow-wrap:anywhere] text-sm font-semibold text-(--lg-ink-primary)">
                                 {formula.name}
                               </h4>
                               <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -362,22 +362,22 @@ export function MethodologyDrawer({
                             </div>
                           </div>
 
-                          <pre className="tabular-data mt-3 max-w-full overflow-x-auto rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] px-3 py-2 text-xs text-[var(--lg-ink-primary)]">
+                          <pre className="tabular-data mt-3 max-w-full overflow-x-auto rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) px-3 py-2 text-xs text-(--lg-ink-primary)">
                             {formula.formula}
                           </pre>
 
                           {formula.resampling_note ? (
-                            <p className="mt-2 break-words [overflow-wrap:anywhere] text-xs text-[var(--lg-ink-secondary)]">
+                            <p className="mt-2 break-words [overflow-wrap:anywhere] text-xs text-(--lg-ink-secondary)">
                               {formula.resampling_note}
                             </p>
                           ) : null}
 
                           {formula.assumptions && formula.assumptions.length > 0 ? (
                             <div className="mt-2">
-                              <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--lg-ink-muted)]">
+                              <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-(--lg-ink-muted)">
                                 {t("assumptionsHeading")}
                               </div>
-                              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-[var(--lg-ink-secondary)]">
+                              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-(--lg-ink-secondary)">
                                 {formula.assumptions.map((item) => (
                                   <li key={item} className="break-words [overflow-wrap:anywhere]">
                                     {item}
@@ -389,10 +389,10 @@ export function MethodologyDrawer({
 
                           {formula.limitations && formula.limitations.length > 0 ? (
                             <div className="mt-2">
-                              <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--lg-ink-muted)]">
+                              <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-(--lg-ink-muted)">
                                 {t("limitationsHeading")}
                               </div>
-                              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-[var(--lg-ink-muted)]">
+                              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-(--lg-ink-muted)">
                                 {formula.limitations.map((item) => (
                                   <li key={item} className="break-words [overflow-wrap:anywhere]">
                                     {item}
@@ -410,23 +410,23 @@ export function MethodologyDrawer({
                 <section aria-labelledby="methodology-attributions-heading" className="min-w-0 space-y-3">
                   <h3
                     id="methodology-attributions-heading"
-                    className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--lg-ink-primary)]"
+                    className="font-display text-sm font-semibold text-(--lg-ink-primary)"
                   >
                     {t("attributionsHeading")}
                   </h3>
-                  <div className="divide-y divide-[var(--lg-border)] rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+                  <div className="divide-y divide-(--lg-border) rounded-[12px] border border-(--lg-border) bg-(--lg-surface)">
                     {fetchState.data.attributions.map((attr) => (
                       <div key={attr.provider} className="min-w-0 p-3.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold text-[var(--lg-ink-primary)]">
+                          <span className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold text-(--lg-ink-primary)">
                             {attr.provider}
                           </span>
                           <Badge variant="neutral">{attr.license}</Badge>
                         </div>
-                        <p className="mt-1 break-words [overflow-wrap:anywhere] text-[var(--lg-ink-secondary)]">
+                        <p className="mt-1 break-words [overflow-wrap:anywhere] text-(--lg-ink-secondary)">
                           {attr.attribution}
                         </p>
-                        <p className="mt-1 break-words [overflow-wrap:anywhere] text-[11px] text-[var(--lg-ink-muted)]">
+                        <p className="mt-1 break-words [overflow-wrap:anywhere] text-[11px] text-(--lg-ink-muted)">
                           {attr.terms_note}
                         </p>
                       </div>
@@ -434,7 +434,7 @@ export function MethodologyDrawer({
                   </div>
                 </section>
 
-                <p className="break-words [overflow-wrap:anywhere] rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3.5 text-xs leading-relaxed text-[var(--lg-ink-secondary)]">
+                <p className="break-words [overflow-wrap:anywhere] rounded-[12px] border border-(--lg-border) bg-(--lg-canvas) p-3.5 text-xs leading-relaxed text-(--lg-ink-secondary)">
                   {fetchState.data.advisory_boundary}
                 </p>
               </div>

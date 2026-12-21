@@ -438,3 +438,151 @@ def test_archive_farm_hides_from_list_returns_404_and_revokes_pending_invitation
         refreshed_inv = db.get(FarmInvitation, inv_id)
         assert refreshed_inv is not None
         assert refreshed_inv.revoked_at is not None
+
+
+def test_default_location_round_trip_preserve_update_clear_and_ewkb_parse(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    import struct
+
+    from geoalchemy2 import WKBElement
+
+    from loamgrid_api.services.farm_service import parse_point_element
+
+    client, session_factory, _email, settings = test_context
+    _, owner_token = _create_user_and_token(
+        session_factory, settings, email="geo@example.org", display_name="Geo Owner"
+    )
+
+    # Verify raw EWKB bytes (as returned by PostGIS ST_AsEWKB) decode cleanly
+    ewkb = struct.pack("<BII2d", 1, 0x20000001, 4326, 70.8024, 22.3048)
+    parsed = parse_point_element(WKBElement(ewkb, srid=4326))
+    assert parsed is not None
+    assert parsed.lon == pytest.approx(70.8024)
+    assert parsed.lat == pytest.approx(22.3048)
+
+    # 1. Create farm with default_location
+    create_resp = client.post(
+        "/api/v1/farms",
+        headers=_auth_header(owner_token),
+        json={
+            "name": "Geo Roundtrip Farm",
+            "country_code": "IN",
+            "timezone": "Asia/Kolkata",
+            "default_location": {"lon": 70.8024, "lat": 22.3048},
+        },
+    )
+    assert create_resp.status_code == 201
+    farm_id = create_resp.json()["id"]
+    assert create_resp.json()["default_location"] == {"lon": 70.8024, "lat": 22.3048}
+
+    # 2. Read via GET /farms and GET /farms/{id}
+    list_resp = client.get("/api/v1/farms", headers=_auth_header(owner_token))
+    assert list_resp.status_code == 200
+    assert list_resp.json()["items"][0]["default_location"] == {"lon": 70.8024, "lat": 22.3048}
+
+    detail_resp = client.get(f"/api/v1/farms/{farm_id}", headers=_auth_header(owner_token))
+    assert detail_resp.status_code == 200
+    assert detail_resp.json()["default_location"] == {"lon": 70.8024, "lat": 22.3048}
+
+    # 3. PATCH omitting default_location preserves existing coordinates
+    preserve_resp = client.patch(
+        f"/api/v1/farms/{farm_id}",
+        headers=_auth_header(owner_token),
+        json={"name": "Geo Renamed Farm"},
+    )
+    assert preserve_resp.status_code == 200
+    assert preserve_resp.json()["name"] == "Geo Renamed Farm"
+    assert preserve_resp.json()["default_location"] == {"lon": 70.8024, "lat": 22.3048}
+
+    # 4. PATCH updating default_location replaces coordinates
+    update_loc_resp = client.patch(
+        f"/api/v1/farms/{farm_id}",
+        headers=_auth_header(owner_token),
+        json={"default_location": {"lon": -93.625, "lat": 41.5868}},
+    )
+    assert update_loc_resp.status_code == 200
+    assert update_loc_resp.json()["default_location"] == {"lon": -93.625, "lat": 41.5868}
+
+    # 5. PATCH passing {"default_location": null} clears it cleanly
+    clear_resp = client.patch(
+        f"/api/v1/farms/{farm_id}",
+        headers=_auth_header(owner_token),
+        json={"default_location": None},
+    )
+    assert clear_resp.status_code == 200
+    assert clear_resp.json()["default_location"] is None
+
+    after_clear = client.get(f"/api/v1/farms/{farm_id}", headers=_auth_header(owner_token))
+    assert after_clear.status_code == 200
+    assert after_clear.json()["default_location"] is None
+
+
+def test_paginated_farm_endpoints_enforce_bounds_and_slice_cleanly(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    client, session_factory, _email, settings = test_context
+    _, admin_token = _create_user_and_token(
+        session_factory, settings, email="pager@example.org", display_name="Pager Admin"
+    )
+    m1_id, _ = _create_user_and_token(
+        session_factory, settings, email="m1@example.org", display_name="Member One"
+    )
+    m2_id, _ = _create_user_and_token(
+        session_factory, settings, email="m2@example.org", display_name="Member Two"
+    )
+
+    farm_ids: list[str] = []
+    for idx in range(2):
+        resp = client.post(
+            "/api/v1/farms",
+            headers=_auth_header(admin_token),
+            json={"name": f"Paginated Farm {idx + 1}", "country_code": "US", "timezone": "UTC"},
+        )
+        assert resp.status_code == 201
+        farm_ids.append(resp.json()["id"])
+
+    target_farm_id = farm_ids[0]
+    with session_factory() as db:
+        db.add_all(
+            [
+                FarmMembership(
+                    farm_id=uuid.UUID(target_farm_id),
+                    user_id=m1_id,
+                    role=FarmRole.FARMER,
+                    status=MembershipStatus.ACTIVE,
+                ),
+                FarmMembership(
+                    farm_id=uuid.UUID(target_farm_id),
+                    user_id=m2_id,
+                    role=FarmRole.RESEARCHER,
+                    status=MembershipStatus.ACTIVE,
+                ),
+            ]
+        )
+        db.commit()
+
+    for email in ("inv1@example.org", "inv2@example.org"):
+        inv = client.post(
+            f"/api/v1/farms/{target_farm_id}/invitations",
+            headers=_auth_header(admin_token),
+            json={"email": email, "role": "agronomist"},
+        )
+        assert inv.status_code == 201
+
+    for endpoint in (
+        "/api/v1/farms",
+        f"/api/v1/farms/{target_farm_id}/members",
+        f"/api/v1/farms/{target_farm_id}/invitations",
+    ):
+        assert client.get(f"{endpoint}?limit=0", headers=_auth_header(admin_token)).status_code == 422
+        assert client.get(f"{endpoint}?limit=101", headers=_auth_header(admin_token)).status_code == 422
+        assert client.get(f"{endpoint}?offset=-1", headers=_auth_header(admin_token)).status_code == 422
+
+        page1 = client.get(f"{endpoint}?limit=1&offset=0", headers=_auth_header(admin_token))
+        page2 = client.get(f"{endpoint}?limit=1&offset=1", headers=_auth_header(admin_token))
+        assert page1.status_code == 200
+        assert page2.status_code == 200
+        assert len(page1.json()["items"]) == 1
+        assert len(page2.json()["items"]) == 1
+        assert page1.json()["items"][0]["id"] != page2.json()["items"][0]["id"]

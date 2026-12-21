@@ -1,0 +1,1300 @@
+// Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+"use client";
+
+import * as React from "react";
+import * as maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import {
+  TerraDraw,
+  TerraDrawLineStringMode,
+  TerraDrawPointMode,
+  TerraDrawPolygonMode,
+  TerraDrawRenderMode,
+  TerraDrawSelectMode,
+} from "terra-draw";
+import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
+import {
+  Check,
+  Layers,
+  MapPin,
+  Maximize2,
+  Minus,
+  Pencil,
+  Plus,
+  Upload,
+  X,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import type { FarmFeatureSummary, FarmSummary, ParcelSummary } from "@/lib/api/client";
+import {
+  ensurePmtilesProtocol,
+  FALLBACK_DAYLIGHT_STYLE,
+  resolveBasemapStyle,
+  type BasemapMode,
+} from "@/lib/map/basemaps";
+import {
+  FEATURE_CATEGORY_META,
+  formatArea,
+  resolveParcelColorHex,
+  type PreferredUnitSystem,
+} from "@/lib/map/units";
+import { PARCEL_LAYER_STYLE } from "@/lib/map/cartography";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+export type MapDrawMode =
+  | "idle"
+  | "draw_parcel"
+  | "edit_parcel"
+  | "draw_feature_point"
+  | "draw_feature_line"
+  | "draw_feature_polygon";
+
+export interface DrawnGeoJsonGeometry {
+  type: "Point" | "LineString" | "Polygon";
+  coordinates: unknown;
+}
+
+export interface FarmLivingMapProps {
+  farm: FarmSummary;
+  parcels: ParcelSummary[];
+  features: FarmFeatureSummary[];
+  selectedParcelId: string | null;
+  selectedFeatureId: string | null;
+  drawMode: MapDrawMode;
+  editingParcelId: string | null;
+  canWriteParcels: boolean;
+  preferredUnits: PreferredUnitSystem;
+  inspectorOpen: boolean;
+  onSelectParcel: (parcelId: string) => void;
+  onSelectFeature: (featureId: string) => void;
+  onStartDrawParcel: () => void;
+  onStartAddFeature: () => void;
+  onOpenImport: () => void;
+  onFinishDrawPolygon: (geometry: DrawnGeoJsonGeometry) => void;
+  onFinishEditParcel: (parcelId: string, geometry: DrawnGeoJsonGeometry) => void;
+  onFinishDrawFeature: (geometry: DrawnGeoJsonGeometry) => void;
+  onCancelDraw: () => void;
+  focusParcelRequestKey?: number;
+}
+
+interface HoverTooltipState {
+  x: number;
+  y: number;
+  name: string;
+  areaLabel: string;
+  cropLabel: string;
+}
+
+const PARCEL_SOURCE_ID = "lg-parcels-source";
+const PARCEL_LABELS_SOURCE_ID = "lg-parcels-labels-source";
+const FEATURE_SOURCE_ID = "lg-features-source";
+
+function buildParcelsFeatureCollection(
+  parcels: ParcelSummary[],
+  preferredUnits: PreferredUnitSystem,
+  editingParcelId: string | null,
+  drawMode: MapDrawMode,
+  fallbackCropText: string,
+): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
+  return {
+    type: "FeatureCollection",
+    features: parcels
+      .filter((p) => !(drawMode === "edit_parcel" && p.id === editingParcelId))
+      .map((parcel) => {
+        const areaLabel = formatArea(parcel.area_ha, preferredUnits);
+        const cropLabel = parcel.active_season?.crop_name ?? fallbackCropText;
+        return {
+          type: "Feature",
+          id: parcel.id,
+          properties: {
+            id: parcel.id,
+            name: parcel.name,
+            parcelCode: parcel.parcel_code,
+            areaLabel,
+            cropLabel,
+            detailLabel: `${parcel.name}\n${areaLabel} · ${cropLabel}`,
+            colorHex: resolveParcelColorHex(parcel),
+          },
+          geometry: {
+            type: "Polygon",
+            coordinates: parcel.boundary.coordinates,
+          },
+        };
+      }),
+  };
+}
+
+function buildParcelLabelsFeatureCollection(
+  parcels: ParcelSummary[],
+  preferredUnits: PreferredUnitSystem,
+  editingParcelId: string | null,
+  drawMode: MapDrawMode,
+  fallbackCropText: string,
+): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: "FeatureCollection",
+    features: parcels
+      .filter((p) => !(drawMode === "edit_parcel" && p.id === editingParcelId))
+      .map((parcel) => {
+        const areaLabel = formatArea(parcel.area_ha, preferredUnits);
+        const cropLabel = parcel.active_season?.crop_name ?? fallbackCropText;
+        return {
+          type: "Feature",
+          id: `${parcel.id}-label`,
+          properties: {
+            id: parcel.id,
+            name: parcel.name,
+            detailLabel: `${parcel.name}\n${areaLabel} · ${cropLabel}`,
+          },
+          geometry: {
+            type: "Point",
+            coordinates: [parcel.centroid.lon, parcel.centroid.lat],
+          },
+        };
+      }),
+  };
+}
+
+function resolveStyleFontStack(map: maplibregl.Map): string[] {
+  const layers = map.getStyle()?.layers ?? [];
+  for (const layer of layers) {
+    if (layer.type === "symbol" && layer.layout && "text-font" in layer.layout) {
+      const font = layer.layout["text-font"] as unknown;
+      if (Array.isArray(font) && font.length > 0 && font.every((f): f is string => typeof f === "string")) {
+        if (font[0]?.startsWith("Noto Sans")) {
+          return ["Noto Sans Regular"];
+        }
+        return font;
+      }
+    }
+  }
+  return ["Noto Sans Regular"];
+}
+
+function buildFeaturesFeatureCollection(
+  features: FarmFeatureSummary[],
+): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: features.map((feat) => {
+      const meta = FEATURE_CATEGORY_META[feat.category] ?? FEATURE_CATEGORY_META.other;
+      return {
+        type: "Feature",
+        id: feat.id,
+        properties: {
+          id: feat.id,
+          name: feat.name,
+          category: feat.category,
+          colorHex: meta.colorHex,
+          shortLabel: meta.shortLabel,
+        },
+        geometry: feat.geometry as unknown as GeoJSON.Geometry,
+      };
+    }),
+  };
+}
+
+function computeCollectionBounds(
+  parcels: ParcelSummary[],
+  features: FarmFeatureSummary[],
+): maplibregl.LngLatBounds | null {
+  const bounds = new maplibregl.LngLatBounds();
+  let hasPoint = false;
+
+  for (const parcel of parcels) {
+    for (const ring of parcel.boundary.coordinates) {
+      for (const pt of ring) {
+        if (pt.length >= 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+          bounds.extend([pt[0]!, pt[1]!]);
+          hasPoint = true;
+        }
+      }
+    }
+  }
+
+  for (const feat of features) {
+    if (feat.geometry.type === "Point") {
+      const coords = feat.geometry.coordinates as number[];
+      if (coords.length >= 2) {
+        bounds.extend([coords[0]!, coords[1]!]);
+        hasPoint = true;
+      }
+    } else if (feat.geometry.type === "LineString") {
+      for (const pt of feat.geometry.coordinates as number[][]) {
+        if (pt.length >= 2) {
+          bounds.extend([pt[0]!, pt[1]!]);
+          hasPoint = true;
+        }
+      }
+    } else if (feat.geometry.type === "Polygon") {
+      for (const ring of feat.geometry.coordinates as number[][][]) {
+        for (const pt of ring) {
+          if (pt.length >= 2) {
+            bounds.extend([pt[0]!, pt[1]!]);
+            hasPoint = true;
+          }
+        }
+      }
+    }
+  }
+
+  return hasPoint ? bounds : null;
+}
+
+export function FarmLivingMap({
+  farm,
+  parcels,
+  features,
+  selectedParcelId,
+  selectedFeatureId,
+  drawMode,
+  editingParcelId,
+  canWriteParcels,
+  preferredUnits,
+  inspectorOpen,
+  onSelectParcel,
+  onSelectFeature,
+  onStartDrawParcel,
+  onStartAddFeature,
+  onOpenImport,
+  onFinishDrawPolygon,
+  onFinishEditParcel,
+  onFinishDrawFeature,
+  onCancelDraw,
+  focusParcelRequestKey,
+}: FarmLivingMapProps) {
+  const tm = useTranslations("map");
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const mapRef = React.useRef<maplibregl.Map | null>(null);
+  const drawRef = React.useRef<TerraDraw | null>(null);
+  const editFeatureIdRef = React.useRef<string | null>(null);
+  const hoveredParcelIdRef = React.useRef<string | null>(null);
+  const fallbackAppliedRef = React.useRef(false);
+
+  const [basemap, setBasemap] = React.useState<BasemapMode>("map");
+  const [showParcelsLayer, setShowParcelsLayer] = React.useState(true);
+  const [showFeaturesLayer, setShowFeaturesLayer] = React.useState(true);
+  const [showLabelsLayer, setShowLabelsLayer] = React.useState(true);
+  const [mapReady, setMapReady] = React.useState(false);
+  const [webglUnavailable, setWebglUnavailable] = React.useState(false);
+  const [hoverTooltip, setHoverTooltip] = React.useState<HoverTooltipState | null>(null);
+
+  const latestCallbacksRef = React.useRef({
+    onSelectParcel,
+    onSelectFeature,
+    onFinishDrawPolygon,
+    onFinishDrawFeature,
+    drawMode,
+  });
+
+  const latestDataRef = React.useRef({
+    parcels,
+    features,
+    preferredUnits,
+    editingParcelId,
+    selectedParcelId,
+    selectedFeatureId,
+    basemap,
+    showParcelsLayer,
+    showFeaturesLayer,
+    showLabelsLayer,
+    fallbackCropText: tm("tooltipCropFallback"),
+  });
+
+  React.useEffect(() => {
+    latestCallbacksRef.current = {
+      onSelectParcel,
+      onSelectFeature,
+      onFinishDrawPolygon,
+      onFinishDrawFeature,
+      drawMode,
+    };
+    latestDataRef.current = {
+      parcels,
+      features,
+      preferredUnits,
+      editingParcelId,
+      selectedParcelId,
+      selectedFeatureId,
+      basemap,
+      showParcelsLayer,
+      showFeaturesLayer,
+      showLabelsLayer,
+      fallbackCropText: tm("tooltipCropFallback"),
+    };
+  });
+
+  const syncSourcesAndLayers = React.useCallback((map: maplibregl.Map) => {
+    const data = latestDataRef.current;
+    const parcelFC = buildParcelsFeatureCollection(
+      data.parcels,
+      data.preferredUnits,
+      data.editingParcelId,
+      latestCallbacksRef.current.drawMode,
+      data.fallbackCropText,
+    );
+    const parcelLabelsFC = buildParcelLabelsFeatureCollection(
+      data.parcels,
+      data.preferredUnits,
+      data.editingParcelId,
+      latestCallbacksRef.current.drawMode,
+      data.fallbackCropText,
+    );
+    const featureFC = buildFeaturesFeatureCollection(data.features);
+
+    const existingParcelSrc = map.getSource(PARCEL_SOURCE_ID) as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (existingParcelSrc) {
+      existingParcelSrc.setData(parcelFC);
+    } else {
+      map.addSource(PARCEL_SOURCE_ID, {
+        type: "geojson",
+        data: parcelFC,
+        promoteId: "id",
+      });
+    }
+
+    const existingLabelSrc = map.getSource(PARCEL_LABELS_SOURCE_ID) as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (existingLabelSrc) {
+      existingLabelSrc.setData(parcelLabelsFC);
+    } else {
+      map.addSource(PARCEL_LABELS_SOURCE_ID, {
+        type: "geojson",
+        data: parcelLabelsFC,
+        promoteId: "id",
+      });
+    }
+
+    const existingFeatureSrc = map.getSource(FEATURE_SOURCE_ID) as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (existingFeatureSrc) {
+      existingFeatureSrc.setData(featureFC);
+    } else {
+      map.addSource(FEATURE_SOURCE_ID, {
+        type: "geojson",
+        data: featureFC,
+        promoteId: "id",
+      });
+    }
+
+    const defaultOpacity =
+      data.basemap === "satellite"
+        ? PARCEL_LAYER_STYLE.default.satelliteFillOpacity
+        : PARCEL_LAYER_STYLE.default.fillOpacity;
+    const selectedId = data.selectedParcelId ?? "";
+    const selectedFeatId = data.selectedFeatureId ?? "";
+
+    if (!map.getLayer("lg-parcels-casing")) {
+      map.addLayer({
+        id: "lg-parcels-casing",
+        type: "line",
+        source: PARCEL_SOURCE_ID,
+        paint: {
+          "line-color": PARCEL_LAYER_STYLE.default.outerCasingColor,
+          "line-width": [
+            "case",
+            ["boolean", ["feature-state", "hover"], false],
+            PARCEL_LAYER_STYLE.hover.outerCasingWidth,
+            PARCEL_LAYER_STYLE.default.outerCasingWidth,
+          ],
+        },
+      });
+    }
+
+    if (!map.getLayer("lg-parcels-fill")) {
+      map.addLayer({
+        id: "lg-parcels-fill",
+        type: "fill",
+        source: PARCEL_SOURCE_ID,
+        paint: {
+          "fill-color": ["get", "colorHex"],
+          "fill-opacity": [
+            "case",
+            ["==", ["get", "id"], selectedId],
+            PARCEL_LAYER_STYLE.selected.fillOpacity,
+            ["boolean", ["feature-state", "hover"], false],
+            PARCEL_LAYER_STYLE.hover.fillOpacity,
+            defaultOpacity,
+          ],
+        },
+      });
+    } else {
+      map.setPaintProperty("lg-parcels-fill", "fill-opacity", [
+        "case",
+        ["==", ["get", "id"], selectedId],
+        PARCEL_LAYER_STYLE.selected.fillOpacity,
+        ["boolean", ["feature-state", "hover"], false],
+        PARCEL_LAYER_STYLE.hover.fillOpacity,
+        defaultOpacity,
+      ]);
+    }
+
+    if (!map.getLayer("lg-parcels-border")) {
+      map.addLayer({
+        id: "lg-parcels-border",
+        type: "line",
+        source: PARCEL_SOURCE_ID,
+        paint: {
+          "line-color": PARCEL_LAYER_STYLE.default.innerStrokeColor,
+          "line-width": [
+            "case",
+            ["boolean", ["feature-state", "hover"], false],
+            PARCEL_LAYER_STYLE.hover.innerStrokeWidth,
+            PARCEL_LAYER_STYLE.default.innerStrokeWidth,
+          ],
+        },
+      });
+    }
+
+    if (!map.getLayer("lg-parcels-selected-halo")) {
+      map.addLayer({
+        id: "lg-parcels-selected-halo",
+        type: "line",
+        source: PARCEL_SOURCE_ID,
+        filter: ["==", ["get", "id"], selectedId],
+        paint: {
+          "line-color": PARCEL_LAYER_STYLE.selected.innerHaloColor,
+          "line-width": 4.5,
+        },
+      });
+    } else {
+      map.setFilter("lg-parcels-selected-halo", ["==", ["get", "id"], selectedId]);
+    }
+
+    if (!map.getLayer("lg-parcels-selected-stroke")) {
+      map.addLayer({
+        id: "lg-parcels-selected-stroke",
+        type: "line",
+        source: PARCEL_SOURCE_ID,
+        filter: ["==", ["get", "id"], selectedId],
+        paint: {
+          "line-color": PARCEL_LAYER_STYLE.selected.innerStrokeColor,
+          "line-width": PARCEL_LAYER_STYLE.selected.innerStrokeWidth,
+        },
+      });
+    } else {
+      map.setFilter("lg-parcels-selected-stroke", ["==", ["get", "id"], selectedId]);
+    }
+
+    const hasGlyphs = Boolean(map.getStyle()?.glyphs);
+    if (hasGlyphs) {
+      const fontStack = resolveStyleFontStack(map);
+      if (!map.getLayer("lg-parcels-labels-name")) {
+        map.addLayer({
+          id: "lg-parcels-labels-name",
+          type: "symbol",
+          source: PARCEL_LABELS_SOURCE_ID,
+          minzoom: 12,
+          maxzoom: 14,
+          layout: {
+            "text-field": ["get", "name"],
+            "text-font": fontStack,
+            "text-size": 11,
+            "text-allow-overlap": false,
+          },
+          paint: {
+            "text-color": "#FFFFFF",
+            "text-halo-color": "#141C16",
+            "text-halo-width": 1.5,
+          },
+        });
+      }
+      if (!map.getLayer("lg-parcels-labels-detail")) {
+        map.addLayer({
+          id: "lg-parcels-labels-detail",
+          type: "symbol",
+          source: PARCEL_LABELS_SOURCE_ID,
+          minzoom: 14,
+          layout: {
+            "text-field": ["get", "detailLabel"],
+            "text-font": fontStack,
+            "text-size": 11,
+            "text-allow-overlap": false,
+          },
+          paint: {
+            "text-color": "#FFFFFF",
+            "text-halo-color": "#141C16",
+            "text-halo-width": 1.5,
+          },
+        });
+      }
+    }
+
+    if (!map.getLayer("lg-features-polygon-fill")) {
+      map.addLayer({
+        id: "lg-features-polygon-fill",
+        type: "fill",
+        source: FEATURE_SOURCE_ID,
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: {
+          "fill-color": ["get", "colorHex"],
+          "fill-opacity": 0.25,
+        },
+      });
+    }
+    if (!map.getLayer("lg-features-line-casing")) {
+      map.addLayer({
+        id: "lg-features-line-casing",
+        type: "line",
+        source: FEATURE_SOURCE_ID,
+        filter: ["in", ["geometry-type"], ["literal", ["LineString", "Polygon"]]],
+        paint: {
+          "line-color": "#FFFFFF",
+          "line-width": 4,
+        },
+      });
+    }
+    if (!map.getLayer("lg-features-line")) {
+      map.addLayer({
+        id: "lg-features-line",
+        type: "line",
+        source: FEATURE_SOURCE_ID,
+        filter: ["in", ["geometry-type"], ["literal", ["LineString", "Polygon"]]],
+        paint: {
+          "line-color": [
+            "case",
+            ["==", ["get", "id"], selectedFeatId],
+            "#1DB954",
+            ["get", "colorHex"],
+          ],
+          "line-width": 2,
+        },
+      });
+    } else {
+      map.setPaintProperty("lg-features-line", "line-color", [
+        "case",
+        ["==", ["get", "id"], selectedFeatId],
+        "#1DB954",
+        ["get", "colorHex"],
+      ]);
+    }
+
+    if (!map.getLayer("lg-features-point-ring")) {
+      map.addLayer({
+        id: "lg-features-point-ring",
+        type: "circle",
+        source: FEATURE_SOURCE_ID,
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": 11,
+          "circle-color": "#FFFFFF",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": [
+            "case",
+            ["==", ["get", "id"], selectedFeatId],
+            "#1DB954",
+            ["get", "colorHex"],
+          ],
+        },
+      });
+    } else {
+      map.setPaintProperty("lg-features-point-ring", "circle-stroke-color", [
+        "case",
+        ["==", ["get", "id"], selectedFeatId],
+        "#1DB954",
+        ["get", "colorHex"],
+      ]);
+    }
+
+    if (!map.getLayer("lg-features-point-dot")) {
+      map.addLayer({
+        id: "lg-features-point-dot",
+        type: "circle",
+        source: FEATURE_SOURCE_ID,
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": 4,
+          "circle-color": ["get", "colorHex"],
+        },
+      });
+    }
+
+    const parcelVisibility = data.showParcelsLayer ? "visible" : "none";
+    for (const layerId of [
+      "lg-parcels-casing",
+      "lg-parcels-fill",
+      "lg-parcels-border",
+      "lg-parcels-selected-halo",
+      "lg-parcels-selected-stroke",
+    ]) {
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, "visibility", parcelVisibility);
+      }
+    }
+
+    const labelsVisibility = data.showParcelsLayer && data.showLabelsLayer ? "visible" : "none";
+    for (const layerId of ["lg-parcels-labels-name", "lg-parcels-labels-detail"]) {
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, "visibility", labelsVisibility);
+      }
+    }
+
+    const featureVisibility = data.showFeaturesLayer ? "visible" : "none";
+    for (const layerId of [
+      "lg-features-polygon-fill",
+      "lg-features-line-casing",
+      "lg-features-line",
+      "lg-features-point-ring",
+      "lg-features-point-dot",
+    ]) {
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, "visibility", featureVisibility);
+      }
+    }
+  }, []);
+
+  const stopTerraDraw = React.useCallback(() => {
+    if (drawRef.current) {
+      try {
+        drawRef.current.stop();
+      } catch {
+        // Ignore cleanup errors when style/canvas is already disposed or replaced.
+      }
+      drawRef.current = null;
+    }
+    editFeatureIdRef.current = null;
+  }, []);
+
+  const applyDrawModeToInstance = React.useCallback(
+    (
+      draw: TerraDraw,
+      mode: MapDrawMode,
+      editParcelId: string | null,
+      parcelList: ParcelSummary[],
+    ) => {
+      try {
+        draw.clear();
+        editFeatureIdRef.current = null;
+
+        if (mode === "draw_parcel") {
+          draw.setMode("polygon");
+        } else if (mode === "draw_feature_point") {
+          draw.setMode("point");
+        } else if (mode === "draw_feature_line") {
+          draw.setMode("linestring");
+        } else if (mode === "draw_feature_polygon") {
+          draw.setMode("polygon");
+        } else if (mode === "edit_parcel" && editParcelId) {
+          const target = parcelList.find((p) => p.id === editParcelId);
+          if (target) {
+            const added = draw.addFeatures([
+              {
+                type: "Feature",
+                geometry: {
+                  type: "Polygon",
+                  coordinates: target.boundary.coordinates,
+                },
+                properties: {
+                  mode: "polygon",
+                },
+              },
+            ]);
+            const validIds = added
+              .filter((res) => res.valid && res.id)
+              .map((res) => String(res.id));
+            draw.setMode("select");
+            if (validIds[0]) {
+              editFeatureIdRef.current = validIds[0];
+              draw.selectFeature(validIds[0]);
+            }
+          }
+        } else {
+          draw.setMode("static");
+        }
+      } catch {
+        // Ignore transient style reload races; style.load will re-initialize TerraDraw.
+      }
+    },
+    [],
+  );
+
+  const initTerraDraw = React.useCallback((map: maplibregl.Map): TerraDraw | null => {
+    try {
+      const draw = new TerraDraw({
+        adapter: new TerraDrawMapLibreGLAdapter({ map }),
+        modes: [
+          new TerraDrawRenderMode({ modeName: "static", styles: {} }),
+          new TerraDrawPolygonMode(),
+          new TerraDrawLineStringMode(),
+          new TerraDrawPointMode(),
+          new TerraDrawSelectMode({
+            keyEvents: { deselect: null, delete: null, rotate: null, scale: null },
+            flags: {
+              polygon: {
+                feature: {
+                  draggable: false,
+                  coordinates: {
+                    midpoints: true,
+                    draggable: true,
+                    deletable: true,
+                  },
+                },
+              },
+            },
+          }),
+        ],
+      });
+      draw.start();
+      draw.setMode("static");
+
+      draw.on("finish", (finishedId) => {
+        const mode = latestCallbacksRef.current.drawMode;
+        const feat = draw.getSnapshotFeature(finishedId);
+        if (!feat) return;
+        const geom: DrawnGeoJsonGeometry = {
+          type: feat.geometry.type as DrawnGeoJsonGeometry["type"],
+          coordinates: feat.geometry.coordinates,
+        };
+
+        if (mode === "draw_parcel") {
+          draw.clear();
+          draw.setMode("static");
+          latestCallbacksRef.current.onFinishDrawPolygon(geom);
+        } else if (
+          mode === "draw_feature_point" ||
+          mode === "draw_feature_line" ||
+          mode === "draw_feature_polygon"
+        ) {
+          draw.clear();
+          draw.setMode("static");
+          latestCallbacksRef.current.onFinishDrawFeature(geom);
+        }
+      });
+
+      drawRef.current = draw;
+      return draw;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  React.useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let map: maplibregl.Map;
+    try {
+      ensurePmtilesProtocol();
+      const initialBounds = computeCollectionBounds(
+        latestDataRef.current.parcels,
+        latestDataRef.current.features,
+      );
+      const initialCenter: [number, number] = farm.default_location
+        ? [farm.default_location.lon, farm.default_location.lat]
+        : [10.0, 20.0];
+
+      map = new maplibregl.Map({
+        container,
+        style: resolveBasemapStyle("map"),
+        center: initialCenter,
+        zoom: farm.default_location ? 13 : 2,
+        attributionControl: false,
+      });
+
+      if (initialBounds) {
+        map.fitBounds(initialBounds, { padding: 72, maxZoom: 16, duration: 0 });
+      }
+    } catch {
+      window.setTimeout(() => setWebglUnavailable(true), 0);
+      return;
+    }
+
+    mapRef.current = map;
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+    map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: "metric" }), "bottom-left");
+
+    map.on("error", () => {
+      if (!fallbackAppliedRef.current) {
+        fallbackAppliedRef.current = true;
+        stopTerraDraw();
+        try {
+          map.setStyle(FALLBACK_DAYLIGHT_STYLE, { diff: false });
+        } catch {
+          // Ignore style fallback errors during unmount.
+        }
+      }
+    });
+
+    map.on("style.load", () => {
+      syncSourcesAndLayers(map);
+      if (!drawRef.current) {
+        const draw = initTerraDraw(map);
+        if (draw) {
+          applyDrawModeToInstance(
+            draw,
+            latestCallbacksRef.current.drawMode,
+            latestDataRef.current.editingParcelId,
+            latestDataRef.current.parcels,
+          );
+        }
+      }
+    });
+
+    map.on("load", () => {
+      syncSourcesAndLayers(map);
+      if (!drawRef.current) {
+        const draw = initTerraDraw(map);
+        if (draw) {
+          applyDrawModeToInstance(
+            draw,
+            latestCallbacksRef.current.drawMode,
+            latestDataRef.current.editingParcelId,
+            latestDataRef.current.parcels,
+          );
+        }
+      }
+      setMapReady(true);
+    });
+
+    map.on("mousemove", "lg-parcels-fill", (e: maplibregl.MapLayerMouseEvent) => {
+      if (latestCallbacksRef.current.drawMode !== "idle") {
+        setHoverTooltip(null);
+        return;
+      }
+      const feat = e.features?.[0];
+      if (!feat) return;
+      const featId = String(feat.properties?.id ?? "");
+      if (hoveredParcelIdRef.current && hoveredParcelIdRef.current !== featId) {
+        map.setFeatureState(
+          { source: PARCEL_SOURCE_ID, id: hoveredParcelIdRef.current },
+          { hover: false },
+        );
+      }
+      hoveredParcelIdRef.current = featId;
+      map.setFeatureState({ source: PARCEL_SOURCE_ID, id: featId }, { hover: true });
+      map.getCanvas().style.cursor = "pointer";
+      setHoverTooltip({
+        x: e.point.x,
+        y: e.point.y,
+        name: String(feat.properties?.name ?? ""),
+        areaLabel: String(feat.properties?.areaLabel ?? ""),
+        cropLabel: String(feat.properties?.cropLabel ?? ""),
+      });
+    });
+
+    map.on("mouseleave", "lg-parcels-fill", () => {
+      if (hoveredParcelIdRef.current) {
+        map.setFeatureState(
+          { source: PARCEL_SOURCE_ID, id: hoveredParcelIdRef.current },
+          { hover: false },
+        );
+        hoveredParcelIdRef.current = null;
+      }
+      map.getCanvas().style.cursor = "";
+      setHoverTooltip(null);
+    });
+
+    map.on("click", (e: maplibregl.MapMouseEvent) => {
+      if (latestCallbacksRef.current.drawMode !== "idle") return;
+      const featureHits = map.queryRenderedFeatures(e.point, {
+        layers: ["lg-features-point-ring", "lg-features-line", "lg-features-polygon-fill"].filter(
+          (id) => Boolean(map.getLayer(id)),
+        ),
+      });
+      if (featureHits.length > 0) {
+        const fid = String(featureHits[0]!.properties?.id ?? "");
+        if (fid) {
+          latestCallbacksRef.current.onSelectFeature(fid);
+          return;
+        }
+      }
+      const parcelHits = map.queryRenderedFeatures(e.point, {
+        layers: ["lg-parcels-fill"].filter((id) => Boolean(map.getLayer(id))),
+      });
+      if (parcelHits.length > 0) {
+        const pid = String(parcelHits[0]!.properties?.id ?? "");
+        if (pid) {
+          latestCallbacksRef.current.onSelectParcel(pid);
+        }
+      }
+    });
+
+    const resizeObserver = new ResizeObserver(() => {
+      try {
+        map.resize();
+      } catch {
+        // Ignore resize on disposed map.
+      }
+    });
+    resizeObserver.observe(container);
+
+    return () => {
+      resizeObserver.disconnect();
+      stopTerraDraw();
+      mapRef.current = null;
+      setMapReady(false);
+      map.remove();
+    };
+    // Only re-create Map instance when farm changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [farm.id]);
+
+  // Switch basemap style cleanly and stop TerraDraw before MapLibre wipes its sources
+  const isFirstStyleEffect = React.useRef(true);
+  React.useEffect(() => {
+    if (isFirstStyleEffect.current) {
+      isFirstStyleEffect.current = false;
+      return;
+    }
+    const map = mapRef.current;
+    if (!map) return;
+    fallbackAppliedRef.current = false;
+    stopTerraDraw();
+    map.setStyle(resolveBasemapStyle(basemap));
+  }, [basemap, stopTerraDraw]);
+
+  // Sync GeoJSON sources, selection, visibility, and units
+  React.useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+    syncSourcesAndLayers(map);
+  }, [
+    parcels,
+    features,
+    selectedParcelId,
+    selectedFeatureId,
+    preferredUnits,
+    showParcelsLayer,
+    showFeaturesLayer,
+    showLabelsLayer,
+    basemap,
+    drawMode,
+    editingParcelId,
+    mapReady,
+    syncSourcesAndLayers,
+  ]);
+
+  // Sync Terra Draw active mode
+  React.useEffect(() => {
+    const draw = drawRef.current;
+    if (!draw || !mapReady) return;
+    applyDrawModeToInstance(draw, drawMode, editingParcelId, parcels);
+  }, [drawMode, editingParcelId, mapReady, parcels, applyDrawModeToInstance]);
+
+  // Fly to selected parcel when explicitly requested from sidebar or deep-link
+  React.useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedParcelId || !focusParcelRequestKey) return;
+    const target = parcels.find((p) => p.id === selectedParcelId);
+    if (!target) return;
+    const bounds = computeCollectionBounds([target], []);
+    if (bounds) {
+      map.fitBounds(bounds, {
+        padding: {
+          top: 80,
+          bottom: 80,
+          left: 80,
+          right: inspectorOpen ? 420 : 80,
+        },
+        maxZoom: 16,
+        duration: 300,
+      });
+    }
+  }, [focusParcelRequestKey, selectedParcelId, parcels, inspectorOpen]);
+
+  function handleFitFarm() {
+    const map = mapRef.current;
+    if (!map) return;
+    const bounds = computeCollectionBounds(parcels, features);
+    if (bounds) {
+      map.fitBounds(bounds, {
+        padding: {
+          top: 72,
+          bottom: 72,
+          left: 72,
+          right: inspectorOpen ? 410 : 72,
+        },
+        maxZoom: 16,
+        duration: 300,
+      });
+    } else if (farm.default_location) {
+      map.flyTo({
+        center: [farm.default_location.lon, farm.default_location.lat],
+        zoom: 13,
+        duration: 300,
+      });
+    }
+  }
+
+  function handleSaveEditedBoundary() {
+    const draw = drawRef.current;
+    if (!draw || !editingParcelId) return;
+    const snapshot = draw.getSnapshot();
+    const targetFeat =
+      (editFeatureIdRef.current
+        ? snapshot.find((f) => String(f.id) === editFeatureIdRef.current)
+        : undefined) ?? snapshot.find((f) => f.geometry.type === "Polygon");
+    if (!targetFeat) return;
+    onFinishEditParcel(editingParcelId, {
+      type: "Polygon",
+      coordinates: targetFeat.geometry.coordinates,
+    });
+  }
+
+  const activeHintText =
+    drawMode === "draw_parcel"
+      ? tm("drawParcelHint")
+      : drawMode === "edit_parcel"
+        ? tm("editBoundaryHint")
+        : drawMode === "draw_feature_point"
+          ? tm("drawPointHint")
+          : drawMode === "draw_feature_line"
+            ? tm("drawLineHint")
+            : drawMode === "draw_feature_polygon"
+              ? tm("drawPolygonHint")
+              : null;
+
+  const hasZeroParcels = parcels.length === 0;
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-(--lg-canvas)">
+      {webglUnavailable ? (
+        <div
+          data-testid="map-webgl-fallback"
+          className="flex h-full w-full flex-col items-center justify-center bg-(--lg-canvas) px-6 text-center"
+        >
+          <div className="max-w-md rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-5">
+            <h2 className="font-display text-sm font-semibold text-(--lg-ink-primary)">
+              {tm("webglFallbackTitle")}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-(--lg-ink-secondary)">
+              {tm("webglFallbackBody")}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div
+          ref={containerRef}
+          data-testid="farm-living-map-canvas"
+          className="h-full w-full"
+        />
+      )}
+
+      {/* Non-blocking hover pill tooltip */}
+      {hoverTooltip ? (
+        <div
+          style={{
+            left: Math.max(12, hoverTooltip.x + 12),
+            top: Math.max(12, hoverTooltip.y - 36),
+          }}
+          className="pointer-events-none absolute z-(--lg-z-popover) rounded-full border border-(--lg-border) bg-(--lg-overlay-surface) px-3 py-1 text-xs shadow-(--lg-overlay-shadow)"
+        >
+          <span className="font-display font-semibold text-(--lg-ink-primary)">
+            {hoverTooltip.name}
+          </span>
+          <span className="mx-1.5 text-(--lg-ink-muted)">·</span>
+          <span className="tabular-data text-(--lg-ink-primary)">{hoverTooltip.areaLabel}</span>
+          <span className="mx-1.5 text-(--lg-ink-muted)">·</span>
+          <span className="text-(--lg-ink-secondary)">{hoverTooltip.cropLabel}</span>
+        </div>
+      ) : null}
+
+      {/* Top protected corner lanes (flex-wrap prevents collisions across 390px–1440px) */}
+      <div
+        className={cn(
+          "pointer-events-none absolute inset-x-3 top-3 z-(--lg-z-map-overlay) flex flex-wrap items-start justify-between gap-2 transition-all duration-150",
+          inspectorOpen ? "lg:right-[372px]" : "",
+        )}
+      >
+        {/* Top-Left Lane: Draw & Import controls */}
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+          {canWriteParcels && drawMode === "idle" ? (
+            <>
+              <Button
+                variant={hasZeroParcels ? "secondary" : "primary"}
+                size="sm"
+                onClick={onStartDrawParcel}
+                className={hasZeroParcels ? "bg-(--lg-overlay-surface) shadow-(--lg-overlay-shadow)" : "shadow-(--lg-overlay-shadow)"}
+              >
+                <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>{tm("drawParcelAction")}</span>
+                <kbd className="tabular-data hidden rounded border border-current/25 px-1 text-[10px] sm:inline">
+                  D
+                </kbd>
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onOpenImport}
+                className="bg-(--lg-overlay-surface) shadow-(--lg-overlay-shadow)"
+              >
+                <Upload className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                <span>{tm("importGeoJsonAction")}</span>
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onStartAddFeature}
+                className="bg-(--lg-overlay-surface) shadow-(--lg-overlay-shadow)"
+              >
+                <MapPin className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                <span>{tm("addFeatureAction")}</span>
+                <kbd className="tabular-data hidden rounded border border-(--lg-border) bg-(--lg-surface-muted) px-1 text-[10px] text-(--lg-ink-muted) sm:inline">
+                  F
+                </kbd>
+              </Button>
+            </>
+          ) : null}
+
+          {drawMode === "edit_parcel" ? (
+            <div className="flex items-center gap-1.5 rounded-[10px] border border-(--lg-border) bg-(--lg-overlay-surface) p-1 shadow-(--lg-overlay-shadow)">
+              <Button variant="primary" size="sm" onClick={handleSaveEditedBoundary}>
+                <Check className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                {tm("saveBoundaryAction")}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={onCancelDraw}>
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                {tm("cancelDrawAction")}
+              </Button>
+            </div>
+          ) : null}
+
+          {drawMode !== "idle" && drawMode !== "edit_parcel" ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onCancelDraw}
+              className="bg-(--lg-overlay-surface) shadow-(--lg-overlay-shadow)"
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              {tm("cancelDrawAction")} (Esc)
+            </Button>
+          ) : null}
+        </div>
+
+        {/* Top-Right Lane: Basemap Switcher + Layers Popover */}
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          <div
+            role="group"
+            aria-label={tm("basemapMap")}
+            className="inline-flex items-center rounded-[10px] border border-(--lg-border) bg-(--lg-overlay-surface) p-0.5 shadow-(--lg-overlay-shadow)"
+          >
+            <button
+              type="button"
+              onClick={() => setBasemap("map")}
+              aria-pressed={basemap === "map"}
+              className={cn(
+                "rounded-[7px] px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+                basemap === "map"
+                  ? "bg-(--lg-pine-soft) text-(--lg-pine)"
+                  : "text-(--lg-ink-secondary) hover:text-(--lg-ink-primary)",
+              )}
+            >
+              {tm("basemapMap")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setBasemap("satellite")}
+              aria-pressed={basemap === "satellite"}
+              className={cn(
+                "rounded-[7px] px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+                basemap === "satellite"
+                  ? "bg-(--lg-pine-soft) text-(--lg-pine)"
+                  : "text-(--lg-ink-secondary) hover:text-(--lg-ink-primary)",
+              )}
+            >
+              {tm("basemapSatellite")}
+            </button>
+          </div>
+
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="bg-(--lg-overlay-surface) shadow-(--lg-overlay-shadow)"
+              >
+                <Layers className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                <span>{tm("layersButton")}</span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-52 space-y-2 p-3 text-xs">
+              <div className="font-display font-semibold text-(--lg-ink-primary)">
+                {tm("layersButton")}
+              </div>
+              <label className="flex cursor-pointer items-center justify-between gap-2 py-1">
+                <span className="text-(--lg-ink-secondary)">{tm("layerParcels")}</span>
+                <input
+                  type="checkbox"
+                  checked={showParcelsLayer}
+                  onChange={(e) => setShowParcelsLayer(e.target.checked)}
+                  className="h-4 w-4 accent-(--lg-pine)"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center justify-between gap-2 py-1">
+                <span className="text-(--lg-ink-secondary)">{tm("layerFeatures")}</span>
+                <input
+                  type="checkbox"
+                  checked={showFeaturesLayer}
+                  onChange={(e) => setShowFeaturesLayer(e.target.checked)}
+                  className="h-4 w-4 accent-(--lg-pine)"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center justify-between gap-2 py-1">
+                <span className="text-(--lg-ink-secondary)">{tm("layerLabels")}</span>
+                <input
+                  type="checkbox"
+                  checked={showLabelsLayer}
+                  onChange={(e) => setShowLabelsLayer(e.target.checked)}
+                  disabled={!showParcelsLayer}
+                  className="h-4 w-4 accent-(--lg-pine)"
+                />
+              </label>
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+
+      {/* Bottom protected corner lanes */}
+      <div
+        className={cn(
+          "pointer-events-none absolute inset-x-3 bottom-10 z-(--lg-z-map-overlay) flex flex-wrap items-end justify-between gap-2 transition-all duration-150",
+          inspectorOpen ? "lg:right-[372px]" : "",
+        )}
+      >
+        <div className="pointer-events-auto">
+          {activeHintText ? (
+            <div className="rounded-[10px] border border-(--lg-border) bg-(--lg-overlay-surface) px-3 py-1.5 text-xs font-medium text-(--lg-ink-primary) shadow-(--lg-overlay-shadow)">
+              {activeHintText}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Bottom-Right Zoom & Fit stack */}
+        <div className="pointer-events-auto flex flex-col overflow-hidden rounded-[10px] border border-(--lg-border) bg-(--lg-overlay-surface) shadow-(--lg-overlay-shadow)">
+          <button
+            type="button"
+            aria-label={tm("zoomInLabel")}
+            onClick={() => mapRef.current?.zoomIn({ duration: 150 })}
+            className="flex h-8 w-8 items-center justify-center border-b border-(--lg-border) text-(--lg-ink-primary) transition-colors hover:bg-(--lg-surface-muted)"
+          >
+            <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={tm("zoomOutLabel")}
+            onClick={() => mapRef.current?.zoomOut({ duration: 150 })}
+            className="flex h-8 w-8 items-center justify-center border-b border-(--lg-border) text-(--lg-ink-primary) transition-colors hover:bg-(--lg-surface-muted)"
+          >
+            <Minus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={tm("fitFarmLabel")}
+            onClick={handleFitFarm}
+            className="flex h-8 w-8 items-center justify-center text-(--lg-pine) transition-colors hover:bg-(--lg-surface-muted)"
+          >
+            <Maximize2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

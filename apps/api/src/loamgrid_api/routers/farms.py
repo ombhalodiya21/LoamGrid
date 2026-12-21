@@ -173,7 +173,7 @@ def archive_farm(
     summary="List paginated members of an authorized farm",
 )
 def list_farm_members(
-    limit: int = Query(default=50, ge=1, le=100),
+    limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     ctx: AuthorizedFarmContext = Depends(require_farm_permission(FarmPermission.FARM_READ)),
     session: Session = Depends(get_db_session),
@@ -287,7 +287,7 @@ def transfer_farm_ownership(
     summary="List cooperative invitations for a farm",
 )
 def list_farm_invitations(
-    limit: int = Query(default=50, ge=1, le=100),
+    limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     ctx: AuthorizedFarmContext = Depends(require_farm_permission(FarmPermission.FARM_MANAGE)),
     session: Session = Depends(get_db_session),

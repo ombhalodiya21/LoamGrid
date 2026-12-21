@@ -18,6 +18,7 @@ import {
 } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useFarms } from "@/lib/workspace/farm-context";
+import { useFarmPermissions } from "@/lib/workspace/permissions";
 import {
   COUNTRY_OPTIONS,
   FARM_ROLE_ORDER,
@@ -206,7 +207,7 @@ function MembersSettingsInner() {
     };
   }, [farmsLoading, managedFarmId, fallbackError, applyMembersSnapshot]);
 
-  const isAdmin = farm?.my_role === "admin";
+  const { canManageFarm: isAdmin } = useFarmPermissions(farm?.my_role ?? null);
   const isOwner = farm !== null && farm.owner_user_id === user?.id;
   const activeAdminCount = React.useMemo(
     () => members.filter((m) => m.role === "admin" && m.status === "active").length,

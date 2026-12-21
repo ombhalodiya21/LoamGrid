@@ -59,7 +59,7 @@ export default async function RootLayout({
       className={`${plusJakartaSans.variable} ${inter.variable} ${jetbrainsMono.variable}`}
       style={HTML_FONT_STYLE}
     >
-      <body className="min-h-screen bg-[var(--lg-canvas)] text-[var(--lg-ink-primary)] antialiased">
+      <body className="min-h-screen bg-(--lg-canvas) text-(--lg-ink-primary) antialiased">
         <NextIntlClientProvider locale={locale} messages={messages}>
           <AuthProvider>
             <MethodologyProvider>{children}</MethodologyProvider>

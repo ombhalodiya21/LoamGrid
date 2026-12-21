@@ -49,7 +49,15 @@ NOT relicensed under the Apache License, Version 2.0.
    OpenFreeMap / self-hosted PMTiles) with visible copyright attribution in
    every map viewport.
 
-6. Optional V2 Educational Dataset Placeholder — PlantVillage
+6. EOxCloudless Sentinel-2 Cloudless Satellite Basemap (Default Satellite Toggle)
+   Attribution: Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH
+   (Contains modified Copernicus Sentinel data 2025).
+   License / Terms: Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+   International (CC BY-NC-SA 4.0) for the free public WMTS endpoint; commercial
+   deployments MUST replace NEXT_PUBLIC_SATELLITE_TILES_URL with a commercially
+   licensed imagery provider or self-hosted cloudless mosaic.
+
+7. Optional V2 Educational Dataset Placeholder — PlantVillage
    Notice: If enabled in V2 releases, leaf imagery reference examples derived
    from the PlantVillage dataset (Hughes & Salathé, 2015; CC0 1.0 Public
    Domain Dedication) are provided strictly for educational reference and

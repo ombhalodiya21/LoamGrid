@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { apiClient, extractErrorMessage } from "@/lib/api/client";
+import { readPostAuthNextPath, sanitizeNextPath } from "@/lib/auth/redirect";
 import { SplitAuthLayout } from "@/components/auth/SplitAuthLayout";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -17,6 +18,16 @@ function VerifyEmailInner() {
   const t = useTranslations("auth");
   const searchParams = useSearchParams();
   const tokenParam = searchParams?.get("token")?.trim() ?? "";
+  const queryNext = searchParams?.get("next");
+  const storedNext = React.useSyncExternalStore(
+    () => () => {},
+    () => readPostAuthNextPath(null, "/app"),
+    () => "/app",
+  );
+  const nextPath = queryNext ? sanitizeNextPath(queryNext, "/app") : storedNext;
+
+  const loginHref =
+    nextPath !== "/app" ? `/login?next=${encodeURIComponent(nextPath)}` : "/login";
 
   const inFlightRef = React.useRef(false);
   const [verifyState, setVerifyState] = React.useState<
@@ -81,8 +92,8 @@ function VerifyEmailInner() {
   return (
     <SplitAuthLayout title={t("verifyTitle")} subtitle={t("verifySubtitle")}>
       {tokenParam && (verifyState === "idle" || verifyState === "verifying") ? (
-        <div className="space-y-4 rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-4">
-          <p className="text-sm leading-relaxed text-[var(--lg-ink-secondary)]">
+        <div className="space-y-4 rounded-[12px] border border-(--lg-border) bg-(--lg-canvas) p-4">
+          <p className="text-sm leading-relaxed text-(--lg-ink-secondary)">
             {t("verifyConfirmPrompt")}
           </p>
           <Button
@@ -104,8 +115,8 @@ function VerifyEmailInner() {
             {verifyMessage}
           </InlineAlert>
           <Link
-            href="/login"
-            className="inline-flex h-11 w-full items-center justify-center rounded-[8px] bg-[var(--lg-pine)] px-5 text-sm font-medium text-[var(--lg-ink-inverse)] transition-colors duration-150 hover:bg-[var(--lg-pine-hover)]"
+            href={loginHref}
+            className="inline-flex h-11 w-full items-center justify-center rounded-[8px] bg-(--lg-pine) px-5 text-sm font-medium text-(--lg-ink-inverse) transition-colors duration-150 hover:bg-(--lg-pine-hover)"
           >
             {t("verifySuccessCta")}
           </Link>
@@ -119,8 +130,8 @@ function VerifyEmailInner() {
       ) : null}
 
       {verifyState !== "verified" ? (
-        <div className="space-y-4 border-t border-[var(--lg-border)] pt-4">
-          <h2 className="text-sm font-semibold text-[var(--lg-ink-primary)]">
+        <div className="space-y-4 border-t border-(--lg-border) pt-4">
+          <h2 className="text-sm font-semibold text-(--lg-ink-primary)">
             {t("resendHeading")}
           </h2>
 
@@ -151,8 +162,8 @@ function VerifyEmailInner() {
             </Button>
           </form>
 
-          <p className="text-center text-xs text-[var(--lg-ink-secondary)]">
-            <Link href="/login" className="font-semibold text-[var(--lg-pine)] hover:underline">
+          <p className="text-center text-xs text-(--lg-ink-secondary)">
+            <Link href={loginHref} className="font-semibold text-(--lg-pine) hover:underline">
               {t("backToSignIn")}
             </Link>
           </p>

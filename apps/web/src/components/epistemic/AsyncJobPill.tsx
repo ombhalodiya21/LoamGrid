@@ -27,13 +27,13 @@ export function AsyncJobPill({
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border border-[var(--lg-badge-measured-border)] bg-[var(--lg-pine-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--lg-pine)]",
+          "inline-flex items-center gap-1.5 rounded-full border border-(--lg-badge-measured-border) bg-(--lg-pine-soft) px-2.5 py-0.5 text-xs font-medium text-(--lg-pine)",
           className,
         )}
       >
         <span
           aria-hidden="true"
-          className="h-2 w-2 animate-pulse rounded-full bg-[var(--lg-meadow)]"
+          className="h-2 w-2 animate-pulse rounded-full bg-(--lg-meadow)"
         />
         <span>{text}</span>
       </span>
@@ -44,7 +44,7 @@ export function AsyncJobPill({
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border border-[var(--lg-badge-measured-border)] bg-[var(--lg-badge-measured-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--lg-badge-measured-text)]",
+          "inline-flex items-center gap-1.5 rounded-full border border-(--lg-badge-measured-border) bg-(--lg-badge-measured-bg) px-2.5 py-0.5 text-xs font-medium text-(--lg-badge-measured-text)",
           className,
         )}
       >
@@ -58,7 +58,7 @@ export function AsyncJobPill({
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border border-[var(--lg-badge-inspect-border)] bg-[var(--lg-badge-inspect-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--lg-badge-inspect-text)]",
+          "inline-flex items-center gap-1.5 rounded-full border border-(--lg-badge-inspect-border) bg-(--lg-badge-inspect-bg) px-2.5 py-0.5 text-xs font-medium text-(--lg-badge-inspect-text)",
           className,
         )}
       >
@@ -69,7 +69,7 @@ export function AsyncJobPill({
             type="button"
             onClick={onRetry}
             aria-label={t("retryJobLabel")}
-            className="ml-0.5 inline-flex items-center rounded-full p-0.5 hover:bg-[var(--lg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]"
+            className="ml-0.5 inline-flex items-center rounded-full p-0.5 hover:bg-(--lg-surface) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)"
           >
             <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
           </button>
@@ -82,7 +82,7 @@ export function AsyncJobPill({
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border border-[var(--lg-badge-insufficient-border)] bg-[var(--lg-badge-insufficient-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--lg-badge-insufficient-text)]",
+          "inline-flex items-center gap-1.5 rounded-full border border-(--lg-badge-insufficient-border) bg-(--lg-badge-insufficient-bg) px-2.5 py-0.5 text-xs font-medium text-(--lg-badge-insufficient-text)",
           className,
         )}
       >
@@ -95,7 +95,7 @@ export function AsyncJobPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-[var(--lg-border)] bg-[var(--lg-surface-muted)] px-2.5 py-0.5 text-xs font-medium text-[var(--lg-ink-secondary)]",
+        "inline-flex items-center gap-1.5 rounded-full border border-(--lg-border) bg-(--lg-surface-muted) px-2.5 py-0.5 text-xs font-medium text-(--lg-ink-secondary)",
         className,
       )}
     >

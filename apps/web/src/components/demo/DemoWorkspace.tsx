@@ -65,16 +65,16 @@ function ParcelBoundaryPreview({ parcel }: { parcel: DemoParcel }) {
       <CardHeader>
         <div className="flex min-w-0 items-center gap-2">
           <Compass
-            className="h-4 w-4 shrink-0 text-[var(--lg-pine)]"
+            className="h-4 w-4 shrink-0 text-(--lg-pine)"
             strokeWidth={1.75}
             aria-hidden="true"
           />
           <CardTitle>{t("boundaryCardTitle")}</CardTitle>
         </div>
-        <span className="tabular-data text-xs text-[var(--lg-ink-muted)]">{parcel.code}</span>
+        <span className="tabular-data text-xs text-(--lg-ink-muted)">{parcel.code}</span>
       </CardHeader>
       <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-center">
-        <div className="flex items-center justify-center rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3 sm:col-span-5">
+        <div className="flex items-center justify-center rounded-[12px] border border-(--lg-border) bg-(--lg-canvas) p-3 sm:col-span-5">
           <svg
             viewBox="0 0 212 160"
             className="h-36 w-full max-w-[220px]"
@@ -116,20 +116,20 @@ function ParcelBoundaryPreview({ parcel }: { parcel: DemoParcel }) {
 
         <dl className="grid grid-cols-2 gap-3 text-xs sm:col-span-7">
           <div>
-            <dt className="text-[var(--lg-ink-muted)]">{t("areaLabel")}</dt>
-            <dd className="tabular-data mt-0.5 text-sm font-semibold text-[var(--lg-ink-primary)]">
+            <dt className="text-(--lg-ink-muted)">{t("areaLabel")}</dt>
+            <dd className="tabular-data mt-0.5 text-sm font-semibold text-(--lg-ink-primary)">
               {parcel.area_ha.toFixed(2)} ha
             </dd>
           </div>
           <div>
-            <dt className="text-[var(--lg-ink-muted)]">{t("perimeterLabel")}</dt>
-            <dd className="tabular-data mt-0.5 text-sm font-semibold text-[var(--lg-ink-primary)]">
+            <dt className="text-(--lg-ink-muted)">{t("perimeterLabel")}</dt>
+            <dd className="tabular-data mt-0.5 text-sm font-semibold text-(--lg-ink-primary)">
               {parcel.perimeter_m.toFixed(0)} m
             </dd>
           </div>
           <div>
-            <dt className="text-[var(--lg-ink-muted)]">{t("cropLabel")}</dt>
-            <dd className="mt-0.5 flex items-center gap-1.5 font-medium text-[var(--lg-ink-primary)]">
+            <dt className="text-(--lg-ink-muted)">{t("cropLabel")}</dt>
+            <dd className="mt-0.5 flex items-center gap-1.5 font-medium text-(--lg-ink-primary)">
               <span
                 aria-hidden="true"
                 style={{ backgroundColor: parcel.crop_color_hex }}
@@ -139,14 +139,14 @@ function ParcelBoundaryPreview({ parcel }: { parcel: DemoParcel }) {
             </dd>
           </div>
           <div>
-            <dt className="text-[var(--lg-ink-muted)]">{t("prevCropLabel")}</dt>
-            <dd className="mt-0.5 font-medium text-[var(--lg-ink-secondary)]">
+            <dt className="text-(--lg-ink-muted)">{t("prevCropLabel")}</dt>
+            <dd className="mt-0.5 font-medium text-(--lg-ink-secondary)">
               {parcel.previous_crop}
             </dd>
           </div>
           <div className="col-span-2">
-            <dt className="text-[var(--lg-ink-muted)]">{t("centroidLabel")}</dt>
-            <dd className="tabular-data mt-0.5 text-xs text-[var(--lg-ink-primary)]">
+            <dt className="text-(--lg-ink-muted)">{t("centroidLabel")}</dt>
+            <dd className="tabular-data mt-0.5 text-xs text-(--lg-ink-primary)">
               {parcel.centroid.lat.toFixed(4)}° N, {parcel.centroid.lon.toFixed(4)}° E
             </dd>
           </div>
@@ -277,25 +277,25 @@ export function DemoWorkspace() {
   }, [activeParcel, t]);
 
   return (
-    <div className="min-h-screen bg-[var(--lg-canvas)] text-[var(--lg-ink-primary)]">
+    <div className="min-h-screen bg-(--lg-canvas) text-(--lg-ink-primary)">
       {/* Calm Sage Read-Only Banner */}
-      <div className="border-b border-[var(--lg-border)] bg-[var(--lg-pine-soft)] px-4 py-2.5 text-xs text-[var(--lg-pine)] sm:px-6">
+      <div className="border-b border-(--lg-border) bg-(--lg-pine-soft) px-4 py-2.5 text-xs text-(--lg-pine) sm:px-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
             <div className="font-semibold">{t("bannerTitle")}</div>
-            <p className="text-[var(--lg-ink-secondary)]">{t("bannerBody")}</p>
+            <p className="text-(--lg-ink-secondary)">{t("bannerBody")}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/"
-              className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3 text-xs font-medium text-[var(--lg-ink-primary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3 text-xs font-medium text-(--lg-ink-primary) transition-colors duration-150 hover:bg-(--lg-surface-muted)"
             >
               <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               {t("bannerBackCta")}
             </Link>
             <Link
               href="/signup"
-              className="inline-flex h-8 items-center rounded-[8px] bg-[var(--lg-pine)] px-3.5 text-xs font-medium text-[var(--lg-ink-inverse)] transition-colors duration-150 hover:bg-[var(--lg-pine-hover)]"
+              className="inline-flex h-8 items-center rounded-[8px] bg-(--lg-pine) px-3.5 text-xs font-medium text-(--lg-ink-inverse) transition-colors duration-150 hover:bg-(--lg-pine-hover)"
             >
               {t("bannerCreateCta")}
             </Link>
@@ -304,7 +304,7 @@ export function DemoWorkspace() {
       </div>
 
       {/* Header */}
-      <header className="border-b border-[var(--lg-border)] bg-[var(--lg-surface)] px-4 py-3 sm:px-6">
+      <header className="border-b border-(--lg-border) bg-(--lg-surface) px-4 py-3 sm:px-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <LoamGridWordmark
             markSize={28}
@@ -312,14 +312,14 @@ export function DemoWorkspace() {
           />
           <div className="flex flex-wrap items-center gap-2">
             {fetchState.workspace ? (
-              <span className="tabular-data text-xs text-[var(--lg-ink-muted)]">
+              <span className="tabular-data text-xs text-(--lg-ink-muted)">
                 {fetchState.workspace.region_label}
               </span>
             ) : null}
             <Button variant="secondary" size="sm" onClick={() => openMethodology()}>
-              <BookOpen className="h-3.5 w-3.5 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
+              <BookOpen className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
               {tc("methodology")}
-              <kbd className="tabular-data rounded border border-[var(--lg-border)] bg-[var(--lg-surface-muted)] px-1 py-0.5 text-[10px] text-[var(--lg-ink-muted)]">
+              <kbd className="tabular-data rounded border border-(--lg-border) bg-(--lg-surface-muted) px-1 py-0.5 text-[10px] text-(--lg-ink-muted)">
                 {tc("shortcutM")}
               </kbd>
             </Button>
@@ -391,7 +391,7 @@ export function DemoWorkspace() {
                   {/* Tab 1: Overview & Advisories */}
                   <TabsContent value="overview" className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--lg-ink-primary)]">
+                      <h2 className="font-display text-base font-semibold text-(--lg-ink-primary)">
                         {t("advisoriesHeading")}
                       </h2>
                       <EpistemicBadge badge="PROVISIONAL" />
@@ -403,7 +403,7 @@ export function DemoWorkspace() {
                           <CardHeader>
                             <div className="flex min-w-0 items-center gap-2">
                               <AlertTriangle
-                                className="h-4 w-4 shrink-0 text-[var(--lg-badge-provisional-text)]"
+                                className="h-4 w-4 shrink-0 text-(--lg-badge-provisional-text)"
                                 strokeWidth={1.75}
                                 aria-hidden="true"
                               />
@@ -416,20 +416,20 @@ export function DemoWorkspace() {
                             ) : null}
                           </CardHeader>
                           <CardContent className="space-y-3 text-sm">
-                            <p className="leading-relaxed text-[var(--lg-ink-secondary)]">
+                            <p className="leading-relaxed text-(--lg-ink-secondary)">
                               {entry.data.summary}
                             </p>
-                            <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3 text-xs">
-                              <div className="font-semibold text-[var(--lg-ink-primary)]">
+                            <div className="rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-3 text-xs">
+                              <div className="font-semibold text-(--lg-ink-primary)">
                                 {t("thresholdsHeading")}
                               </div>
-                              <ul className="tabular-data mt-1 list-disc space-y-0.5 pl-4 text-[var(--lg-ink-secondary)]">
+                              <ul className="tabular-data mt-1 list-disc space-y-0.5 pl-4 text-(--lg-ink-secondary)">
                                 {entry.data.thresholds.map((th) => (
                                   <li key={th}>{th}</li>
                                 ))}
                               </ul>
                               {entry.data.linked_scene_id ? (
-                                <div className="tabular-data mt-2 break-all text-[11px] text-[var(--lg-ink-muted)]">
+                                <div className="tabular-data mt-2 break-all text-[11px] text-(--lg-ink-muted)">
                                   {t("linkedSceneLabel")}: {entry.data.linked_scene_id}
                                 </div>
                               ) : null}
@@ -444,8 +444,8 @@ export function DemoWorkspace() {
 
                     <Card>
                       <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-                        <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--lg-ink-secondary)]">
-                          <Lock className="h-4 w-4 shrink-0 text-[var(--lg-ink-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                        <div className="flex min-w-0 items-center gap-2 text-xs text-(--lg-ink-secondary)">
+                          <Lock className="h-4 w-4 shrink-0 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
                           <span>{t("readOnlyActionHint")}</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -463,7 +463,7 @@ export function DemoWorkspace() {
                   {/* Tab 2: Satellite & Cloud */}
                   <TabsContent value="satellite" className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--lg-ink-primary)]">
+                      <h2 className="font-display text-base font-semibold text-(--lg-ink-primary)">
                         {t("satelliteHeading")}
                       </h2>
                     </div>
@@ -477,24 +477,24 @@ export function DemoWorkspace() {
                           <CardHeader>
                             <div className="flex min-w-0 items-center gap-2">
                               <Satellite
-                                className="h-4 w-4 shrink-0 text-[var(--lg-pine)]"
+                                className="h-4 w-4 shrink-0 text-(--lg-pine)"
                                 strokeWidth={1.75}
                                 aria-hidden="true"
                               />
                               <CardTitle>{satPass.data.index_code}</CardTitle>
                             </div>
-                            <span className="tabular-data text-xs text-[var(--lg-ink-muted)]">
+                            <span className="tabular-data text-xs text-(--lg-ink-muted)">
                               {satPass.data.formula}
                             </span>
                           </CardHeader>
                           <CardContent className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
                             <div>
-                              <div className="text-[var(--lg-ink-muted)]">{t("meanLabel")}</div>
+                              <div className="text-(--lg-ink-muted)">{t("meanLabel")}</div>
                               <div
                                 className={
                                   satPass.data.status === "unavailable"
-                                    ? "tabular-data mt-0.5 text-base font-semibold text-[var(--lg-badge-insufficient-text)]"
-                                    : "tabular-data mt-0.5 text-base font-semibold text-[var(--lg-ink-primary)]"
+                                    ? "tabular-data mt-0.5 text-base font-semibold text-(--lg-badge-insufficient-text)"
+                                    : "tabular-data mt-0.5 text-base font-semibold text-(--lg-ink-primary)"
                                 }
                               >
                                 {satPass.data.mean != null
@@ -503,22 +503,22 @@ export function DemoWorkspace() {
                               </div>
                             </div>
                             <div>
-                              <div className="text-[var(--lg-ink-muted)]">{t("rangeP10P90")}</div>
-                              <div className="tabular-data mt-0.5 text-sm font-medium text-[var(--lg-ink-primary)]">
+                              <div className="text-(--lg-ink-muted)">{t("rangeP10P90")}</div>
+                              <div className="tabular-data mt-0.5 text-sm font-medium text-(--lg-ink-primary)">
                                 {satPass.data.p10 != null && satPass.data.p90 != null
                                   ? `${satPass.data.p10.toFixed(3)} – ${satPass.data.p90.toFixed(3)}`
                                   : "—"}
                               </div>
                             </div>
                             <div>
-                              <div className="text-[var(--lg-ink-muted)]">{t("cloudCoverLabel")}</div>
-                              <div className="tabular-data mt-0.5 text-sm font-medium text-[var(--lg-ink-primary)]">
+                              <div className="text-(--lg-ink-muted)">{t("cloudCoverLabel")}</div>
+                              <div className="tabular-data mt-0.5 text-sm font-medium text-(--lg-ink-primary)">
                                 {satPass.data.cloud_cover_pct.toFixed(1)}%
                               </div>
                             </div>
                             <div>
-                              <div className="text-[var(--lg-ink-muted)]">{t("validPixelsLabel")}</div>
-                              <div className="tabular-data mt-0.5 text-sm font-medium text-[var(--lg-ink-primary)]">
+                              <div className="text-(--lg-ink-muted)">{t("validPixelsLabel")}</div>
+                              <div className="tabular-data mt-0.5 text-sm font-medium text-(--lg-ink-primary)">
                                 {(satPass.data.valid_pixel_fraction * 100).toFixed(1)}%
                               </div>
                             </div>
@@ -537,7 +537,7 @@ export function DemoWorkspace() {
                       <CardHeader>
                         <div className="flex min-w-0 items-center gap-2">
                           <Droplets
-                            className="h-4 w-4 shrink-0 text-[var(--lg-pine)]"
+                            className="h-4 w-4 shrink-0 text-(--lg-pine)"
                             strokeWidth={1.75}
                             aria-hidden="true"
                           />
@@ -561,32 +561,32 @@ export function DemoWorkspace() {
                         ) : (
                           <div className="space-y-3">
                             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                              <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">
+                              <div className="rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-3">
+                                <div className="text-[11px] text-(--lg-ink-muted)">
                                   {t("waterEt0Label")}
                                 </div>
                                 <div className="tabular-data mt-0.5 text-sm font-semibold">
                                   {activeParcel.water_balance.data.latest_et0_mm.toFixed(2)} mm
                                 </div>
                               </div>
-                              <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">
+                              <div className="rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-3">
+                                <div className="text-[11px] text-(--lg-ink-muted)">
                                   {t("waterEtcLabel")}
                                 </div>
                                 <div className="tabular-data mt-0.5 text-sm font-semibold">
                                   {activeParcel.water_balance.data.latest_etc_mm?.toFixed(2) ?? "—"} mm
                                 </div>
                               </div>
-                              <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">
+                              <div className="rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-3">
+                                <div className="text-[11px] text-(--lg-ink-muted)">
                                   {t("waterDepletionLabel")}
                                 </div>
                                 <div className="tabular-data mt-0.5 text-sm font-semibold">
                                   {activeParcel.water_balance.data.latest_depletion_mm?.toFixed(1) ?? "—"} mm
                                 </div>
                               </div>
-                              <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">
+                              <div className="rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-3">
+                                <div className="text-[11px] text-(--lg-ink-muted)">
                                   {t("waterGddLabel")}
                                 </div>
                                 <div className="tabular-data mt-0.5 text-sm font-semibold">
@@ -595,9 +595,9 @@ export function DemoWorkspace() {
                               </div>
                             </div>
 
-                            <div className="overflow-x-auto rounded-[8px] border border-[var(--lg-border)]">
+                            <div className="overflow-x-auto rounded-[8px] border border-(--lg-border)">
                               <table className="w-full min-w-[460px] text-left text-xs">
-                                <thead className="border-b border-[var(--lg-border)] bg-[var(--lg-canvas)] text-[var(--lg-ink-muted)]">
+                                <thead className="border-b border-(--lg-border) bg-(--lg-canvas) text-(--lg-ink-muted)">
                                   <tr>
                                     <th className="px-3 py-2 font-medium">{t("waterColDate")}</th>
                                     <th className="px-3 py-2 font-medium">{t("waterColEt0")}</th>
@@ -606,7 +606,7 @@ export function DemoWorkspace() {
                                     <th className="px-3 py-2 font-medium">{t("waterColGdd")}</th>
                                   </tr>
                                 </thead>
-                                <tbody className="tabular-data divide-y divide-[var(--lg-border)]">
+                                <tbody className="tabular-data divide-y divide-(--lg-border)">
                                   {(activeParcel.water_balance.data.daily_series ?? []).map((row) => (
                                     <tr key={row.date}>
                                       <td className="px-3 py-2">{row.date}</td>
@@ -630,18 +630,18 @@ export function DemoWorkspace() {
                     <Card className="overflow-hidden">
                       <CardHeader>
                         <CardTitle>{t("weatherHeading")}</CardTitle>
-                        <span className="tabular-data text-xs text-[var(--lg-ink-muted)]">
+                        <span className="tabular-data text-xs text-(--lg-ink-muted)">
                           {t("totalPrecipLabel")}: {activeParcel.weather_summary.data.total_precip_mm.toFixed(1)} mm ·{" "}
                           {t("meanEt0Label")}: {activeParcel.weather_summary.data.mean_et0_mm_day.toFixed(2)} mm/d
                         </span>
                       </CardHeader>
                       <CardContent className="space-y-3">
-                        <p className="text-xs text-[var(--lg-ink-secondary)]">
+                        <p className="text-xs text-(--lg-ink-secondary)">
                           {activeParcel.weather_summary.data.spray_window_note}
                         </p>
-                        <div className="overflow-x-auto rounded-[8px] border border-[var(--lg-border)]">
+                        <div className="overflow-x-auto rounded-[8px] border border-(--lg-border)">
                           <table className="w-full min-w-[520px] text-left text-xs">
-                            <thead className="border-b border-[var(--lg-border)] bg-[var(--lg-canvas)] text-[var(--lg-ink-muted)]">
+                            <thead className="border-b border-(--lg-border) bg-(--lg-canvas) text-(--lg-ink-muted)">
                               <tr>
                                 <th className="px-3 py-2 font-medium">{t("sprayColDate")}</th>
                                 <th className="px-3 py-2 font-medium">{t("sprayColTemp")}</th>
@@ -651,7 +651,7 @@ export function DemoWorkspace() {
                                 <th className="px-3 py-2 font-medium">{t("sprayColWindow")}</th>
                               </tr>
                             </thead>
-                            <tbody className="tabular-data divide-y divide-[var(--lg-border)]">
+                            <tbody className="tabular-data divide-y divide-(--lg-border)">
                               {activeParcel.weather_summary.data.days.map((d) => (
                                 <tr key={d.date}>
                                   <td className="px-3 py-2">{d.date}</td>
@@ -681,16 +681,16 @@ export function DemoWorkspace() {
                         <CardHeader>
                           <div className="min-w-0">
                             <CardTitle>{t("soilBaselineTitle")}</CardTitle>
-                            <p className="mt-0.5 text-xs text-[var(--lg-ink-muted)]">
+                            <p className="mt-0.5 text-xs text-(--lg-ink-muted)">
                               {t("soilBaselineSubtitle")}
                             </p>
                           </div>
                           <EpistemicBadge badge="ESTIMATED" />
                         </CardHeader>
                         <CardContent>
-                          <div className="overflow-x-auto rounded-[8px] border border-[var(--lg-border)]">
+                          <div className="overflow-x-auto rounded-[8px] border border-(--lg-border)">
                             <table className="w-full min-w-[360px] text-left text-xs">
-                              <thead className="border-b border-[var(--lg-border)] bg-[var(--lg-canvas)] text-[var(--lg-ink-muted)]">
+                              <thead className="border-b border-(--lg-border) bg-(--lg-canvas) text-(--lg-ink-muted)">
                                 <tr>
                                   <th className="px-2.5 py-2 font-medium">{t("soilColDepth")}</th>
                                   <th className="px-2.5 py-2 font-medium">{t("soilColSocQ50")}</th>
@@ -699,7 +699,7 @@ export function DemoWorkspace() {
                                   <th className="px-2.5 py-2 font-medium">{t("soilColClay")}</th>
                                 </tr>
                               </thead>
-                              <tbody className="tabular-data divide-y divide-[var(--lg-border)]">
+                              <tbody className="tabular-data divide-y divide-(--lg-border)">
                                 {activeParcel.soil_baseline.data.horizons.map((h) => (
                                   <tr key={h.depth_interval_cm}>
                                     <td className="px-2.5 py-1.5">{h.depth_interval_cm}</td>
@@ -724,13 +724,13 @@ export function DemoWorkspace() {
                         <CardHeader>
                           <div className="flex min-w-0 items-center gap-2">
                             <FlaskConical
-                              className="h-4 w-4 shrink-0 text-[var(--lg-pine)]"
+                              className="h-4 w-4 shrink-0 text-(--lg-pine)"
                               strokeWidth={1.75}
                               aria-hidden="true"
                             />
                             <div className="min-w-0">
                               <CardTitle>{t("soilLabTitle")}</CardTitle>
-                              <p className="mt-0.5 text-xs text-[var(--lg-ink-muted)]">
+                              <p className="mt-0.5 text-xs text-(--lg-ink-muted)">
                                 {t("soilLabSubtitle")}
                               </p>
                             </div>
@@ -740,45 +740,45 @@ export function DemoWorkspace() {
                         <CardContent>
                           <dl className="space-y-2.5 text-xs">
                             <div className="flex items-center justify-between gap-3">
-                              <dt className="text-[var(--lg-ink-muted)]">{t("labSampleCodeLabel")}</dt>
-                              <dd className="tabular-data font-semibold text-[var(--lg-ink-primary)]">
+                              <dt className="text-(--lg-ink-muted)">{t("labSampleCodeLabel")}</dt>
+                              <dd className="tabular-data font-semibold text-(--lg-ink-primary)">
                                 {activeParcel.soil_lab_assay.data.sample_code}
                               </dd>
                             </div>
                             <div className="flex items-center justify-between gap-3">
-                              <dt className="text-[var(--lg-ink-muted)]">{t("labDateLabel")}</dt>
-                              <dd className="tabular-data text-[var(--lg-ink-primary)]">
+                              <dt className="text-(--lg-ink-muted)">{t("labDateLabel")}</dt>
+                              <dd className="tabular-data text-(--lg-ink-primary)">
                                 {activeParcel.soil_lab_assay.data.sampled_on}
                               </dd>
                             </div>
                             <div className="flex items-center justify-between gap-3">
-                              <dt className="text-[var(--lg-ink-muted)]">{t("labDepthLabel")}</dt>
-                              <dd className="tabular-data text-[var(--lg-ink-primary)]">
+                              <dt className="text-(--lg-ink-muted)">{t("labDepthLabel")}</dt>
+                              <dd className="tabular-data text-(--lg-ink-primary)">
                                 {activeParcel.soil_lab_assay.data.depth_interval_cm}
                               </dd>
                             </div>
                             <div className="flex items-start justify-between gap-3">
-                              <dt className="shrink-0 text-[var(--lg-ink-muted)]">{t("labMethodLabel")}</dt>
-                              <dd className="text-right text-[var(--lg-ink-secondary)]">
+                              <dt className="shrink-0 text-(--lg-ink-muted)">{t("labMethodLabel")}</dt>
+                              <dd className="text-right text-(--lg-ink-secondary)">
                                 {activeParcel.soil_lab_assay.data.analytical_method}
                               </dd>
                             </div>
-                            <div className="grid grid-cols-3 gap-2 border-t border-[var(--lg-border)] pt-3">
-                              <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-2.5">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">{t("labSocLabel")}</div>
-                                <div className="tabular-data mt-0.5 text-sm font-semibold text-[var(--lg-pine)]">
+                            <div className="grid grid-cols-3 gap-2 border-t border-(--lg-border) pt-3">
+                              <div className="rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-2.5">
+                                <div className="text-[11px] text-(--lg-ink-muted)">{t("labSocLabel")}</div>
+                                <div className="tabular-data mt-0.5 text-sm font-semibold text-(--lg-pine)">
                                   {activeParcel.soil_lab_assay.data.soc_g_kg.toFixed(1)} g/kg
                                 </div>
                               </div>
-                              <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-2.5">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">{t("labPhLabel")}</div>
-                                <div className="tabular-data mt-0.5 text-sm font-semibold text-[var(--lg-ink-primary)]">
+                              <div className="rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-2.5">
+                                <div className="text-[11px] text-(--lg-ink-muted)">{t("labPhLabel")}</div>
+                                <div className="tabular-data mt-0.5 text-sm font-semibold text-(--lg-ink-primary)">
                                   {activeParcel.soil_lab_assay.data.ph_h2o.toFixed(1)}
                                 </div>
                               </div>
-                              <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-2.5">
-                                <div className="text-[11px] text-[var(--lg-ink-muted)]">{t("labPLabel")}</div>
-                                <div className="tabular-data mt-0.5 text-sm font-semibold text-[var(--lg-ink-primary)]">
+                              <div className="rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-2.5">
+                                <div className="text-[11px] text-(--lg-ink-muted)">{t("labPLabel")}</div>
+                                <div className="tabular-data mt-0.5 text-sm font-semibold text-(--lg-ink-primary)">
                                   {activeParcel.soil_lab_assay.data.available_p_mg_kg.toFixed(1)} mg/kg
                                 </div>
                               </div>
@@ -795,7 +795,7 @@ export function DemoWorkspace() {
                       <CardHeader>
                         <div className="min-w-0">
                           <CardTitle>{t("chartHeading")}</CardTitle>
-                          <p className="mt-0.5 text-xs text-[var(--lg-ink-muted)]">
+                          <p className="mt-0.5 text-xs text-(--lg-ink-muted)">
                             {t("chartSubheading")}
                           </p>
                         </div>
@@ -830,8 +830,8 @@ export function DemoWorkspace() {
                   <TabsContent value="scouting" className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Sprout className="h-4 w-4 text-[var(--lg-pine)]" strokeWidth={1.75} aria-hidden="true" />
-                        <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--lg-ink-primary)]">
+                        <Sprout className="h-4 w-4 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                        <h2 className="font-display text-base font-semibold text-(--lg-ink-primary)">
                           {t("scoutingHeading")}
                         </h2>
                       </div>
@@ -846,8 +846,8 @@ export function DemoWorkspace() {
                             <Badge variant="neutral">{log.event_type}</Badge>
                           </CardHeader>
                           <CardContent className="space-y-2 text-xs">
-                            <p className="text-sm text-[var(--lg-ink-secondary)]">{log.notes}</p>
-                            <div className="tabular-data flex flex-wrap items-center justify-between gap-2 border-t border-[var(--lg-border)] pt-2 text-[11px] text-[var(--lg-ink-muted)]">
+                            <p className="text-sm text-(--lg-ink-secondary)">{log.notes}</p>
+                            <div className="tabular-data flex flex-wrap items-center justify-between gap-2 border-t border-(--lg-border) pt-2 text-[11px] text-(--lg-ink-muted)">
                               <span>{log.observer_role}</span>
                               <span>{formatUtcTimestamp(log.occurred_at)}</span>
                             </div>

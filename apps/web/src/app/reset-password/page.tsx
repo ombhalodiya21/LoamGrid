@@ -78,7 +78,7 @@ function ResetPasswordInner() {
           </InlineAlert>
           <Link
             href="/login"
-            className="inline-flex h-11 w-full items-center justify-center rounded-[8px] bg-[var(--lg-pine)] px-5 text-sm font-medium text-[var(--lg-ink-inverse)] transition-colors duration-150 hover:bg-[var(--lg-pine-hover)]"
+            className="inline-flex h-11 w-full items-center justify-center rounded-[8px] bg-(--lg-pine) px-5 text-sm font-medium text-(--lg-ink-inverse) transition-colors duration-150 hover:bg-(--lg-pine-hover)"
           >
             {t("verifySuccessCta")}
           </Link>
@@ -124,8 +124,8 @@ function ResetPasswordInner() {
             </Button>
           </form>
 
-          <p className="text-center text-xs text-[var(--lg-ink-secondary)]">
-            <Link href="/login" className="font-semibold text-[var(--lg-pine)] hover:underline">
+          <p className="text-center text-xs text-(--lg-ink-secondary)">
+            <Link href="/login" className="font-semibold text-(--lg-pine) hover:underline">
               {t("backToSignIn")}
             </Link>
           </p>

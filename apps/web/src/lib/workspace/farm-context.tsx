@@ -36,7 +36,11 @@ export function useFarms(): FarmContextValue {
   return ctx;
 }
 
-function readStoredFarmId(): string | null {
+export function useOptionalFarms(): FarmContextValue | null {
+  return React.useContext(FarmContext);
+}
+
+export function readStoredFarmId(): string | null {
   try {
     if (typeof window === "undefined") return null;
     return window.sessionStorage.getItem(ACTIVE_FARM_STORAGE_KEY);
@@ -45,7 +49,7 @@ function readStoredFarmId(): string | null {
   }
 }
 
-function writeStoredFarmId(farmId: string | null): void {
+export function writeStoredFarmId(farmId: string | null): void {
   try {
     if (typeof window === "undefined") return;
     if (farmId) {
@@ -89,9 +93,11 @@ async function fetchFarmsSnapshot(): Promise<FarmsSnapshot> {
 
 export function FarmProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { status } = useAuth();
+  const { status, user } = useAuth();
+  const currentUserId = user?.id ?? null;
 
   const [farms, setFarms] = React.useState<FarmSummary[]>([]);
+  const [ownerUserId, setOwnerUserId] = React.useState<string | null>(null);
   const [selectedFarmId, setSelectedFarmId] = React.useState<string | null>(() =>
     readStoredFarmId(),
   );
@@ -100,6 +106,7 @@ export function FarmProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = React.useState<string | null>(null);
   const [requestId, setRequestId] = React.useState<string | null>(null);
   const mountedRef = React.useRef(true);
+  const previousUserIdRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
     mountedRef.current = true;
@@ -119,8 +126,14 @@ export function FarmProvider({ children }: { children: React.ReactNode }) {
     writeStoredFarmId(farmId);
   }, []);
 
-  const applySnapshot = React.useCallback((snapshot: FarmsSnapshot) => {
+  const applySnapshot = React.useCallback((snapshot: FarmsSnapshot, forUserId: string | null) => {
     if (!mountedRef.current) return;
+    setOwnerUserId((prevOwner) => {
+      if (prevOwner !== null && prevOwner !== forUserId) {
+        setSelectedFarmId(null);
+      }
+      return forUserId;
+    });
     setFarms(snapshot.items);
     setError(snapshot.error);
     setRequestId(snapshot.requestId);
@@ -135,32 +148,54 @@ export function FarmProvider({ children }: { children: React.ReactNode }) {
       setRequestId(null);
     }
     const snapshot = await fetchFarmsSnapshot();
-    applySnapshot(snapshot);
+    applySnapshot(snapshot, currentUserId);
     return snapshot.items;
-  }, [applySnapshot]);
+  }, [applySnapshot, currentUserId]);
 
   React.useEffect(() => {
-    if (status !== "authenticated") {
+    if (status === "unauthenticated") {
+      previousUserIdRef.current = null;
+      writeStoredFarmId(null);
       return;
     }
+
+    if (status !== "authenticated" || !currentUserId) {
+      return;
+    }
+
+    if (previousUserIdRef.current !== null && previousUserIdRef.current !== currentUserId) {
+      writeStoredFarmId(null);
+    }
+    previousUserIdRef.current = currentUserId;
+
     let cancelled = false;
     void fetchFarmsSnapshot().then((snapshot) => {
       if (!cancelled) {
-        applySnapshot(snapshot);
+        applySnapshot(snapshot, currentUserId);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [status, applySnapshot]);
+  }, [status, currentUserId, applySnapshot]);
+
+  const isCurrentUserLoaded =
+    status === "authenticated" && currentUserId !== null && ownerUserId === currentUserId;
 
   const effectiveFarms = React.useMemo(
-    () => (status === "authenticated" ? farms : []),
-    [status, farms],
+    () => (isCurrentUserLoaded ? farms : []),
+    [isCurrentUserLoaded, farms],
   );
 
+  const effectiveSelectedFarmId = isCurrentUserLoaded
+    ? selectedFarmId
+    : status === "authenticated" && ownerUserId === null
+      ? selectedFarmId
+      : null;
+
   const isLoading =
-    status === "loading" || (status === "authenticated" && (!hasLoadedOnce || refreshing));
+    status === "loading" ||
+    (status === "authenticated" && (!hasLoadedOnce || !isCurrentUserLoaded || refreshing));
 
   const activeFarm = React.useMemo(() => {
     if (effectiveFarms.length === 0) return null;
@@ -168,12 +203,12 @@ export function FarmProvider({ children }: { children: React.ReactNode }) {
       const fromRoute = effectiveFarms.find((item) => item.id === routeFarmId);
       if (fromRoute) return fromRoute;
     }
-    if (selectedFarmId) {
-      const fromSelected = effectiveFarms.find((item) => item.id === selectedFarmId);
+    if (effectiveSelectedFarmId) {
+      const fromSelected = effectiveFarms.find((item) => item.id === effectiveSelectedFarmId);
       if (fromSelected) return fromSelected;
     }
     return effectiveFarms[0] ?? null;
-  }, [effectiveFarms, routeFarmId, selectedFarmId]);
+  }, [effectiveFarms, routeFarmId, effectiveSelectedFarmId]);
 
   const activeFarmId = activeFarm?.id ?? null;
 

@@ -8,20 +8,20 @@ const buttonVariants = cva(
   [
     "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[8px] text-sm font-medium",
     "transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)]",
-    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]",
+    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)",
     "disabled:pointer-events-none disabled:opacity-55",
   ].join(" "),
   {
     variants: {
       variant: {
         primary:
-          "bg-[var(--lg-pine)] text-[var(--lg-ink-inverse)] hover:bg-[var(--lg-pine-hover)]",
+          "bg-(--lg-pine) text-(--lg-ink-inverse) hover:bg-(--lg-pine-hover)",
         secondary:
-          "border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] text-[var(--lg-ink-primary)] hover:bg-[var(--lg-surface-muted)]",
+          "border border-(--lg-border-strong) bg-(--lg-surface) text-(--lg-ink-primary) hover:bg-(--lg-surface-muted)",
         ghost:
-          "bg-transparent text-[var(--lg-ink-secondary)] hover:bg-[var(--lg-surface-muted)] hover:text-[var(--lg-ink-primary)]",
+          "bg-transparent text-(--lg-ink-secondary) hover:bg-(--lg-surface-muted) hover:text-(--lg-ink-primary)",
         destructive:
-          "bg-[var(--lg-destructive)] text-[var(--lg-ink-inverse)] hover:bg-[var(--lg-destructive-hover)]",
+          "bg-(--lg-destructive) text-(--lg-ink-inverse) hover:bg-(--lg-destructive-hover)",
       },
       size: {
         sm: "h-8 px-3 text-xs",

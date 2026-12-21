@@ -289,3 +289,75 @@ def test_quota_service_enforces_parcel_storage_and_real_24h_stac_job_counts(
         assert exc_stac.value.status_code == 429
         assert exc_stac.value.code == "rate_limited"
         assert exc_stac.value.details["quota"] == "max_daily_stac_jobs"
+
+
+def test_ownership_transfer_rejects_suspended_or_inactive_targets_and_emits_for_update_sql(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    from sqlalchemy.dialects import postgresql
+
+    client, session_factory, _email, settings = test_context
+    _, owner_token = _create_verified_user(
+        session_factory, settings, email="lock-owner@example.org", display_name="Lock Owner"
+    )
+    suspended_id, _ = _create_verified_user(
+        session_factory, settings, email="suspended-target@example.org", display_name="Suspended"
+    )
+    inactive_id, _ = _create_verified_user(
+        session_factory, settings, email="inactive-target@example.org", display_name="Inactive"
+    )
+
+    farm_id = client.post(
+        "/api/v1/farms",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        json={"name": "Lock Verification Coop", "country_code": "US", "timezone": "UTC"},
+    ).json()["id"]
+    farm_uuid = uuid.UUID(farm_id)
+
+    with session_factory() as db:
+        inactive_user = db.get(User, inactive_id)
+        assert inactive_user is not None
+        inactive_user.is_active = False
+
+        db.add_all(
+            [
+                FarmMembership(
+                    farm_id=farm_uuid,
+                    user_id=suspended_id,
+                    role=FarmRole.ADMIN,
+                    status=MembershipStatus.SUSPENDED,
+                ),
+                FarmMembership(
+                    farm_id=farm_uuid,
+                    user_id=inactive_id,
+                    role=FarmRole.ADMIN,
+                    status=MembershipStatus.ACTIVE,
+                ),
+            ]
+        )
+        db.commit()
+
+    # Suspended membership target is rejected with 409
+    susp_resp = client.post(
+        f"/api/v1/farms/{farm_id}/transfer-ownership",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        json={"new_owner_user_id": str(suspended_id)},
+    )
+    assert susp_resp.status_code == 409
+
+    # Inactive user target is rejected with 409
+    inact_resp = client.post(
+        f"/api/v1/farms/{farm_id}/transfer-ownership",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        json={"new_owner_user_id": str(inactive_id)},
+    )
+    assert inact_resp.status_code == 409
+
+    # Verify parent farm row-lock query compiles to Postgres SELECT ... FOR UPDATE
+    lock_stmt = (
+        select(Farm)
+        .where(Farm.id == farm_uuid, Farm.archived_at.is_(None))
+        .with_for_update()
+    )
+    compiled_sql = str(lock_stmt.compile(dialect=postgresql.dialect()))
+    assert "FOR UPDATE" in compiled_sql

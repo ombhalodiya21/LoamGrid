@@ -261,6 +261,22 @@ def get_farm_detail(
     return _build_farm_summary(db, farm=farm, membership=membership)
 
 
+def _lock_farm_row(db: Session, farm_id: uuid.UUID) -> Farm:
+    """Acquire a Postgres row lock on the active parent farm row before mutating state."""
+    farm = (
+        db.execute(
+            select(Farm)
+            .where(Farm.id == farm_id, Farm.archived_at.is_(None))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        .scalar_one_or_none()
+    )
+    if farm is None:
+        raise AppError(status_code=404, code="not_found", message="Farm not found.")
+    return farm
+
+
 def update_farm(
     db: Session,
     *,
@@ -272,6 +288,7 @@ def update_farm(
     ip_address: str,
 ) -> FarmSummary:
     """Update editable farm properties and record structured audit entry."""
+    farm = _lock_farm_row(db, farm.id)
     updated_fields: list[str] = []
 
     if payload.name is not None and payload.name != farm.name:
@@ -317,6 +334,7 @@ def archive_farm(
     ip_address: str,
 ) -> ArchiveFarmResponse:
     """Soft-archive a farm and revoke all pending invitations immediately."""
+    farm = _lock_farm_row(db, farm.id)
     now = datetime.now(UTC)
     farm.archived_at = now
 
@@ -417,14 +435,19 @@ def update_member(
     ip_address: str,
 ) -> FarmMemberSummary:
     """Update a farm member's role or status while guarding owner and final admin."""
-    row = db.execute(
-        select(FarmMembership, User)
-        .join(User, User.id == FarmMembership.user_id)
-        .where(
-            FarmMembership.id == member_id,
-            FarmMembership.farm_id == farm.id,
+    farm = _lock_farm_row(db, farm.id)
+    row = (
+        db.execute(
+            select(FarmMembership, User)
+            .join(User, User.id == FarmMembership.user_id)
+            .where(
+                FarmMembership.id == member_id,
+                FarmMembership.farm_id == farm.id,
+            )
+            .execution_options(populate_existing=True)
         )
-    ).one_or_none()
+        .one_or_none()
+    )
     if row is None:
         raise AppError(status_code=404, code="not_found", message="Farm member not found.")
     target_member, target_user = row
@@ -498,17 +521,45 @@ def remove_member(
     ip_address: str,
 ) -> RemoveMemberResponse:
     """Remove a farm member (admin) or leave voluntarily (self-leave), protecting owner/last admin."""
-    target_member = db.execute(
-        select(FarmMembership).where(
-            FarmMembership.id == member_id,
-            FarmMembership.farm_id == farm.id,
+    farm = _lock_farm_row(db, farm.id)
+    locked_actor_membership = (
+        db.execute(
+            select(FarmMembership)
+            .where(
+                FarmMembership.id == actor_membership.id,
+                FarmMembership.farm_id == farm.id,
+                FarmMembership.user_id == actor.id,
+            )
+            .execution_options(populate_existing=True)
         )
-    ).scalar_one_or_none()
+        .scalar_one_or_none()
+    )
+    if (
+        locked_actor_membership is None
+        or locked_actor_membership.status != MembershipStatus.ACTIVE
+    ):
+        raise AppError(
+            status_code=403,
+            code="insufficient_scope",
+            message="You do not have active membership for this farm.",
+        )
+
+    target_member = (
+        db.execute(
+            select(FarmMembership)
+            .where(
+                FarmMembership.id == member_id,
+                FarmMembership.farm_id == farm.id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        .scalar_one_or_none()
+    )
     if target_member is None:
         raise AppError(status_code=404, code="not_found", message="Farm member not found.")
 
     is_self = target_member.user_id == actor.id
-    is_admin = actor_membership.role == FarmRole.ADMIN
+    is_admin = locked_actor_membership.role == FarmRole.ADMIN
     if not is_admin and not is_self:
         raise AppError(
             status_code=403,
@@ -567,6 +618,7 @@ def transfer_ownership(
     ip_address: str,
 ) -> FarmSummary:
     """Atomically transfer farm ownership to an active verified member and promote to admin."""
+    farm = _lock_farm_row(db, farm.id)
     if actor.id != farm.owner_user_id:
         raise AppError(
             status_code=403,
@@ -581,14 +633,18 @@ def transfer_ownership(
             message="Target user is already the farm owner.",
         )
 
-    target_row = db.execute(
-        select(FarmMembership, User)
-        .join(User, User.id == FarmMembership.user_id)
-        .where(
-            FarmMembership.farm_id == farm.id,
-            FarmMembership.user_id == payload.new_owner_user_id,
+    target_row = (
+        db.execute(
+            select(FarmMembership, User)
+            .join(User, User.id == FarmMembership.user_id)
+            .where(
+                FarmMembership.farm_id == farm.id,
+                FarmMembership.user_id == payload.new_owner_user_id,
+            )
+            .execution_options(populate_existing=True)
         )
-    ).one_or_none()
+        .one_or_none()
+    )
     if target_row is None:
         raise AppError(
             status_code=409,

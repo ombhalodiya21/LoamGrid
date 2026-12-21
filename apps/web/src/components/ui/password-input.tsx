@@ -35,7 +35,7 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
           disabled={disabled}
           aria-label={toggleLabel}
           aria-pressed={visible}
-          className="absolute inset-y-1 right-1 inline-flex w-7 items-center justify-center rounded-[6px] text-[var(--lg-ink-secondary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)] hover:text-[var(--lg-ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--lg-pine)] disabled:pointer-events-none disabled:opacity-50"
+          className="absolute inset-y-1 right-1 inline-flex w-7 items-center justify-center rounded-[6px] text-(--lg-ink-secondary) transition-colors duration-150 hover:bg-(--lg-surface-muted) hover:text-(--lg-ink-primary) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--lg-pine) disabled:pointer-events-none disabled:opacity-50"
         >
           {visible ? (
             <EyeOff className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />

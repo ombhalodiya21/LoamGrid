@@ -147,7 +147,7 @@ export function CreateFarmDialog({ open, onOpenChange }: CreateFarmDialogProps) 
             if (submitting) event.preventDefault();
           }}
           className={cn(
-            "fixed top-1/2 left-1/2 z-(--lg-z-popover) max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto",
+            "fixed top-1/2 left-1/2 z-[55] max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto",
             "rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-6 shadow-(--lg-overlay-shadow)",
             "font-sans text-(--lg-ink-primary) outline-none",
           )}

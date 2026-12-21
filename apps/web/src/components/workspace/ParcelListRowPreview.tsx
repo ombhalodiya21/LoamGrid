@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 export interface ParcelListRowPreviewProps {
   name: string;
   areaHa: number;
+  areaLabel?: string;
   cropName: string;
   growthStage: string;
   previousCrop: string;
@@ -20,6 +21,7 @@ export interface ParcelListRowPreviewProps {
 export function ParcelListRowPreview({
   name,
   areaHa,
+  areaLabel,
   cropName,
   growthStage,
   previousCrop,
@@ -35,12 +37,12 @@ export function ParcelListRowPreview({
     <Tag
       {...(onClick ? { type: "button" as const, onClick } : {})}
       className={cn(
-        "w-full border-b border-[var(--lg-border)] px-3 py-2.5 text-left transition-colors duration-150",
+        "w-full border-b border-(--lg-border) px-3 py-2.5 text-left transition-colors duration-150",
         selected
-          ? "bg-[var(--lg-pine-soft)]"
-          : "bg-[var(--lg-surface)] hover:bg-[var(--lg-canvas)]",
+          ? "bg-(--lg-pine-soft)"
+          : "bg-(--lg-surface) hover:bg-(--lg-canvas)",
         onClick
-          ? "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--lg-pine)]"
+          ? "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(--lg-pine)"
           : "",
       )}
     >
@@ -52,22 +54,22 @@ export function ParcelListRowPreview({
             style={{ backgroundColor: cropColorHex }}
             className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-[rgba(20,28,22,0.25)]"
           />
-          <span className="truncate font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--lg-ink-primary)]">
+          <span className="truncate font-display text-sm font-semibold text-(--lg-ink-primary)">
             {name}
           </span>
         </div>
-        <span className="tabular-data shrink-0 text-xs font-medium text-[var(--lg-ink-primary)]">
-          {areaHa.toFixed(2)} ha
+        <span className="tabular-data shrink-0 text-xs font-medium text-(--lg-ink-primary)">
+          {areaLabel ?? `${areaHa.toFixed(2)} ha`}
         </span>
       </div>
 
       {/* Line 2: Current Crop · Stage */}
-      <div className="mt-0.5 truncate pl-4.5 text-xs text-[var(--lg-ink-secondary)]">
+      <div className="mt-0.5 truncate pl-4.5 text-xs text-(--lg-ink-secondary)">
         {cropName} · {growthStage}
       </div>
 
       {/* Line 3: Muted Previous Crop + single status dot */}
-      <div className="mt-0.5 flex items-center justify-between gap-2 pl-4.5 text-[11px] text-[var(--lg-ink-muted)]">
+      <div className="mt-0.5 flex items-center justify-between gap-2 pl-4.5 text-[11px] text-(--lg-ink-muted)">
         <span className="truncate">
           {t("prevCropPrefix")}: {previousCrop}
         </span>
@@ -76,8 +78,8 @@ export function ParcelListRowPreview({
           className={cn(
             "h-2 w-2 shrink-0 rounded-full",
             statusTone === "inspect"
-              ? "bg-[var(--lg-destructive)]"
-              : "bg-[var(--lg-meadow)]",
+              ? "bg-(--lg-destructive)"
+              : "bg-(--lg-meadow)",
           )}
         />
       </div>

@@ -35,7 +35,7 @@ function RequireAuthInner({ children }: { children: React.ReactNode }) {
         aria-label={t("checkingSession")}
         className="mx-auto max-w-4xl space-y-4 px-4 py-12 sm:px-6"
       >
-        <p className="text-xs text-[var(--lg-ink-muted)]">{t("checkingSession")}</p>
+        <p className="text-xs text-(--lg-ink-muted)">{t("checkingSession")}</p>
         <Skeleton className="h-12 w-full" />
         <Skeleton className="h-36 w-full" />
       </main>

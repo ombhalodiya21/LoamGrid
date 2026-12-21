@@ -3,6 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "scripts": {
+    "postinstall": "node -e \"const fs=require('fs');if(fs.existsSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs')){fs.mkdirSync('public',{recursive:true});fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs','public/maplibre-gl-worker.mjs');}\"",
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
@@ -11,6 +12,7 @@
     "test": "vitest run",
     "test:e2e:smoke": "playwright test e2e/layout-smoke.spec.ts",
     "test:e2e:auth": "playwright test e2e/auth-flow.spec.ts",
+    "test:e2e:farms": "playwright test e2e/farms-invite-flow.spec.ts",
     "generate:api": "openapi-typescript ../../packages/contracts/openapi.json -o src/lib/api/generated.ts"
   },
   "dependencies": {
@@ -22,13 +24,17 @@
     "clsx": "^2.1.1",
     "echarts": "^6.1.0",
     "lucide-react": "^1.93.0",
+    "maplibre-gl": "^6.23.0",
     "next": "^16.5.2",
     "next-intl": "^4.17.4",
     "openapi-fetch": "^0.17.0",
+    "pmtiles": "^4.5.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.3",
+    "terra-draw": "^1.41.0",
+    "terra-draw-maplibre-gl-adapter": "^1.5.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {

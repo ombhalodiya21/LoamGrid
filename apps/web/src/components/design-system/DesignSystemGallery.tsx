@@ -265,14 +265,14 @@ export function DesignSystemGallery() {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--lg-border)] pb-5">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-(--lg-border) pb-5">
         <div className="space-y-1">
           <LoamGridWordmark subtitle={t("subtitle")} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/status"
-            className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3.5 text-sm font-medium text-[var(--lg-ink-primary)] transition-colors duration-150 hover:bg-[var(--lg-surface-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]"
+            className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3.5 text-sm font-medium text-(--lg-ink-primary) transition-colors duration-150 hover:bg-(--lg-surface-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)"
           >
             <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             {t("backToDiagnostics")}
@@ -294,18 +294,18 @@ export function DesignSystemGallery() {
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-center gap-6">
               <div className="space-y-1.5">
-                <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
+                <div className="text-xs font-medium text-(--lg-ink-secondary)">
                   Primary Lockup (32px)
                 </div>
                 <LoamGridWordmark markSize={32} />
               </div>
               <div className="space-y-1.5">
-                <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
+                <div className="text-xs font-medium text-(--lg-ink-secondary)">
                   Compact Favicon (16px)
                 </div>
-                <div className="inline-flex items-center gap-2 rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] px-3 py-2">
+                <div className="inline-flex items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) px-3 py-2">
                   <LoamGridMark size={16} variant="compact" />
-                  <span className="tabular-data text-xs text-[var(--lg-ink-muted)]">16x16px</span>
+                  <span className="tabular-data text-xs text-(--lg-ink-muted)">16x16px</span>
                 </div>
               </div>
             </div>
@@ -330,7 +330,7 @@ export function DesignSystemGallery() {
                 <div
                   key={swatch.name}
                   style={{ backgroundColor: swatch.hex, color: swatch.text }}
-                  className="rounded-[8px] border border-[var(--lg-border)] px-3 py-2 text-xs"
+                  className="rounded-[8px] border border-(--lg-border) px-3 py-2 text-xs"
                 >
                   <div className="font-semibold">{swatch.name}</div>
                   <div className="tabular-data opacity-90">{swatch.hex}</div>
@@ -345,7 +345,7 @@ export function DesignSystemGallery() {
       <Card>
         <CardHeader>
           <CardTitle>2. Button Restraint Hierarchy &amp; Auth-Ready Form Primitives</CardTitle>
-          <span className="text-xs text-[var(--lg-ink-muted)]">
+          <span className="text-xs text-(--lg-ink-muted)">
             Max 1 solid Field Pine primary CTA per panel
           </span>
         </CardHeader>
@@ -402,7 +402,7 @@ export function DesignSystemGallery() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 border-t border-[var(--lg-border)] pt-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 border-t border-(--lg-border) pt-5 md:grid-cols-2">
             <div className="space-y-4">
               <FormField
                 label="Farm operator email"
@@ -444,7 +444,7 @@ export function DesignSystemGallery() {
         <Card>
           <CardHeader>
             <CardTitle>3. Epistemic Badges (7 States)</CardTitle>
-            <span className="text-xs text-[var(--lg-ink-muted)]">Icon + border + fill</span>
+            <span className="text-xs text-(--lg-ink-muted)">Icon + border + fill</span>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             <EpistemicBadge badge="ESTIMATED" />
@@ -460,7 +460,7 @@ export function DesignSystemGallery() {
         <Card>
           <CardHeader>
             <CardTitle>Async Job Status Pills</CardTitle>
-            <span className="text-xs text-[var(--lg-ink-muted)]">Worker lifecycle</span>
+            <span className="text-xs text-(--lg-ink-muted)">Worker lifecycle</span>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-2">
             <AsyncJobPill status="queued" />
@@ -476,95 +476,95 @@ export function DesignSystemGallery() {
       <Card>
         <CardHeader>
           <CardTitle>4. Canonical Provenance Contracts (PROVENANCE_CONTRACT.md)</CardTitle>
-          <span className="text-xs text-[var(--lg-ink-muted)]">
+          <span className="text-xs text-(--lg-ink-muted)">
             Click Method on any footer to inspect Source, Timestamps, Method &amp; Uncertainty
           </span>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface)">
             <div className="p-4">
-              <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
+              <div className="text-xs font-medium text-(--lg-ink-secondary)">
                 Sentinel-2 Canopy Water (NDMI · 20 m SWIR)
               </div>
-              <div className="tabular-data mt-1 text-2xl font-semibold text-[var(--lg-ink-primary)]">
+              <div className="tabular-data mt-1 text-2xl font-semibold text-(--lg-ink-primary)">
                 0.284
               </div>
-              <div className="tabular-data mt-1 text-xs text-[var(--lg-ink-muted)]">
+              <div className="tabular-data mt-1 text-xs text-(--lg-ink-muted)">
                 Formula: (B08 - B11) / (B08 + B11) · P10 0.172 · P90 0.368
               </div>
             </div>
             <ProvenanceStrip provenance={NDMI_PROVENANCE} />
           </div>
 
-          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface)">
             <div className="p-4">
-              <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
+              <div className="text-xs font-medium text-(--lg-ink-secondary)">
                 Cloud-Masked Sentinel-2 NDVI Overpass
               </div>
-              <div className="tabular-data mt-1 text-2xl font-semibold text-[var(--lg-badge-insufficient-text)]">
+              <div className="tabular-data mt-1 text-2xl font-semibold text-(--lg-badge-insufficient-text)">
                 UNAVAILABLE
               </div>
-              <div className="tabular-data mt-1 text-xs text-[var(--lg-ink-muted)]">
+              <div className="tabular-data mt-1 text-xs text-(--lg-ink-muted)">
                 Valid pixels 11.9% (&lt; 60.0% SCL threshold). No interpolated value.
               </div>
             </div>
             <ProvenanceStrip provenance={CLOUD_UNAVAILABLE_PROVENANCE} />
           </div>
 
-          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface)">
             <div className="p-4">
-              <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
+              <div className="text-xs font-medium text-(--lg-ink-secondary)">
                 FAO-56 Root-Zone Water Balance
               </div>
-              <div className="tabular-data mt-1 text-lg font-semibold text-[var(--lg-badge-insufficient-text)]">
+              <div className="tabular-data mt-1 text-lg font-semibold text-(--lg-badge-insufficient-text)">
                 ETc withheld · ET0 64.2 mm
               </div>
-              <div className="mt-1 text-xs text-[var(--lg-ink-muted)]">
+              <div className="mt-1 text-xs text-(--lg-ink-muted)">
                 Missing: sowing_date, kc_curve, soil AWC. Zero silent substitution.
               </div>
             </div>
             <ProvenanceStrip provenance={FAO56_INSUFFICIENT_PROVENANCE} />
           </div>
 
-          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface)">
             <div className="p-4">
-              <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
+              <div className="text-xs font-medium text-(--lg-ink-secondary)">
                 Virtual Telemetry Simulator (VWC 15 cm)
               </div>
-              <div className="tabular-data mt-1 text-2xl font-semibold text-[var(--lg-ink-primary)]">
+              <div className="tabular-data mt-1 text-2xl font-semibold text-(--lg-ink-primary)">
                 24.8%
               </div>
-              <div className="tabular-data mt-1 text-xs text-[var(--lg-ink-muted)]">
+              <div className="tabular-data mt-1 text-xs text-(--lg-ink-muted)">
                 is_simulated=true · Battery 3,620 mV · RSSI -78 dBm
               </div>
             </div>
             <ProvenanceStrip provenance={SYNTHETIC_PROVENANCE} />
           </div>
 
-          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface)">
             <div className="p-4">
-              <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
+              <div className="text-xs font-medium text-(--lg-ink-secondary)">
                 SoilGrids v2.0 Modeled Baseline (0–5 cm SOC)
               </div>
-              <div className="tabular-data mt-1 text-2xl font-semibold text-[var(--lg-ink-primary)]">
+              <div className="tabular-data mt-1 text-2xl font-semibold text-(--lg-ink-primary)">
                 8.9 g/kg
               </div>
-              <div className="tabular-data mt-1 text-xs text-[var(--lg-ink-muted)]">
+              <div className="tabular-data mt-1 text-xs text-(--lg-ink-muted)">
                 Q0.05–Q0.95: 5.4–14.2 g/kg · Never blended with lab assays
               </div>
             </div>
             <ProvenanceStrip provenance={SOILGRIDS_PROVENANCE} />
           </div>
 
-          <div className="min-w-0 overflow-hidden rounded-[12px] border border-[var(--lg-border)] bg-[var(--lg-surface)]">
+          <div className="min-w-0 overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface)">
             <div className="p-4">
-              <div className="text-xs font-medium text-[var(--lg-ink-secondary)]">
+              <div className="text-xs font-medium text-(--lg-ink-secondary)">
                 Physical Lab Soil Assay (0–15 cm SOC)
               </div>
-              <div className="tabular-data mt-1 text-2xl font-semibold text-[var(--lg-pine)]">
+              <div className="tabular-data mt-1 text-2xl font-semibold text-(--lg-pine)">
                 11.6 g/kg
               </div>
-              <div className="tabular-data mt-1 text-xs text-[var(--lg-ink-muted)]">
+              <div className="tabular-data mt-1 text-xs text-(--lg-ink-muted)">
                 Sample LG-P04-2026-01 · Walkley-Black ±0.4 g/kg
               </div>
             </div>
@@ -577,7 +577,7 @@ export function DesignSystemGallery() {
       <Card>
         <CardHeader>
           <CardTitle>5. Standardized 5-State DataPanel &amp; Cold-Wake Notice</CardTitle>
-          <span className="text-xs text-[var(--lg-ink-muted)]">Zero layout shift</span>
+          <span className="text-xs text-(--lg-ink-muted)">Zero layout shift</span>
         </CardHeader>
         <CardContent className="space-y-4">
           <ColdWakeBanner visible />
@@ -595,7 +595,7 @@ export function DesignSystemGallery() {
               staleUpdatedAt="2026-07-14T06:00:00Z"
               onRefresh={() => {}}
             >
-              <div className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3 text-xs text-[var(--lg-ink-secondary)]">
+              <div className="rounded-[8px] border border-(--lg-border) bg-(--lg-surface) p-3 text-xs text-(--lg-ink-secondary)">
                 Cached forecast remains visible while refresh runs.
               </div>
             </DataPanel>
@@ -624,7 +624,7 @@ export function DesignSystemGallery() {
           </div>
         </CardHeader>
         <CardContent className="space-y-2">
-          <p className="text-xs text-[var(--lg-ink-secondary)]">
+          <p className="text-xs text-(--lg-ink-secondary)">
             Modeled series use dashed hollow markers; measured assays use solid filled markers;
             missing days (Jul 11) render as uninterpolated gaps.
           </p>
@@ -641,7 +641,7 @@ export function DesignSystemGallery() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>7. Living-Map Palette &amp; Spectral Ramps</CardTitle>
-            <span className="tabular-data text-xs text-[var(--lg-ink-muted)]">
+            <span className="tabular-data text-xs text-(--lg-ink-muted)">
               Cluster &lt;{MAP_ZOOM_THRESHOLDS.clusterMaxZoom} · Name {MAP_ZOOM_THRESHOLDS.nameOnlyMinZoom}–{MAP_ZOOM_THRESHOLDS.nameOnlyMaxZoom} · Detail &ge;{MAP_ZOOM_THRESHOLDS.detailMinZoom}
             </span>
           </CardHeader>
@@ -656,7 +656,7 @@ export function DesignSystemGallery() {
                   {CROP_AND_FEATURE_PALETTE.map((entry) => (
                     <div
                       key={entry.key}
-                      className="flex items-center gap-2 rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-2 text-xs"
+                      className="flex items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-2 text-xs"
                     >
                       <span
                         aria-hidden="true"
@@ -667,10 +667,10 @@ export function DesignSystemGallery() {
                         className="h-5 w-5 shrink-0 rounded-[4px] border border-[rgba(20,28,22,0.3)]"
                       />
                       <div className="min-w-0">
-                        <div className="font-medium leading-snug text-[var(--lg-ink-primary)]">
+                        <div className="font-medium leading-snug text-(--lg-ink-primary)">
                           {entry.label}
                         </div>
-                        <div className="tabular-data text-[11px] text-[var(--lg-ink-muted)]">
+                        <div className="tabular-data text-[11px] text-(--lg-ink-muted)">
                           {entry.hex}
                         </div>
                       </div>
@@ -682,17 +682,17 @@ export function DesignSystemGallery() {
                 {[SPECTRAL_RAMPS.NDVI, SPECTRAL_RAMPS.NDMI, SPECTRAL_RAMPS.NDRE].map((ramp) => (
                   <div
                     key={ramp.code}
-                    className="rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-canvas)] p-3 text-xs"
+                    className="rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-3 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-[var(--lg-ink-primary)]">
+                      <span className="font-semibold text-(--lg-ink-primary)">
                         {ramp.code} — {ramp.role}
                       </span>
-                      <span className="tabular-data text-[11px] text-[var(--lg-ink-muted)]">
+                      <span className="tabular-data text-[11px] text-(--lg-ink-muted)">
                         {ramp.disclosure}
                       </span>
                     </div>
-                    <div className="mt-2 grid grid-cols-4 gap-1 overflow-hidden rounded-[6px] border border-[var(--lg-border)]">
+                    <div className="mt-2 grid grid-cols-4 gap-1 overflow-hidden rounded-[6px] border border-(--lg-border)">
                       {ramp.stops.map((stopHex) => (
                         <div
                           key={stopHex}
@@ -712,7 +712,7 @@ export function DesignSystemGallery() {
         <Card>
           <CardHeader>
             <CardTitle>Parcel Rail Row (3-Line)</CardTitle>
-            <span className="text-xs text-[var(--lg-ink-muted)]">FieldMargin density</span>
+            <span className="text-xs text-(--lg-ink-muted)">FieldMargin density</span>
           </CardHeader>
           <CardContent className="p-0">
             <div className="overflow-hidden rounded-b-[12px]">

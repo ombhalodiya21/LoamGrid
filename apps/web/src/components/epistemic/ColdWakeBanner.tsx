@@ -21,7 +21,7 @@ export function ColdWakeBanner({ visible, className }: ColdWakeBannerProps) {
       role="status"
       aria-live="polite"
       className={cn(
-        "flex items-center gap-3 rounded-[12px] border border-[var(--lg-badge-provisional-border)] bg-[var(--lg-badge-provisional-bg)] px-4 py-3 text-sm text-[var(--lg-badge-provisional-text)]",
+        "flex items-center gap-3 rounded-[12px] border border-(--lg-badge-provisional-border) bg-(--lg-badge-provisional-bg) px-4 py-3 text-sm text-(--lg-badge-provisional-text)",
         className,
       )}
     >

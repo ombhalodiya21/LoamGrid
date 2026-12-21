@@ -15,7 +15,7 @@ export const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex items-center gap-1 rounded-[8px] border border-[var(--lg-border)] bg-[var(--lg-surface-muted)] p-1",
+      "inline-flex items-center gap-1 rounded-[8px] border border-(--lg-border) bg-(--lg-surface-muted) p-1",
       className,
     )}
     {...props}
@@ -30,9 +30,9 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center rounded-[6px] px-3 py-1.5 text-xs font-medium text-[var(--lg-ink-secondary)] transition-colors duration-150",
-      "data-[state=active]:border data-[state=active]:border-[var(--lg-border)] data-[state=active]:bg-[var(--lg-surface)] data-[state=active]:text-[var(--lg-ink-primary)]",
-      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]",
+      "inline-flex items-center justify-center rounded-[6px] px-3 py-1.5 text-xs font-medium text-(--lg-ink-secondary) transition-colors duration-150",
+      "data-[state=active]:border data-[state=active]:border-(--lg-border) data-[state=active]:bg-(--lg-surface) data-[state=active]:text-(--lg-ink-primary)",
+      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)",
       className,
     )}
     {...props}
@@ -47,7 +47,7 @@ export const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "mt-3 rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lg-pine)]",
+      "mt-3 rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)",
       className,
     )}
     {...props}

@@ -34,6 +34,30 @@ export type InvitationPreviewResponse = components["schemas"]["InvitationPreview
 export type AcceptInvitationResponse = components["schemas"]["AcceptInvitationResponse"];
 export type ArchiveFarmResponse = components["schemas"]["ArchiveFarmResponse"];
 export type RemoveMemberResponse = components["schemas"]["RemoveMemberResponse"];
+export type CropPresetSummary = components["schemas"]["CropPresetSummary"];
+export type CropPresetListResponse = components["schemas"]["CropPresetListResponse"];
+export type ParcelSummary = components["schemas"]["ParcelSummary"];
+export type ParcelListResponse = components["schemas"]["ParcelListResponse"];
+export type ParcelDetailResponse = components["schemas"]["ParcelDetailResponse"];
+export type ArchiveParcelResponse = components["schemas"]["ArchiveParcelResponse"];
+export type ImportParcelsResponse = components["schemas"]["ImportParcelsResponse"];
+export type ImportFeatureError = components["schemas"]["ImportFeatureError"];
+export type GeometryProvenance = components["schemas"]["GeometryProvenance"];
+export type FarmFeatureSummary = components["schemas"]["FarmFeatureSummary"];
+export type FarmFeatureListResponse = components["schemas"]["FarmFeatureListResponse"];
+export type ArchiveFarmFeatureResponse = components["schemas"]["ArchiveFarmFeatureResponse"];
+export type SeasonBrief = components["schemas"]["SeasonBrief"];
+export type SeasonSummary = components["schemas"]["SeasonSummary"];
+export type SeasonListResponse = components["schemas"]["SeasonListResponse"];
+export type ArchiveSeasonResponse = components["schemas"]["ArchiveSeasonResponse"];
+export type GeoJsonPoint = components["schemas"]["GeoJsonPoint"];
+export type GeoJsonLineString = components["schemas"]["GeoJsonLineString"];
+export type GeoJsonPolygon = components["schemas"]["GeoJsonPolygon"];
+export type ParcelStatus = components["schemas"]["ParcelStatus"];
+export type FarmFeatureCategory = components["schemas"]["FarmFeatureCategory"];
+export type FeatureGeometryType = components["schemas"]["FeatureGeometryType"];
+export type IrrigationMethod = components["schemas"]["IrrigationMethod"];
+export type SeasonStatus = components["schemas"]["SeasonStatus"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

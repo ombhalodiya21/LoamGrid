@@ -12,20 +12,30 @@ from loamgrid_api.errors import AppError
 from loamgrid_api.schemas.farms import FarmQuotaLimits, FarmQuotaStatusResponse
 from loamgrid_core.models.farms import Farm, FarmQuota
 from loamgrid_core.models.infra import Job
+from loamgrid_core.models.parcels import Parcel
 
 
 class QuotaService:
     """Reusable per-farm resource quota queries and enforcement guards."""
 
     @staticmethod
-    def _load_quota(db: Session, farm_id: uuid.UUID) -> FarmQuota:
-        farm = db.get(Farm, farm_id)
-        if farm is None or farm.archived_at is not None:
+    def _load_quota(
+        db: Session,
+        farm_id: uuid.UUID,
+        *,
+        for_update: bool = False,
+    ) -> FarmQuota:
+        farm_stmt = select(Farm).where(Farm.id == farm_id, Farm.archived_at.is_(None))
+        if for_update:
+            farm_stmt = farm_stmt.with_for_update().execution_options(populate_existing=True)
+        farm = db.execute(farm_stmt).scalar_one_or_none()
+        if farm is None:
             raise AppError(status_code=404, code="not_found", message="Farm not found.")
 
-        quota = db.execute(
-            select(FarmQuota).where(FarmQuota.farm_id == farm_id)
-        ).scalar_one_or_none()
+        quota_stmt = select(FarmQuota).where(FarmQuota.farm_id == farm_id)
+        if for_update:
+            quota_stmt = quota_stmt.with_for_update().execution_options(populate_existing=True)
+        quota = db.execute(quota_stmt).scalar_one_or_none()
         if quota is None:
             raise AppError(
                 status_code=404,
@@ -35,14 +45,24 @@ class QuotaService:
         return quota
 
     @staticmethod
-    def _count_active_parcels(_db: Session, _farm_id: uuid.UUID) -> int:
-        # Phase 6 adds the `parcels` table; return 0 until parcels exist.
-        return 0
+    def _count_active_parcels(db: Session, farm_id: uuid.UUID) -> int:
+        count = db.execute(
+            select(func.count(Parcel.id)).where(
+                Parcel.farm_id == farm_id,
+                Parcel.archived_at.is_(None),
+            )
+        ).scalar_one()
+        return int(count or 0)
 
     @staticmethod
-    def _sum_active_parcel_area_ha(_db: Session, _farm_id: uuid.UUID) -> float:
-        # Phase 6 adds the `parcels` table; return 0.0 until parcels exist.
-        return 0.0
+    def _sum_active_parcel_area_ha(db: Session, farm_id: uuid.UUID) -> float:
+        total = db.execute(
+            select(func.coalesce(func.sum(Parcel.area_ha), 0.0)).where(
+                Parcel.farm_id == farm_id,
+                Parcel.archived_at.is_(None),
+            )
+        ).scalar_one()
+        return float(total or 0.0)
 
     @staticmethod
     def _count_daily_stac_jobs(db: Session, farm_id: uuid.UUID) -> int:
@@ -87,6 +107,7 @@ class QuotaService:
         farm_id: uuid.UUID,
         parcel_area_ha: float,
         *,
+        replacing_area_ha: float | None = None,
         current_parcels_used: int | None = None,
         current_total_area_ha: float | None = None,
     ) -> None:
@@ -98,7 +119,7 @@ class QuotaService:
                 message="Parcel area must be greater than zero.",
             )
 
-        quota = cls._load_quota(db, farm_id)
+        quota = cls._load_quota(db, farm_id, for_update=True)
         used_parcels = (
             current_parcels_used
             if current_parcels_used is not None
@@ -110,7 +131,7 @@ class QuotaService:
             else cls._sum_active_parcel_area_ha(db, farm_id)
         )
 
-        if used_parcels + 1 > quota.max_parcels:
+        if replacing_area_ha is None and used_parcels + 1 > quota.max_parcels:
             raise AppError(
                 status_code=422,
                 code="quota_exceeded",
@@ -137,7 +158,12 @@ class QuotaService:
                 },
             )
 
-        projected_area = used_area_ha + parcel_area_ha
+        base_area = (
+            max(0.0, used_area_ha - replacing_area_ha)
+            if replacing_area_ha is not None
+            else used_area_ha
+        )
+        projected_area = base_area + parcel_area_ha
         if projected_area > quota.max_total_area_ha:
             raise AppError(
                 status_code=422,
@@ -155,9 +181,73 @@ class QuotaService:
             )
 
     @classmethod
+    def assert_parcel_batch_quota(
+        cls,
+        db: Session,
+        farm_id: uuid.UUID,
+        parcel_areas_ha: list[float],
+    ) -> None:
+        """Enforce cumulative parcel count and area ceilings for a batch GeoJSON import."""
+        if not parcel_areas_ha:
+            return
+        quota = cls._load_quota(db, farm_id, for_update=True)
+        used_parcels = cls._count_active_parcels(db, farm_id)
+        used_area_ha = cls._sum_active_parcel_area_ha(db, farm_id)
+
+        if used_parcels + len(parcel_areas_ha) > quota.max_parcels:
+            raise AppError(
+                status_code=422,
+                code="quota_exceeded",
+                message=(
+                    f"Importing {len(parcel_areas_ha)} parcels would exceed farm parcel limit "
+                    f"({used_parcels + len(parcel_areas_ha)}/{quota.max_parcels})."
+                ),
+                details={
+                    "quota": "max_parcels",
+                    "limit": quota.max_parcels,
+                    "used": used_parcels,
+                    "requested": len(parcel_areas_ha),
+                },
+            )
+
+        for area_ha in parcel_areas_ha:
+            if area_ha > quota.max_parcel_area_ha:
+                raise AppError(
+                    status_code=422,
+                    code="quota_exceeded",
+                    message=(
+                        f"Parcel area ({area_ha:.2f} ha) exceeds single-parcel limit "
+                        f"({quota.max_parcel_area_ha:.2f} ha)."
+                    ),
+                    details={
+                        "quota": "max_parcel_area_ha",
+                        "limit": quota.max_parcel_area_ha,
+                        "requested": area_ha,
+                    },
+                )
+
+        batch_total_area = sum(parcel_areas_ha)
+        projected_area = used_area_ha + batch_total_area
+        if projected_area > quota.max_total_area_ha:
+            raise AppError(
+                status_code=422,
+                code="quota_exceeded",
+                message=(
+                    f"Total farm area ({projected_area:.2f} ha) would exceed limit "
+                    f"({quota.max_total_area_ha:.2f} ha)."
+                ),
+                details={
+                    "quota": "max_total_area_ha",
+                    "limit": quota.max_total_area_ha,
+                    "used": used_area_ha,
+                    "requested": batch_total_area,
+                },
+            )
+
+    @classmethod
     def assert_stac_job_quota(cls, db: Session, farm_id: uuid.UUID) -> None:
         """Enforce 24-hour rolling Sentinel-2 STAC job cap."""
-        quota = cls._load_quota(db, farm_id)
+        quota = cls._load_quota(db, farm_id, for_update=True)
         used_jobs = cls._count_daily_stac_jobs(db, farm_id)
         if used_jobs >= quota.max_daily_stac_jobs:
             raise AppError(
@@ -191,7 +281,7 @@ class QuotaService:
                 message="Requested storage increment must be non-negative.",
             )
 
-        quota = cls._load_quota(db, farm_id)
+        quota = cls._load_quota(db, farm_id, for_update=True)
         used_mb = (
             current_storage_mb
             if current_storage_mb is not None

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { apiClient, extractErrorMessage } from "@/lib/api/client";
-import { sanitizeNextPath } from "@/lib/auth/redirect";
+import { persistPostAuthNextPath, readPostAuthNextPath } from "@/lib/auth/redirect";
 import { SplitAuthLayout } from "@/components/auth/SplitAuthLayout";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -19,12 +19,23 @@ function SignupFormInner() {
   const t = useTranslations("auth");
   const searchParams = useSearchParams();
 
+  const queryNext = searchParams?.get("next");
   const nextPath = React.useMemo(
-    () => sanitizeNextPath(searchParams?.get("next"), "/app"),
-    [searchParams],
+    () => readPostAuthNextPath(queryNext, "/app"),
+    [queryNext],
   );
+  React.useEffect(() => {
+    if (queryNext) {
+      persistPostAuthNextPath(nextPath);
+    }
+  }, [queryNext, nextPath]);
+
   const loginHref =
     nextPath !== "/app" ? `/login?next=${encodeURIComponent(nextPath)}` : "/login";
+  const verifyHref =
+    nextPath !== "/app"
+      ? `/verify-email?next=${encodeURIComponent(nextPath)}`
+      : "/verify-email";
 
   const [displayName, setDisplayName] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -72,14 +83,14 @@ function SignupFormInner() {
           </InlineAlert>
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <Link
-              href="/verify-email"
-              className="text-xs font-medium text-[var(--lg-pine)] hover:underline"
+              href={verifyHref}
+              className="text-xs font-medium text-(--lg-pine) hover:underline"
             >
               {t("goToVerifyLink")}
             </Link>
             <Link
               href={loginHref}
-              className="inline-flex h-9 items-center rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-4 text-xs font-medium text-[var(--lg-ink-primary)] hover:bg-[var(--lg-surface-muted)]"
+              className="inline-flex h-9 items-center rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-4 text-xs font-medium text-(--lg-ink-primary) hover:bg-(--lg-surface-muted)"
             >
               {t("signInLink")}
             </Link>
@@ -139,9 +150,9 @@ function SignupFormInner() {
             </Button>
           </form>
 
-          <p className="text-center text-xs text-[var(--lg-ink-secondary)]">
+          <p className="text-center text-xs text-(--lg-ink-secondary)">
             {t("alreadyHaveAccount")}{" "}
-            <Link href={loginHref} className="font-semibold text-[var(--lg-pine)] hover:underline">
+            <Link href={loginHref} className="font-semibold text-(--lg-pine) hover:underline">
               {t("signInLink")}
             </Link>
           </p>

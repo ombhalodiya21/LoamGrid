@@ -148,10 +148,10 @@ export default function ProfileSettingsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div className="space-y-1">
-        <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-[-0.02em] text-[var(--lg-ink-primary)]">
+        <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-(--lg-ink-primary)">
           {t("title")}
         </h1>
-        <p className="text-sm text-[var(--lg-ink-secondary)]">{t("subtitle")}</p>
+        <p className="text-sm text-(--lg-ink-secondary)">{t("subtitle")}</p>
       </div>
 
       <DataPanel
@@ -199,7 +199,7 @@ export default function ProfileSettingsPage() {
                     setPreferredUnits(e.target.value === "imperial" ? "imperial" : "metric")
                   }
                   disabled={saving}
-                  className="h-9 w-full rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3 text-sm text-[var(--lg-ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--lg-pine)]"
+                  className="h-9 w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3 text-sm text-(--lg-ink-primary) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--lg-pine)"
                 >
                   <option value="metric">{t("unitsMetricLabel")}</option>
                   <option value="imperial">{t("unitsImperialLabel")}</option>
@@ -213,7 +213,7 @@ export default function ProfileSettingsPage() {
                     value={currencyCode}
                     onChange={(e) => setCurrencyCode(e.target.value)}
                     disabled={saving}
-                    className="tabular-data h-9 w-full rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3 text-sm text-[var(--lg-ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--lg-pine)]"
+                    className="tabular-data h-9 w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3 text-sm text-(--lg-ink-primary) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--lg-pine)"
                   >
                     {CURRENCY_OPTIONS.map((code) => (
                       <option key={code} value={code}>
@@ -229,7 +229,7 @@ export default function ProfileSettingsPage() {
                     value={locale}
                     onChange={(e) => setLocale(e.target.value)}
                     disabled={saving}
-                    className="h-9 w-full rounded-[8px] border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3 text-sm text-[var(--lg-ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--lg-pine)]"
+                    className="h-9 w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3 text-sm text-(--lg-ink-primary) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--lg-pine)"
                   >
                     <option value="en">{t("localeEnglish")}</option>
                   </select>

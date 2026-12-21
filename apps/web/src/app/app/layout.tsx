@@ -3,18 +3,36 @@
 "use client";
 
 import * as React from "react";
+import { usePathname } from "next/navigation";
 import { RequireAuth } from "@/components/auth/RequireAuth";
+import { AppLeftRail } from "@/components/workspace/AppLeftRail";
 import { AppTopBar } from "@/components/workspace/AppTopBar";
 import { FarmSwitcher } from "@/components/workspace/FarmSwitcher";
 import { FarmProvider } from "@/lib/workspace/farm-context";
 
+const FARM_WORKSPACE_RE = /^\/app\/(?:farms|parcels)\/[^/]+(?:\/.*)?$/i;
+
 export default function ProtectedAppLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isFarmWorkspace = FARM_WORKSPACE_RE.test(pathname ?? "");
+
   return (
     <RequireAuth>
       <FarmProvider>
-        <div className="min-h-screen bg-(--lg-canvas) text-(--lg-ink-primary)">
+        <div className="flex min-h-dvh flex-col bg-(--lg-canvas) text-(--lg-ink-primary)">
           <AppTopBar farmSwitcherSlot={<FarmSwitcher />} />
-          <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
+          <div className="flex min-h-[calc(100dvh-56px)] min-w-0 flex-1">
+            <AppLeftRail />
+            <main
+              className={
+                isFarmWorkspace
+                  ? "min-h-[calc(100dvh-56px)] min-w-0 flex-1 pb-16 lg:pb-0"
+                  : "mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-8 pb-24 sm:px-6 lg:pb-8"
+              }
+            >
+              {children}
+            </main>
+          </div>
         </div>
       </FarmProvider>
     </RequireAuth>
