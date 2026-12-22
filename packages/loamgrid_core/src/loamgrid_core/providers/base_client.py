@@ -7,11 +7,12 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeVar
 
 import httpx
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
+from loamgrid_core.models.infra import CircuitState
 from loamgrid_core.providers.cache_service import ProviderCacheService
 from loamgrid_core.providers.circuit_breaker import (
     PostgresCircuitBreaker,
@@ -21,11 +22,12 @@ from loamgrid_core.providers.errors import (
     ProviderCircuitOpenError,
     ProviderRateLimitError,
     ProviderUnavailableError,
-    sanitize_error_message,
+    sanitize_provider_error,
 )
 from loamgrid_core.providers.policies import ProviderPolicy
 
 RETRYABLE_STATUS_CODES = frozenset({429, 502, 503, 504})
+_T = TypeVar("_T")
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +107,115 @@ class BaseProviderClient:
     def __exit__(self, *_args: object) -> None:
         self.close()
 
+    def _run_db_tx(
+        self,
+        db_target: Session | sessionmaker[Session],
+        fn: Callable[[Session], _T],
+    ) -> _T:
+        """Execute a short DB unit of work and commit/release before any network I/O or sleep."""
+        if isinstance(db_target, Session):
+            try:
+                result = fn(db_target)
+                if db_target.in_transaction():
+                    db_target.commit()
+                return result
+            except Exception:
+                if db_target.in_transaction():
+                    db_target.rollback()
+                raise
+
+        with db_target() as session:
+            try:
+                result = fn(session)
+                if session.in_transaction():
+                    session.commit()
+                return result
+            except Exception:
+                if session.in_transaction():
+                    session.rollback()
+                raise
+
+    def _record_failure_tx(
+        self,
+        db_target: Session | sessionmaker[Session],
+        *,
+        error_code: str,
+        error_message: str,
+    ) -> None:
+        def _op(session: Session) -> None:
+            self._circuit_breaker.record_failure(
+                session,
+                self.policy.provider,
+                error_code=error_code,
+                error_message=error_message,
+                policy=self.policy,
+                commit=True,
+            )
+
+        self._run_db_tx(db_target, _op)
+
+    def _record_success_tx(
+        self,
+        db_target: Session | sessionmaker[Session],
+    ) -> None:
+        def _op(session: Session) -> None:
+            self._circuit_breaker.record_success(
+                session,
+                self.policy.provider,
+                policy=self.policy,
+                commit=True,
+            )
+
+        self._run_db_tx(db_target, _op)
+
+    def _persist_success_tx(
+        self,
+        db_target: Session | sessionmaker[Session],
+        *,
+        cache_key: str,
+        payload: dict[str, Any],
+        status_code: int,
+        ttl_seconds: int,
+        method: str,
+        fetched_at: datetime,
+    ) -> None:
+        def _op(session: Session) -> None:
+            self._cache_service.set_cached(
+                session,
+                cache_key=cache_key,
+                provider=self.policy.provider,
+                payload=payload,
+                status_code=status_code,
+                ttl_seconds=ttl_seconds,
+                metadata_json={"method": method.upper()},
+                now=fetched_at,
+                commit=False,
+            )
+            self._circuit_breaker.record_success(
+                session,
+                self.policy.provider,
+                policy=self.policy,
+                commit=True,
+            )
+
+        self._run_db_tx(db_target, _op)
+
+    def _release_half_open_tx(
+        self,
+        db_target: Session | sessionmaker[Session],
+        *,
+        cooldown_seconds: int,
+    ) -> None:
+        def _op(session: Session) -> None:
+            self._circuit_breaker.release_half_open_probe(
+                session,
+                self.policy.provider,
+                cooldown_seconds=cooldown_seconds,
+                commit=True,
+            )
+
+        self._run_db_tx(db_target, _op)
+
     def _compute_retry_delay(
         self,
         attempt: int,
@@ -123,18 +234,21 @@ class BaseProviderClient:
 
     def _try_stale_fallback(
         self,
-        db: Session,
+        db_target: Session | sessionmaker[Session],
         cache_key: str,
         reason: str,
         exc: ProviderUnavailableError,
         now: datetime,
     ) -> ProviderFetchResult:
         if self.policy.allow_stale_on_error:
-            stale = self._cache_service.get_cached(
-                db,
-                cache_key,
-                allow_stale=True,
-                now=now,
+            stale = self._run_db_tx(
+                db_target,
+                lambda s: self._cache_service.get_cached(
+                    s,
+                    cache_key,
+                    allow_stale=True,
+                    now=now,
+                ),
             )
             if stale.hit and stale.payload is not None:
                 return ProviderFetchResult(
@@ -150,8 +264,9 @@ class BaseProviderClient:
 
     def fetch_json(
         self,
-        db: Session,
+        db: Session | sessionmaker[Session] | None = None,
         *,
+        session_factory: sessionmaker[Session] | None = None,
         cache_key: str,
         method: str = "GET",
         url: str,
@@ -160,10 +275,17 @@ class BaseProviderClient:
         ttl_seconds: int | None = None,
         force_refresh: bool = False,
     ) -> ProviderFetchResult:
-        """Fetch JSON with fresh cache, circuit breaker, fair-use rate cap, retries, and stale fallback."""
+        """Fetch JSON with short DB transactions released before any httpx I/O or sleep."""
+        db_target = session_factory if session_factory is not None else db
+        if db_target is None:
+            raise ValueError("Either db Session or session_factory must be provided.")
+
         now = self._now_fn()
         if not force_refresh:
-            cached = self._cache_service.get_cached(db, cache_key, allow_stale=False, now=now)
+            cached = self._run_db_tx(
+                db_target,
+                lambda s: self._cache_service.get_cached(s, cache_key, allow_stale=False, now=now),
+            )
             if cached.hit and cached.payload is not None:
                 return ProviderFetchResult(
                     data=cached.payload,
@@ -175,28 +297,47 @@ class BaseProviderClient:
                 )
 
         try:
-            self._circuit_breaker.before_request(
-                db,
-                self.policy.provider,
-                policy=self.policy,
+            circuit_row = self._run_db_tx(
+                db_target,
+                lambda s: self._circuit_breaker.before_request(
+                    s,
+                    self.policy.provider,
+                    policy=self.policy,
+                    commit=True,
+                ),
             )
         except ProviderCircuitOpenError as exc:
-            return self._try_stale_fallback(db, cache_key, "circuit_open", exc, now)
+            return self._try_stale_fallback(db_target, cache_key, "circuit_open", exc, now)
 
+        holding_half_open_probe = circuit_row.state == CircuitState.HALF_OPEN
         resolved_ttl = ttl_seconds if ttl_seconds is not None else self.policy.default_ttl_seconds
         last_error_code = "provider_error"
-        last_error_message = f"Upstream provider {self.policy.provider!r} failed."
+        last_error_message = sanitize_provider_error(
+            f"Upstream provider {self.policy.provider!r} failed."
+        )
         last_retry_after: int | None = None
 
         for attempt in range(self.policy.max_retries + 1):
             try:
-                self._rate_limiter.acquire_rate_slot(
-                    db,
-                    self.policy.provider,
-                    self.policy.max_calls_per_minute,
+                self._run_db_tx(
+                    db_target,
+                    lambda s: self._rate_limiter.acquire_rate_slot(
+                        s,
+                        self.policy.provider,
+                        self.policy.max_calls_per_minute,
+                        commit=True,
+                    ),
                 )
             except ProviderRateLimitError as exc:
-                return self._try_stale_fallback(db, cache_key, "rate_limited", exc, now)
+                if holding_half_open_probe and attempt == 0:
+                    self._release_half_open_tx(
+                        db_target,
+                        cooldown_seconds=min(
+                            self.policy.cooldown_seconds,
+                            exc.retry_after_seconds or 15,
+                        ),
+                    )
+                return self._try_stale_fallback(db_target, cache_key, "rate_limited", exc, now)
 
             try:
                 response = self._client.request(
@@ -207,81 +348,75 @@ class BaseProviderClient:
                 )
             except httpx.TimeoutException as exc:
                 last_error_code = "timeout"
-                last_error_message = f"{type(exc).__name__}: request to {self.policy.provider} timed out."
+                last_error_message = sanitize_provider_error(
+                    f"{type(exc).__name__}: request to {self.policy.provider} timed out."
+                )
                 if attempt < self.policy.max_retries:
                     self._sleep_fn(self._compute_retry_delay(attempt))
                     continue
-                self._circuit_breaker.record_failure(
-                    db,
-                    self.policy.provider,
+                self._record_failure_tx(
+                    db_target,
                     error_code=last_error_code,
                     error_message=last_error_message,
-                    policy=self.policy,
                 )
                 err = ProviderUnavailableError(
                     provider=self.policy.provider,
                     error_code=last_error_code,
                     message=last_error_message,
                 )
-                return self._try_stale_fallback(db, cache_key, last_error_code, err, now)
+                return self._try_stale_fallback(db_target, cache_key, last_error_code, err, now)
             except httpx.TransportError as exc:
                 last_error_code = "transport_error"
-                last_error_message = f"{type(exc).__name__}: transport failure contacting {self.policy.provider}."
+                last_error_message = sanitize_provider_error(
+                    f"{type(exc).__name__}: transport failure contacting {self.policy.provider}."
+                )
                 if attempt < self.policy.max_retries:
                     self._sleep_fn(self._compute_retry_delay(attempt))
                     continue
-                self._circuit_breaker.record_failure(
-                    db,
-                    self.policy.provider,
+                self._record_failure_tx(
+                    db_target,
                     error_code=last_error_code,
                     error_message=last_error_message,
-                    policy=self.policy,
                 )
                 err = ProviderUnavailableError(
                     provider=self.policy.provider,
                     error_code=last_error_code,
                     message=last_error_message,
                 )
-                return self._try_stale_fallback(db, cache_key, last_error_code, err, now)
+                return self._try_stale_fallback(db_target, cache_key, last_error_code, err, now)
 
             if 200 <= response.status_code < 300:
                 try:
                     parsed = response.json()
                 except ValueError:
                     last_error_code = "invalid_json"
-                    last_error_message = f"Provider {self.policy.provider} returned invalid JSON."
-                    self._circuit_breaker.record_failure(
-                        db,
-                        self.policy.provider,
+                    last_error_message = sanitize_provider_error(
+                        f"Provider {self.policy.provider} returned invalid JSON."
+                    )
+                    self._record_failure_tx(
+                        db_target,
                         error_code=last_error_code,
                         error_message=last_error_message,
-                        policy=self.policy,
                     )
                     err = ProviderUnavailableError(
                         provider=self.policy.provider,
                         error_code=last_error_code,
                         message=last_error_message,
                     )
-                    return self._try_stale_fallback(db, cache_key, last_error_code, err, now)
+                    return self._try_stale_fallback(db_target, cache_key, last_error_code, err, now)
 
                 if not isinstance(parsed, dict):
                     parsed = {"items": parsed}
 
                 fetched_at = self._now_fn()
-                self._cache_service.set_cached(
-                    db,
+                self._persist_success_tx(
+                    db_target,
                     cache_key=cache_key,
-                    provider=self.policy.provider,
                     payload=parsed,
                     status_code=response.status_code,
                     ttl_seconds=resolved_ttl,
-                    metadata_json={"method": method.upper()},
-                    now=fetched_at,
-                )
-                self._circuit_breaker.record_success(
-                    db,
-                    self.policy.provider,
-                    policy=self.policy,
+                    method=method,
+                    fetched_at=fetched_at,
                 )
                 return ProviderFetchResult(
                     data=parsed,
@@ -299,8 +434,10 @@ class BaseProviderClient:
             )
             last_retry_after = int(parsed_ra) if parsed_ra is not None else None
             last_error_code = f"http_{response.status_code}"
-            last_error_message = sanitize_error_message(
-                f"Provider {self.policy.provider} returned HTTP {response.status_code}."
+            last_error_message = sanitize_provider_error(
+                f"Provider {self.policy.provider} returned HTTP {response.status_code}: "
+                f"{response.text[:300]}",
+                max_len=240,
             )
 
             if response.status_code in RETRYABLE_STATUS_CODES and attempt < self.policy.max_retries:
@@ -308,20 +445,20 @@ class BaseProviderClient:
                 continue
 
             if response.status_code == 429 or response.status_code >= 500:
-                self._circuit_breaker.record_failure(
-                    db,
-                    self.policy.provider,
+                self._record_failure_tx(
+                    db_target,
                     error_code=last_error_code,
                     error_message=last_error_message,
-                    policy=self.policy,
                 )
+            elif holding_half_open_probe:
+                self._record_success_tx(db_target)
             err = ProviderUnavailableError(
                 provider=self.policy.provider,
                 error_code=last_error_code,
                 message=last_error_message,
                 retry_after_seconds=last_retry_after,
             )
-            return self._try_stale_fallback(db, cache_key, last_error_code, err, now)
+            return self._try_stale_fallback(db_target, cache_key, last_error_code, err, now)
 
         # Unreachable fallback guard
         err = ProviderUnavailableError(
@@ -330,4 +467,4 @@ class BaseProviderClient:
             message=last_error_message,
             retry_after_seconds=last_retry_after,
         )
-        return self._try_stale_fallback(db, cache_key, last_error_code, err, now)
+        return self._try_stale_fallback(db_target, cache_key, last_error_code, err, now)

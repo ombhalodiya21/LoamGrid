@@ -14,6 +14,11 @@ from loamgrid_core.providers.errors import (
     ProviderRateLimitError,
     ProviderUnavailableError,
     sanitize_error_message,
+    sanitize_provider_error,
+)
+from loamgrid_core.providers.maintenance import (
+    ProviderMaintenanceResult,
+    prune_expired_provider_records,
 )
 from loamgrid_core.providers.policies import (
     DEFAULT_PROVIDER_POLICIES,
@@ -33,11 +38,14 @@ __all__ = [
     "ProviderCircuitOpenError",
     "ProviderError",
     "ProviderFetchResult",
+    "ProviderMaintenanceResult",
     "ProviderPolicy",
     "ProviderRateLimitError",
     "ProviderUnavailableError",
     "get_provider_policy",
+    "prune_expired_provider_records",
     "sanitize_error_message",
+    "sanitize_provider_error",
     "soilgrids_cache_key",
     "stac_discovery_cache_key",
     "weather_cache_key",

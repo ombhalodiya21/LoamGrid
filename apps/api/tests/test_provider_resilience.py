@@ -6,10 +6,12 @@ from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
+from sqlalchemy import select
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session, sessionmaker
 
 from loamgrid_core.config import Settings
-from loamgrid_core.models.infra import CircuitState, ProviderCircuit
+from loamgrid_core.models.infra import CircuitState, ProviderCache, ProviderCircuit, ProviderRateWindow
 from loamgrid_core.providers import (
     BaseProviderClient,
     PostgresCircuitBreaker,
@@ -20,7 +22,9 @@ from loamgrid_core.providers import (
     ProviderRateLimitError,
     ProviderUnavailableError,
     get_provider_policy,
+    prune_expired_provider_records,
     sanitize_error_message,
+    sanitize_provider_error,
     soilgrids_cache_key,
     stac_discovery_cache_key,
     weather_cache_key,
@@ -319,3 +323,200 @@ def test_circuit_error_sanitization_strips_tokens_and_query_strings(
         assert row.last_error_message is not None
         assert "secret123" not in row.last_error_message
         assert "tok_abc" not in row.last_error_message
+
+
+def test_half_open_single_probe_guard_blocks_concurrent_callers_until_settled_or_timed_out(
+    test_context: tuple[object, sessionmaker[Session], object, Settings],
+) -> None:
+    _client, session_factory, _email, _settings = test_context
+    clock = [datetime(2026, 12, 22, 10, 0, 0, tzinfo=UTC)]
+    breaker = PostgresCircuitBreaker(now_fn=lambda: clock[0])
+    policy = ProviderPolicy(
+        provider="open_meteo",
+        failure_threshold=1,
+        cooldown_seconds=60,
+        half_open_probe_timeout_seconds=30,
+    )
+
+    with session_factory() as db:
+        breaker.record_failure(
+            db,
+            "open_meteo",
+            error_code="http_503",
+            error_message="down",
+            policy=policy,
+        )
+        # Advance past cooldown_until -> first caller transitions OPEN -> HALF_OPEN
+        clock[0] = clock[0] + timedelta(seconds=61)
+        probing_row = breaker.before_request(db, "open_meteo", policy=policy)
+        assert probing_row.state == CircuitState.HALF_OPEN
+
+        # Second caller arriving while probe is active is rejected with ProviderCircuitOpenError
+        clock[0] = clock[0] + timedelta(seconds=5)
+        with pytest.raises(ProviderCircuitOpenError) as exc:
+            breaker.before_request(db, "open_meteo", policy=policy)
+        assert exc.value.retry_after_seconds is not None
+        assert exc.value.retry_after_seconds >= 1
+
+        # If the first probe crashes and probe timeout (30s) expires, another caller may probe
+        clock[0] = clock[0] + timedelta(seconds=26)
+        reclaimed_row = breaker.before_request(db, "open_meteo", policy=policy)
+        assert reclaimed_row.state == CircuitState.HALF_OPEN
+
+    # Verify Postgres FOR UPDATE row lock compiles cleanly
+    lock_stmt = (
+        select(ProviderCircuit)
+        .where(ProviderCircuit.provider == "open_meteo")
+        .with_for_update()
+    )
+    assert "FOR UPDATE" in str(lock_stmt.compile(dialect=postgresql.dialect()))
+
+
+def test_base_client_releases_db_transactions_before_http_and_closes_httpx(
+    test_context: tuple[object, sessionmaker[Session], object, Settings],
+) -> None:
+    _client, session_factory, _email, _settings = test_context
+    active_sessions: list[Session] = []
+    tx_states_during_http: list[bool] = []
+    tx_states_during_sleep: list[bool] = []
+    attempts = 0
+
+    def tracked_session_factory() -> Session:
+        s = session_factory()
+        active_sessions.append(s)
+        return s
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        tx_states_during_http.append(any(s.in_transaction() for s in active_sessions))
+        if attempts == 1:
+            return httpx.Response(503, text="busy")
+        return httpx.Response(200, json={"ok": True})
+
+    def sleep_probe(_secs: float) -> None:
+        tx_states_during_sleep.append(any(s.in_transaction() for s in active_sessions))
+
+    policy = ProviderPolicy(
+        provider="open_meteo",
+        max_retries=1,
+        base_backoff_s=0.1,
+        max_backoff_s=0.5,
+        max_calls_per_minute=30,
+    )
+
+    with BaseProviderClient(
+        policy,
+        transport=httpx.MockTransport(handler),
+        sleep_fn=sleep_probe,
+        rng_fn=lambda: 0.5,
+    ) as client:
+        res = client.fetch_json(
+            session_factory=tracked_session_factory,  # type: ignore[arg-type]
+            cache_key="weather:tx_isolation:1",
+            url="https://api.open-meteo.test/v1/forecast",
+        )
+        assert res.data == {"ok": True}
+        assert client._client.is_closed is False
+
+    assert client._client.is_closed is True
+    assert tx_states_during_http == [False, False]
+    assert tx_states_during_sleep == [False]
+
+
+def test_sanitize_provider_error_bounds_1000_char_html_with_secrets() -> None:
+    html_payload = (
+        "<html>\n<body>\n<h1>502 Bad Gateway</h1>\n"
+        "<p>Request to https://user:pw@api.example.com/v1/data?api_key=secret123&mode=full "
+        "failed with Bearer my_secret_bearer_token_999</p>\n"
+        + ("<div>noisy stack line</div>\n" * 40)
+        + "</body></html>"
+    )
+    assert len(html_payload) > 1000
+    sanitized = sanitize_provider_error(html_payload, max_len=240)
+    assert len(sanitized) <= 240
+    assert "\n" not in sanitized
+    assert "secret123" not in sanitized
+    assert "?api_key" not in sanitized
+    assert "my_secret_bearer_token_999" not in sanitized
+    assert "user:pw" not in sanitized
+
+
+def test_prune_expired_provider_records_preserves_fresh_and_grace_period_rows(
+    test_context: tuple[object, sessionmaker[Session], object, Settings],
+) -> None:
+    _client, session_factory, _email, _settings = test_context
+    now = datetime(2026, 12, 22, 12, 0, 0, tzinfo=UTC)
+    cache_svc = ProviderCacheService(now_fn=lambda: now)
+
+    with session_factory() as db:
+        # 1) Fresh entry (expires in +2h) -> keep
+        cache_svc.set_cached(
+            db,
+            cache_key="cache:fresh",
+            provider="open_meteo",
+            payload={"fresh": True},
+            status_code=200,
+            ttl_seconds=7200,
+            now=now,
+        )
+        # 2) Expired 3 days ago (inside 14-day stale-while-error grace window) -> keep
+        db.add(
+            ProviderCache(
+                cache_key="cache:stale_grace",
+                provider="nasa_power",
+                payload={"grace": True},
+                status_code=200,
+                fetched_at=now - timedelta(days=4),
+                expires_at=now - timedelta(days=3),
+                metadata_json={},
+            )
+        )
+        # 3) Expired 15 days ago (past 14-day grace window) -> delete
+        db.add(
+            ProviderCache(
+                cache_key="cache:expired_old",
+                provider="soilgrids",
+                payload={"old": True},
+                status_code=200,
+                fetched_at=now - timedelta(days=20),
+                expires_at=now - timedelta(days=15),
+                metadata_json={},
+            )
+        )
+        # 4) Rate windows: 1 recent (2h ago -> keep), 1 old (26h ago -> delete)
+        db.add_all(
+            [
+                ProviderRateWindow(
+                    provider="soilgrids",
+                    window_start=now - timedelta(hours=2),
+                    request_count=3,
+                    updated_at=now - timedelta(hours=2),
+                ),
+                ProviderRateWindow(
+                    provider="soilgrids",
+                    window_start=now - timedelta(hours=26),
+                    request_count=5,
+                    updated_at=now - timedelta(hours=26),
+                ),
+            ]
+        )
+        db.commit()
+
+        pruned = prune_expired_provider_records(
+            db,
+            stale_grace_days=14,
+            rate_window_retention_hours=24,
+            now=now,
+        )
+        assert pruned.cache_rows_deleted == 1
+        assert pruned.rate_windows_deleted == 1
+
+        remaining_keys = {
+            row.cache_key for row in db.execute(select(ProviderCache)).scalars().all()
+        }
+        assert remaining_keys == {"cache:fresh", "cache:stale_grace"}
+
+        remaining_windows = list(db.execute(select(ProviderRateWindow)).scalars().all())
+        assert len(remaining_windows) == 1
+        assert remaining_windows[0].request_count == 3

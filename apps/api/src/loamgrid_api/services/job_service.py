@@ -71,10 +71,6 @@ def job_to_response(job: Job) -> JobResponse:
     )
 
 
-def _is_stac_job_type(job_type: str) -> bool:
-    return job_type == "enrichment.satellite_discovery" or job_type.startswith("satellite.")
-
-
 def enqueue_parcel_enrichment_jobs(
     db: Session,
     *,
@@ -225,6 +221,19 @@ def retry_job_for_user(
 
     authorize_farm_access(db, actor.id, job.farm_id, FarmPermission.ANALYSIS_TRIGGER)
 
+    if job.resource_type == "parcel" and job.resource_id is not None:
+        parcel = db.execute(
+            select(Parcel)
+            .where(Parcel.id == job.resource_id, Parcel.archived_at.is_(None))
+            .limit(1)
+        ).scalar_one_or_none()
+        if parcel is None:
+            raise AppError(
+                status_code=404,
+                code="not_found",
+                message="Parcel not found.",
+            )
+
     if job.status not in (JobStatus.FAILED, JobStatus.DEAD_LETTER):
         raise AppError(
             status_code=409,
@@ -254,7 +263,7 @@ def retry_job_for_user(
                 details={"active_job_id": str(active_conflict)},
             )
 
-    if _is_stac_job_type(job.job_type):
+    if QuotaService.is_stac_job_type(job.job_type):
         QuotaService.assert_stac_job_quota(db, job.farm_id)
 
     now = datetime.now(UTC)

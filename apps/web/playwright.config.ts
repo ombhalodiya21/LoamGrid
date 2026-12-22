@@ -6,7 +6,8 @@ const isLiveStackFlow = process.argv.some(
   (arg) =>
     arg.includes("auth-flow") ||
     arg.includes("farms-invite-flow") ||
-    arg.includes("parcels-map-flow"),
+    arg.includes("parcels-map-flow") ||
+    arg.includes("enrichment-flow"),
 );
 const baseURL =
   process.env.PLAYWRIGHT_BASE_URL ||

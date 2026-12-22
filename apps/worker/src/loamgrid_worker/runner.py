@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -18,18 +20,24 @@ from loamgrid_core.models.infra import Job, JobStatus
 from loamgrid_core.providers.errors import (
     ProviderRateLimitError,
     ProviderUnavailableError,
-    sanitize_error_message,
+    sanitize_provider_error,
+)
+from loamgrid_core.providers.maintenance import (
+    ProviderMaintenanceResult,
+    prune_expired_provider_records,
 )
 from loamgrid_worker.handlers.enrichment_stubs import (
     handle_enrichment_satellite_discovery,
     handle_enrichment_soil_baseline,
     handle_enrichment_weather_sync,
 )
+from loamgrid_worker.handlers.registry import validate_job_payload
 from loamgrid_worker.handlers.system import handle_noop_health
 
 logger = logging.getLogger(__name__)
 
 JobHandler = Callable[[Job, "WorkerContext"], dict[str, Any]]
+MIN_RETRY_BACKOFF_SECONDS = 10
 
 
 class UnknownJobTypeError(RuntimeError):
@@ -37,7 +45,7 @@ class UnknownJobTypeError(RuntimeError):
 
 
 class PermanentJobError(RuntimeError):
-    """Raised when a job cannot succeed on retry (e.g., archived resource)."""
+    """Raised when a job cannot succeed on retry (e.g., archived resource or bad payload)."""
 
     def __init__(self, *, error_code: str, message: str) -> None:
         super().__init__(message)
@@ -73,8 +81,8 @@ class WorkerContext:
 
 
 def compute_backoff_seconds(attempts: int) -> int:
-    """Compute exponential retry delay: 2^attempts * 30s."""
-    return int((2 ** max(1, attempts)) * 30)
+    """Compute exponential retry delay strictly in the future (>= 10s): 2^attempts * 30s."""
+    return max(MIN_RETRY_BACKOFF_SECONDS, int((2 ** max(1, attempts)) * 30))
 
 
 class JobRunner:
@@ -117,8 +125,9 @@ class JobRunner:
             stale_jobs = list(session.execute(stmt).scalars().all())
             for job in stale_jobs:
                 job.error_code = "worker_timeout_reclaimed"
-                job.error_message = (
-                    f"Job exceeded stale timeout ({timeout_s}s) while in running state."
+                job.error_message = sanitize_provider_error(
+                    f"Job exceeded stale timeout ({timeout_s}s) while in running state.",
+                    max_len=240,
                 )
                 if job.attempts >= job.max_attempts:
                     job.status = JobStatus.DEAD_LETTER
@@ -174,7 +183,7 @@ class JobRunner:
             return job
 
     def process_next(self) -> bool:
-        """Claim a job, run its handler outside any DB transaction, then persist outcome."""
+        """Claim a job, validate payload, run handler outside DB locks, and persist outcome."""
         claimed = self.claim_next_job()
         if claimed is None:
             return False
@@ -187,6 +196,16 @@ class JobRunner:
                 raise UnknownJobTypeError(
                     f"No handler registered for job_type={claimed.job_type!r}"
                 )
+            try:
+                validate_job_payload(claimed.job_type, claimed.payload)
+            except ValidationError as exc:
+                raise PermanentJobError(
+                    error_code="invalid_job_payload",
+                    message=sanitize_provider_error(
+                        f"Invalid payload for {claimed.job_type}: {exc}",
+                        max_len=240,
+                    ),
+                ) from exc
             result = handler(claimed, self.context)
         except PermanentJobError as exc:
             with self.session_factory() as session:
@@ -197,7 +216,7 @@ class JobRunner:
                     failed_job.stage_label = "failed"
                     failed_job.finished_at = now
                     failed_job.error_code = exc.error_code[:128]
-                    failed_job.error_message = sanitize_error_message(exc.message, max_len=2000)
+                    failed_job.error_message = sanitize_provider_error(exc.message, max_len=240)
                     logger.warning(
                         "Job %s (%s) permanently failed (%s)",
                         failed_job.id,
@@ -216,7 +235,7 @@ class JobRunner:
                         if isinstance(exc, ProviderRateLimitError)
                         else "provider_unavailable"
                     )
-                    failed_job.error_message = sanitize_error_message(exc.message, max_len=2000)
+                    failed_job.error_message = sanitize_provider_error(exc.message, max_len=240)
                     if failed_job.attempts >= failed_job.max_attempts:
                         failed_job.status = JobStatus.DEAD_LETTER
                         failed_job.stage_label = "dead_letter"
@@ -230,6 +249,7 @@ class JobRunner:
                         )
                     else:
                         backoff_s = max(
+                            MIN_RETRY_BACKOFF_SECONDS,
                             compute_backoff_seconds(failed_job.attempts),
                             exc.retry_after_seconds or 0,
                         )
@@ -251,7 +271,7 @@ class JobRunner:
                 if failed_job is not None:
                     now = datetime.now(UTC)
                     failed_job.error_code = type(exc).__name__
-                    failed_job.error_message = sanitize_error_message(str(exc), max_len=2000)
+                    failed_job.error_message = sanitize_provider_error(exc, max_len=240)
                     if failed_job.attempts >= failed_job.max_attempts:
                         failed_job.status = JobStatus.DEAD_LETTER
                         failed_job.stage_label = "dead_letter"
@@ -264,7 +284,10 @@ class JobRunner:
                             type(exc).__name__,
                         )
                     else:
-                        backoff_s = compute_backoff_seconds(failed_job.attempts)
+                        backoff_s = max(
+                            MIN_RETRY_BACKOFF_SECONDS,
+                            compute_backoff_seconds(failed_job.attempts),
+                        )
                         failed_job.status = JobStatus.QUEUED
                         failed_job.stage_label = "retry_scheduled"
                         failed_job.available_at = now + timedelta(seconds=backoff_s)
@@ -298,11 +321,47 @@ class JobRunner:
                 )
         return True
 
-    def drain(self, *, max_jobs: int = 50) -> int:
-        """Reclaim stale jobs, then drain up to max_jobs queued jobs."""
+    def prune_provider_records(
+        self,
+        *,
+        stale_grace_days: int = 14,
+        rate_window_retention_hours: int = 24,
+    ) -> ProviderMaintenanceResult:
+        """Prune expired provider_cache rows past grace window and old rate windows."""
+        with self.session_factory() as session:
+            return prune_expired_provider_records(
+                session,
+                stale_grace_days=stale_grace_days,
+                rate_window_retention_hours=rate_window_retention_hours,
+                commit=True,
+            )
+
+    def drain(
+        self,
+        *,
+        max_jobs: int = 50,
+        max_runtime_seconds: float | None = 240.0,
+        monotonic_fn: Callable[[], float] | None = None,
+    ) -> int:
+        """Reclaim stale jobs, then drain up to max_jobs within max_runtime_seconds."""
+        clock = monotonic_fn or time.monotonic
+        start_time = clock()
+        deadline = (
+            start_time + max_runtime_seconds
+            if max_runtime_seconds is not None and max_runtime_seconds > 0
+            else None
+        )
+
         self.reclaim_stale_jobs()
         processed = 0
         while processed < max_jobs:
+            if deadline is not None and clock() >= deadline:
+                logger.warning(
+                    "Worker drain reached max_runtime_seconds=%ss after %s job(s); exiting cleanly",
+                    max_runtime_seconds,
+                    processed,
+                )
+                break
             if not self.process_next():
                 break
             processed += 1

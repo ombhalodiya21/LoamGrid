@@ -316,3 +316,121 @@ def test_archived_parcel_marks_job_failed_without_retries(
         assert finished.status == JobStatus.FAILED
         assert finished.attempts == 1
         assert finished.error_code == "resource_archived"
+
+
+def test_invalid_job_payload_fails_permanently_without_retries(
+    worker_db: tuple[sessionmaker[Session], Settings],
+) -> None:
+    session_factory, settings = worker_db
+    farm_id, parcel_id = _seed_parcel(session_factory)
+    dispatcher = JobDispatcher()
+
+    with session_factory() as db:
+        bad_missing = dispatcher.enqueue(
+            db,
+            job_type="enrichment.weather_sync",
+            provider="open_meteo",
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_id,
+            max_attempts=3,
+            payload={},  # Missing required parcel_id
+        )
+        bad_extra = dispatcher.enqueue(
+            db,
+            job_type="enrichment.soil_baseline",
+            provider="soilgrids",
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_id,
+            max_attempts=3,
+            payload={"parcel_id": str(parcel_id), "unexpected_key": "forbid_me"},
+        )
+        db.commit()
+        missing_id = bad_missing.id
+        extra_id = bad_extra.id
+
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(settings=settings, storage_adapter=MagicMock()),
+    )
+    assert runner.drain(max_jobs=10) == 2
+
+    with session_factory() as db:
+        j1 = db.get(Job, missing_id)
+        j2 = db.get(Job, extra_id)
+        assert j1 is not None and j2 is not None
+        assert j1.status == JobStatus.FAILED
+        assert j1.attempts == 1
+        assert j1.error_code == "invalid_job_payload"
+        assert j2.status == JobStatus.FAILED
+        assert j2.attempts == 1
+        assert j2.error_code == "invalid_job_payload"
+
+
+def test_worker_sanitizes_long_error_messages_and_enforces_runtime_cap(
+    worker_db: tuple[sessionmaker[Session], Settings],
+) -> None:
+    session_factory, settings = worker_db
+    dispatcher = JobDispatcher()
+
+    with session_factory() as db:
+        j1 = dispatcher.enqueue(
+            db,
+            job_type="system.noop_health",
+            max_attempts=3,
+            payload={"source": "test-1"},
+        )
+        j2 = dispatcher.enqueue(
+            db,
+            job_type="system.noop_health",
+            max_attempts=3,
+            payload={"source": "test-2"},
+        )
+        db.commit()
+        j1_id = j1.id
+        j2_id = j2.id
+
+    def exploding_handler(_job: Job, _ctx: WorkerContext) -> dict[str, object]:
+        raise RuntimeError(
+            "<html>\n<p>Upstream https://api.test/v1?api_key=secret123 failed\n"
+            + ("x" * 900)
+            + "</p></html>"
+        )
+
+    clock_ticks = iter([0.0, 0.5, 250.0])
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(settings=settings, storage_adapter=MagicMock()),
+        handlers={"system.noop_health": exploding_handler},
+    )
+    processed = runner.drain(
+        max_jobs=10,
+        max_runtime_seconds=240.0,
+        monotonic_fn=lambda: next(clock_ticks),
+    )
+    # Stops cleanly after 1 job once simulated monotonic clock exceeds 240s
+    assert processed == 1
+
+    with session_factory() as db:
+        job1 = db.get(Job, j1_id)
+        job2 = db.get(Job, j2_id)
+        assert job1 is not None and job2 is not None
+        assert job1.status == JobStatus.QUEUED
+        assert job1.error_message is not None
+        assert len(job1.error_message) <= 240
+        assert "secret123" not in job1.error_message
+        assert "\n" not in job1.error_message
+        available = (
+            job1.available_at.replace(tzinfo=UTC)
+            if job1.available_at.tzinfo is None
+            else job1.available_at
+        )
+        started = (
+            job1.started_at.replace(tzinfo=UTC)
+            if job1.started_at and job1.started_at.tzinfo is None
+            else job1.started_at
+        )
+        assert started is not None
+        assert (available - started).total_seconds() >= 10.0
+        assert job2.status == JobStatus.QUEUED

@@ -100,6 +100,7 @@ class JobDispatcher:
                     Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
                 )
                 .limit(1)
+                .execution_options(populate_existing=True)
             ).scalar_one_or_none()
             if existing is not None:
                 return existing, True
@@ -132,6 +133,7 @@ class JobDispatcher:
                     Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
                 )
                 .limit(1)
+                .execution_options(populate_existing=True)
             ).scalar_one_or_none()
             if existing is not None:
                 return existing, True

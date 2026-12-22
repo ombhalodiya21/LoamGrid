@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session
 
 from loamgrid_api.errors import AppError
@@ -17,6 +17,22 @@ from loamgrid_core.models.parcels import Parcel
 
 class QuotaService:
     """Reusable per-farm resource quota queries and enforcement guards."""
+
+    STAC_JOB_TYPES: tuple[str, ...] = ("enrichment.satellite_discovery",)
+    STAC_JOB_PREFIX: str = "satellite."
+
+    @classmethod
+    def is_stac_job_type(cls, job_type: str) -> bool:
+        """Return True when job_type consumes the rolling 24h Sentinel-2 STAC quota."""
+        return job_type in cls.STAC_JOB_TYPES or job_type.startswith(cls.STAC_JOB_PREFIX)
+
+    @classmethod
+    def stac_job_predicate(cls) -> ColumnElement[bool]:
+        """SQLAlchemy filter matching all STAC quota-bearing job types."""
+        return or_(
+            Job.job_type.in_(cls.STAC_JOB_TYPES),
+            Job.job_type.like(f"{cls.STAC_JOB_PREFIX}%"),
+        )
 
     @staticmethod
     def _load_quota(
@@ -64,16 +80,13 @@ class QuotaService:
         ).scalar_one()
         return float(total or 0.0)
 
-    @staticmethod
-    def _count_daily_stac_jobs(db: Session, farm_id: uuid.UUID) -> int:
+    @classmethod
+    def _count_daily_stac_jobs(cls, db: Session, farm_id: uuid.UUID) -> int:
         window_start = datetime.now(UTC) - timedelta(hours=24)
         count = db.execute(
             select(func.count(Job.id)).where(
                 Job.farm_id == farm_id,
-                or_(
-                    Job.job_type == "enrichment.satellite_discovery",
-                    Job.job_type.like("satellite.%"),
-                ),
+                cls.stac_job_predicate(),
                 Job.created_at >= window_start,
             )
         ).scalar_one()

@@ -20,6 +20,7 @@ class ProviderPolicy:
     max_calls_per_minute: int = 30
     failure_threshold: int = 4
     cooldown_seconds: int = 120
+    half_open_probe_timeout_seconds: int = 90
     default_ttl_seconds: int = 3600
     allow_stale_on_error: bool = True
 
