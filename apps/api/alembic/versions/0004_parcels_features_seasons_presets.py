@@ -438,6 +438,7 @@ def upgrade() -> None:
             :kc_ini, :kc_mid, :kc_end, CAST(:stage_days_json AS jsonb),
             :source_citation, :version, :region
         )
+        ON CONFLICT (id) DO NOTHING
         """
     )
     bind = op.get_bind()

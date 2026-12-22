@@ -4,8 +4,12 @@ import type { FarmFeatureCategory, ParcelSummary } from "@/lib/api/client";
 
 export type PreferredUnitSystem = "metric" | "imperial";
 
-const HECTARE_TO_ACRE = 2.471053814671653;
-const METER_TO_FEET = 3.280839895013123;
+const HECTARE_TO_ACRE = 2.47105381;
+const METER_TO_FEET = 3.2808399;
+
+export function convertAreaHa(areaHa: number, units: PreferredUnitSystem = "metric"): number {
+  return units === "imperial" ? areaHa * HECTARE_TO_ACRE : areaHa;
+}
 
 export function formatArea(areaHa: number, units: PreferredUnitSystem = "metric"): string {
   if (units === "imperial") {
@@ -14,12 +18,14 @@ export function formatArea(areaHa: number, units: PreferredUnitSystem = "metric"
   return `${areaHa.toFixed(2)} ha`;
 }
 
-export function formatPerimeter(perimeterM: number, units: PreferredUnitSystem = "metric"): string {
+export function formatLength(meters: number, units: PreferredUnitSystem = "metric"): string {
   if (units === "imperial") {
-    return `${Math.round(perimeterM * METER_TO_FEET).toLocaleString("en-US")} ft`;
+    return `${Math.round(meters * METER_TO_FEET).toLocaleString("en-US")} ft`;
   }
-  return `${Math.round(perimeterM).toLocaleString("en-US")} m`;
+  return `${Math.round(meters).toLocaleString("en-US")} m`;
 }
+
+export const formatPerimeter = formatLength;
 
 export function formatCoordinatePair(lon: number, lat: number): string {
   const latDir = lat >= 0 ? "N" : "S";

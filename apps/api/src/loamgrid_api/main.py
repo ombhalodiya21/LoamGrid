@@ -19,9 +19,11 @@ from loamgrid_api.routers.farms import router as farms_router
 from loamgrid_api.routers.features import router as features_router
 from loamgrid_api.routers.health import router as health_router
 from loamgrid_api.routers.invitations import router as invitations_router
+from loamgrid_api.routers.jobs import router as jobs_router
 from loamgrid_api.routers.me import router as me_router
 from loamgrid_api.routers.methodology import router as methodology_router
 from loamgrid_api.routers.parcels import router as parcels_router
+from loamgrid_api.routers.providers import router as providers_router
 from loamgrid_api.routers.seasons import router as seasons_router
 from loamgrid_core.adapters.email import create_email_adapter
 from loamgrid_core.adapters.jobs import create_job_dispatcher
@@ -133,6 +135,8 @@ def create_app(
     fastapi_app.include_router(features_router)
     fastapi_app.include_router(seasons_router)
     fastapi_app.include_router(invitations_router)
+    fastapi_app.include_router(jobs_router)
+    fastapi_app.include_router(providers_router)
     fastapi_app.include_router(demo_router)
 
     return fastapi_app

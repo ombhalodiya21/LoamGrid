@@ -15,7 +15,7 @@ from loamgrid_api.dependencies.parcels import (
     require_parcel_permission,
 )
 from loamgrid_api.dependencies.rate_limit import get_client_ip
-from loamgrid_api.deps import get_app_settings, get_db_session
+from loamgrid_api.deps import get_app_settings, get_db_session, get_job_dispatcher
 from loamgrid_api.schemas.parcels import (
     ArchiveParcelResponse,
     CreateParcelRequest,
@@ -27,6 +27,7 @@ from loamgrid_api.schemas.parcels import (
     UpdateParcelRequest,
 )
 from loamgrid_api.services import parcel_service
+from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.config import Settings
 from loamgrid_core.provenance import ErrorEnvelope
 
@@ -83,6 +84,7 @@ def create_parcel(
     ctx: AuthorizedFarmContext = Depends(require_farm_permission(FarmPermission.PARCEL_WRITE)),
     session: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
+    dispatcher: JobDispatcher = Depends(get_job_dispatcher),
 ) -> ParcelSummary:
     return parcel_service.create_parcel(
         session,
@@ -91,6 +93,7 @@ def create_parcel(
         payload=payload,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
+        dispatcher=dispatcher,
     )
 
 
@@ -112,6 +115,7 @@ def import_parcels(
     ctx: AuthorizedFarmContext = Depends(require_farm_permission(FarmPermission.PARCEL_WRITE)),
     session: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
+    dispatcher: JobDispatcher = Depends(get_job_dispatcher),
 ) -> ImportParcelsResponse:
     return parcel_service.import_parcels_geojson(
         session,
@@ -120,6 +124,7 @@ def import_parcels(
         payload=payload,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
+        dispatcher=dispatcher,
     )
 
 
@@ -164,6 +169,7 @@ def update_parcel(
     ctx: AuthorizedParcelContext = Depends(require_parcel_permission(FarmPermission.PARCEL_WRITE)),
     session: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
+    dispatcher: JobDispatcher = Depends(get_job_dispatcher),
 ) -> ParcelSummary:
     return parcel_service.update_parcel(
         session,
@@ -173,6 +179,7 @@ def update_parcel(
         payload=payload,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
+        dispatcher=dispatcher,
     )
 
 

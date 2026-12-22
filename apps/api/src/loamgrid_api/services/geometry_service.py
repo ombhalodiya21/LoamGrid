@@ -6,11 +6,12 @@ import json
 import math
 import re
 import struct
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
 from geoalchemy2 import WKBElement
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from loamgrid_api.errors import AppError
@@ -139,6 +140,9 @@ class ValidatedPolygonMetrics:
     centroid_lon: float
     centroid_lat: float
     centroid_wkt: str
+    bbox: list[float]
+    label_point_lon: float
+    label_point_lat: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +152,11 @@ class ValidatedFeatureGeometry:
     geometry_type: str
     geojson: dict[str, Any]
     wkt: str
+
+
+def is_polar_latitude(lat: float) -> bool:
+    """Return True when latitude lies outside valid UTM projection bounds [-80, 84]."""
+    return lat < -80.0 or lat > 84.0
 
 
 def compute_utm_epsg(lon: float, lat: float) -> int:
@@ -394,6 +403,72 @@ def _ring_centroid(ring: list[tuple[float, float]]) -> tuple[float, float]:
     return cx / (3.0 * area2), cy / (3.0 * area2)
 
 
+def _signed_ring_area(ring: list[tuple[float, float]]) -> float:
+    n = len(ring) - 1
+    total = 0.0
+    for i in range(n):
+        x0, y0 = ring[i]
+        x1, y1 = ring[i + 1]
+        total += x0 * y1 - x1 * y0
+    return total / 2.0
+
+
+def _normalize_rings_ccw(
+    rings: list[list[tuple[float, float]]],
+) -> list[list[tuple[float, float]]]:
+    """Normalize exterior ring to CCW (positive area) and interior holes to CW (negative area)."""
+    normalized: list[list[tuple[float, float]]] = []
+    for idx, ring in enumerate(rings):
+        area = _signed_ring_area(ring)
+        if (idx == 0 and area < 0.0) or (idx > 0 and area > 0.0):
+            normalized.append(list(reversed(ring)))
+        else:
+            normalized.append(ring)
+    return normalized
+
+
+def _compute_bbox_from_rings(rings: list[list[tuple[float, float]]]) -> list[float]:
+    xs = [pt[0] for pt in rings[0]]
+    ys = [pt[1] for pt in rings[0]]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
+def _point_on_surface_from_rings(
+    rings: list[list[tuple[float, float]]],
+) -> tuple[float, float]:
+    """Compute a deterministic interior point (equivalent to ST_PointOnSurface) for any simple polygon."""
+    ys = sorted({pt[1] for ring in rings for pt in ring})
+    if len(ys) < 2:
+        return _ring_centroid(rings[0])
+
+    bbox_mid_y = (ys[0] + ys[-1]) / 2.0
+    candidate_ys = [(ys[i] + ys[i + 1]) / 2.0 for i in range(len(ys) - 1) if ys[i + 1] > ys[i]]
+    candidate_ys.sort(key=lambda y: abs(y - bbox_mid_y))
+
+    best_point: tuple[float, float] | None = None
+    best_span = -1.0
+
+    for y in candidate_ys:
+        xs: list[float] = []
+        for ring in rings:
+            for i in range(len(ring) - 1):
+                x0, y0 = ring[i]
+                x1, y1 = ring[i + 1]
+                if (y0 <= y < y1) or (y1 <= y < y0):
+                    t = (y - y0) / (y1 - y0)
+                    xs.append(x0 + t * (x1 - x0))
+        xs.sort()
+        for k in range(0, len(xs) - 1, 2):
+            span = xs[k + 1] - xs[k]
+            if span > best_span:
+                best_span = span
+                best_point = ((xs[k] + xs[k + 1]) / 2.0, y)
+        if best_point is not None and best_span > 1e-12:
+            return best_point
+
+    return _ring_centroid(rings[0])
+
+
 def _sqlite_validate_and_measure_polygon(
     rings: list[list[tuple[float, float]]],
 ) -> ValidatedPolygonMetrics:
@@ -407,8 +482,9 @@ def _sqlite_validate_and_measure_polygon(
                 details={"reason": f"Self-intersection[{hit[0]:.6f} {hit[1]:.6f}]"},
             )
 
-    outer_area_m2 = _spherical_ring_area_m2(rings[0])
-    holes_area_m2 = sum(_spherical_ring_area_m2(r) for r in rings[1:])
+    normalized_rings = _normalize_rings_ccw(rings)
+    outer_area_m2 = _spherical_ring_area_m2(normalized_rings[0])
+    holes_area_m2 = sum(_spherical_ring_area_m2(r) for r in normalized_rings[1:])
     area_ha = max(0.0, (outer_area_m2 - holes_area_m2) / 10_000.0)
     if area_ha < MIN_PARCEL_AREA_HA:
         raise AppError(
@@ -423,47 +499,72 @@ def _sqlite_validate_and_measure_polygon(
 
     perimeter_m = sum(
         _geodesic_segment_m(ring[i], ring[i + 1])
-        for ring in rings
+        for ring in normalized_rings
         for i in range(len(ring) - 1)
     )
-    centroid_lon, centroid_lat = _ring_centroid(rings[0])
-    utm_epsg = compute_utm_epsg(centroid_lon, centroid_lat)
+    centroid_lon, centroid_lat = _ring_centroid(normalized_rings[0])
+    perimeter_crs_epsg = (
+        4326
+        if is_polar_latitude(centroid_lat)
+        else compute_utm_epsg(centroid_lon, centroid_lat)
+    )
+    bbox = _compute_bbox_from_rings(normalized_rings)
+    label_lon, label_lat = _point_on_surface_from_rings(normalized_rings)
     return ValidatedPolygonMetrics(
-        geojson=_rings_to_geojson(rings),
-        wkt=_rings_to_wkt(rings),
+        geojson=_rings_to_geojson(normalized_rings),
+        wkt=_rings_to_wkt(normalized_rings),
         area_ha=round(area_ha, 6),
         perimeter_m=round(perimeter_m, 3),
-        perimeter_crs_epsg=utm_epsg,
+        perimeter_crs_epsg=perimeter_crs_epsg,
         centroid_lon=centroid_lon,
         centroid_lat=centroid_lat,
         centroid_wkt=f"POINT({centroid_lon} {centroid_lat})",
+        bbox=bbox,
+        label_point_lon=label_lon,
+        label_point_lat=label_lat,
     )
 
 
 def validate_and_measure_polygon(db: Session, geometry: Any) -> ValidatedPolygonMetrics:
-    """Validate GeoJSON Polygon topology and compute geodesic area + UTM perimeter in PostGIS 18."""
+    """Validate GeoJSON Polygon topology and compute geodesic area + UTM/geodesic perimeter in PostGIS 18."""
     rings, serialized = validate_polygon_structure(geometry)
 
     if not _db_is_postgresql(db):
         return _sqlite_validate_and_measure_polygon(rings)
 
-    # Step 1: Parse, force 2D SRID 4326, validate topology, and compute centroid + geodesic area.
+    # Step 1: Parse, force 2D SRID 4326, validate topology (never auto-repair with ST_MakeValid),
+    # normalize ring orientation with ST_ForcePolygonCCW, and compute geodesic area + bbox + label point.
     row = db.execute(
         text(
             """
             WITH parsed AS (
-                SELECT ST_Force2D(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326)) AS geom
+                SELECT ST_Force2D(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326)) AS raw_geom
+            ),
+            normalized AS (
+                SELECT
+                    raw_geom,
+                    ST_IsValid(raw_geom) AS is_valid,
+                    ST_IsValidReason(raw_geom) AS valid_reason,
+                    ST_ForcePolygonCCW(raw_geom) AS geom
+                FROM parsed
             )
             SELECT
-                ST_IsValid(geom) AS is_valid,
-                ST_IsValidReason(geom) AS valid_reason,
+                is_valid,
+                valid_reason,
                 ST_Area(geom::geography) / 10000.0 AS area_ha,
+                ST_Perimeter(geom::geography) AS geodesic_perimeter_m,
                 ST_X(ST_Centroid(geom)) AS centroid_lon,
                 ST_Y(ST_Centroid(geom)) AS centroid_lat,
                 ST_AsText(ST_Centroid(geom)) AS centroid_wkt,
+                ST_XMin(geom) AS min_lon,
+                ST_YMin(geom) AS min_lat,
+                ST_XMax(geom) AS max_lon,
+                ST_YMax(geom) AS max_lat,
+                ST_X(ST_PointOnSurface(geom)) AS label_lon,
+                ST_Y(ST_PointOnSurface(geom)) AS label_lat,
                 ST_AsText(geom) AS geom_wkt,
                 ST_AsGeoJSON(geom) AS normalized_geojson
-            FROM parsed
+            FROM normalized
             """
         ),
         {"geojson": serialized},
@@ -492,36 +593,107 @@ def validate_and_measure_polygon(db: Session, geometry: Any) -> ValidatedPolygon
 
     centroid_lon = float(row["centroid_lon"])
     centroid_lat = float(row["centroid_lat"])
-    utm_epsg = compute_utm_epsg(centroid_lon, centroid_lat)
 
-    # Step 2: Project into the centroid-derived local UTM CRS inside PostGIS for perimeter_m.
-    perimeter_row = db.execute(
-        text(
-            """
-            SELECT ST_Perimeter(
-                ST_Transform(
-                    ST_Force2D(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326)),
-                    CAST(:utm_epsg AS INTEGER)
-                )
-            ) AS perimeter_m
-            """
-        ),
-        {"geojson": serialized, "utm_epsg": utm_epsg},
-    ).mappings().one()
+    # Step 2: Guard polar latitudes outside [-80, 84] with geodesic perimeter + EPSG:4326 fallback.
+    if is_polar_latitude(centroid_lat):
+        perimeter_crs_epsg = 4326
+        perimeter_m = float(row["geodesic_perimeter_m"] or 0.0)
+    else:
+        perimeter_crs_epsg = compute_utm_epsg(centroid_lon, centroid_lat)
+        perimeter_row = db.execute(
+            text(
+                """
+                SELECT ST_Perimeter(
+                    ST_Transform(
+                        ST_ForcePolygonCCW(ST_Force2D(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326))),
+                        CAST(:utm_epsg AS INTEGER)
+                    )
+                ) AS perimeter_m
+                """
+            ),
+            {"geojson": serialized, "utm_epsg": perimeter_crs_epsg},
+        ).mappings().one()
+        perimeter_m = float(perimeter_row["perimeter_m"] or 0.0)
 
-    perimeter_m = float(perimeter_row["perimeter_m"] or 0.0)
     normalized_geojson = json.loads(str(row["normalized_geojson"]))
+    bbox = [
+        float(row["min_lon"]),
+        float(row["min_lat"]),
+        float(row["max_lon"]),
+        float(row["max_lat"]),
+    ]
 
     return ValidatedPolygonMetrics(
         geojson=normalized_geojson,
         wkt=str(row["geom_wkt"]),
         area_ha=round(area_ha, 6),
         perimeter_m=round(perimeter_m, 3),
-        perimeter_crs_epsg=utm_epsg,
+        perimeter_crs_epsg=perimeter_crs_epsg,
         centroid_lon=centroid_lon,
         centroid_lat=centroid_lat,
         centroid_wkt=str(row["centroid_wkt"]),
+        bbox=bbox,
+        label_point_lon=float(row["label_lon"]),
+        label_point_lat=float(row["label_lat"]),
     )
+
+
+def compute_parcel_spatial_anchors(
+    db: Session,
+    *,
+    parcel_ids: list[uuid.UUID],
+    boundaries_by_id: dict[uuid.UUID, dict[str, Any]],
+) -> dict[uuid.UUID, tuple[list[float], tuple[float, float]]]:
+    """Compute [min_lon, min_lat, max_lon, max_lat] bbox and ST_PointOnSurface label anchors."""
+    if not parcel_ids:
+        return {}
+
+    if _db_is_postgresql(db):
+        rows = db.execute(
+            text(
+                """
+                SELECT
+                    id,
+                    ST_XMin(boundary) AS min_lon,
+                    ST_YMin(boundary) AS min_lat,
+                    ST_XMax(boundary) AS max_lon,
+                    ST_YMax(boundary) AS max_lat,
+                    ST_X(ST_PointOnSurface(boundary)) AS label_lon,
+                    ST_Y(ST_PointOnSurface(boundary)) AS label_lat
+                FROM parcels
+                WHERE id IN :parcel_ids
+                """
+            ).bindparams(bindparam("parcel_ids", expanding=True)),
+            {"parcel_ids": parcel_ids},
+        ).mappings().all()
+        anchors: dict[uuid.UUID, tuple[list[float], tuple[float, float]]] = {}
+        for row in rows:
+            pid = row["id"] if isinstance(row["id"], uuid.UUID) else uuid.UUID(str(row["id"]))
+            anchors[pid] = (
+                [
+                    float(row["min_lon"]),
+                    float(row["min_lat"]),
+                    float(row["max_lon"]),
+                    float(row["max_lat"]),
+                ],
+                (float(row["label_lon"]), float(row["label_lat"])),
+            )
+        return anchors
+
+    anchors = {}
+    for pid in parcel_ids:
+        gj = boundaries_by_id.get(pid)
+        if not gj:
+            continue
+        raw_rings = gj.get("coordinates", [])
+        rings = [[(float(pt[0]), float(pt[1])) for pt in ring] for ring in raw_rings]
+        if not rings or not rings[0]:
+            continue
+        anchors[pid] = (
+            _compute_bbox_from_rings(rings),
+            _point_on_surface_from_rings(rings),
+        )
+    return anchors
 
 
 def validate_feature_geometry(
@@ -586,8 +758,9 @@ def validate_feature_geometry(
         }
     else:
         rings, _ = validate_polygon_structure(geometry)
-        wkt = _rings_to_wkt(rings)
-        normalized = _rings_to_geojson(rings)
+        normalized_rings = _normalize_rings_ccw(rings)
+        wkt = _rings_to_wkt(normalized_rings)
+        normalized = _rings_to_geojson(normalized_rings)
 
     if not _db_is_postgresql(db):
         if geom_type == "Polygon":
@@ -613,14 +786,25 @@ def validate_feature_geometry(
         text(
             """
             WITH parsed AS (
-                SELECT ST_Force2D(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326)) AS geom
+                SELECT ST_Force2D(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326)) AS raw_geom
+            ),
+            normalized AS (
+                SELECT
+                    raw_geom,
+                    ST_IsValid(raw_geom) AS is_valid,
+                    ST_IsValidReason(raw_geom) AS valid_reason,
+                    CASE
+                        WHEN GeometryType(raw_geom) = 'POLYGON' THEN ST_ForcePolygonCCW(raw_geom)
+                        ELSE raw_geom
+                    END AS geom
+                FROM parsed
             )
             SELECT
-                ST_IsValid(geom) AS is_valid,
-                ST_IsValidReason(geom) AS valid_reason,
+                is_valid,
+                valid_reason,
                 ST_AsText(geom) AS geom_wkt,
                 ST_AsGeoJSON(geom) AS normalized_geojson
-            FROM parsed
+            FROM normalized
             """
         ),
         {"geojson": serialized},

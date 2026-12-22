@@ -11,7 +11,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from loamgrid_api.services.geometry_service import validate_and_measure_polygon
+from loamgrid_api.services.geometry_service import (
+    _point_on_surface_from_rings,
+    validate_and_measure_polygon,
+)
 from loamgrid_core.config import Settings
 from loamgrid_core.db import create_db_engine, create_session_factory
 from loamgrid_core.models.auth import User
@@ -129,6 +132,87 @@ def test_geodesic_area_utm_perimeter_and_parcel_crud(
     assert updated["name"] == "Reference 45N Renamed"
     assert updated["perimeter_crs_epsg"] == 32615
     assert updated["area_ha"] < parcel["area_ha"]
+    assert len(updated["bbox"]) == 4
+    assert updated["label_point"]["longitude"] != 0.0
+    assert updated["label_point"]["latitude"] != 0.0
+
+
+def test_l_shaped_label_point_polar_fallback_and_archived_code_allocator(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    client, session_factory, _email, settings = test_context
+    _, admin_token = _create_verified_user(
+        session_factory, settings, email="lshape-polar@example.org", display_name="Admin"
+    )
+    farm_id = client.post(
+        "/api/v1/farms",
+        headers=_headers(admin_token),
+        json={"name": "Polar & Concave Farm", "country_code": "NO", "timezone": "UTC"},
+    ).json()["id"]
+
+    # Concave L-shaped polygon whose centroid & bbox center lie OUTSIDE the arms:
+    # Vertical arm: lon [0.00, 0.01], lat [0.00, 0.05]
+    # Horizontal arm: lon [0.00, 0.05], lat [0.00, 0.01]
+    l_shape = {
+        "type": "Polygon",
+        "coordinates": [
+            [
+                [0.00, 0.00],
+                [0.05, 0.00],
+                [0.05, 0.01],
+                [0.01, 0.01],
+                [0.01, 0.05],
+                [0.00, 0.05],
+                [0.00, 0.00],
+            ]
+        ],
+    }
+
+    l_resp = client.post(
+        f"/api/v1/farms/{farm_id}/parcels",
+        headers=_headers(admin_token),
+        json={"name": "Concave L-Block", "boundary": l_shape},
+    )
+    assert l_resp.status_code == 201
+    l_parcel = l_resp.json()
+    assert l_parcel["parcel_code"] == "P-001"
+    assert l_parcel["bbox"] == [0.0, 0.0, 0.05, 0.05]
+    lp_lon = l_parcel["label_point"]["longitude"]
+    lp_lat = l_parcel["label_point"]["latitude"]
+    in_vertical_arm = 0.0 < lp_lon < 0.01 and 0.0 < lp_lat < 0.05
+    in_horizontal_arm = 0.0 < lp_lon < 0.05 and 0.0 < lp_lat < 0.01
+    assert in_vertical_arm or in_horizontal_arm
+
+    # Archive P-001, then create a new parcel -> must receive P-002 (no unique collision)
+    arch_resp = client.delete(
+        f"/api/v1/parcels/{l_parcel['id']}",
+        headers=_headers(admin_token),
+    )
+    assert arch_resp.status_code == 200
+
+    # Polar polygon above 84 deg N -> must fall back cleanly to perimeter_crs_epsg = 4326
+    polar_poly = {
+        "type": "Polygon",
+        "coordinates": [
+            [
+                [10.0, 85.0],
+                [10.05, 85.0],
+                [10.05, 85.01],
+                [10.0, 85.01],
+                [10.0, 85.0],
+            ]
+        ],
+    }
+    polar_resp = client.post(
+        f"/api/v1/farms/{farm_id}/parcels",
+        headers=_headers(admin_token),
+        json={"name": "High Arctic Block", "boundary": polar_poly},
+    )
+    assert polar_resp.status_code == 201
+    polar = polar_resp.json()
+    assert polar["parcel_code"] == "P-002"
+    assert polar["perimeter_crs_epsg"] == 4326
+    assert polar["perimeter_m"] > 100.0
 
 
 def test_invalid_geometries_return_actionable_400_or_422(
@@ -360,4 +444,44 @@ def test_live_postgis_geometry_service_when_integration_enabled() -> None:
         with pytest.raises(Exception) as exc_info:
             validate_and_measure_polygon(db, bowtie)
         assert "Self-intersection" in str(exc_info.value)
+
+        # L-shaped polygon ST_PointOnSurface must lie strictly inside one of the two arms
+        l_shape = {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [0.00, 0.00],
+                    [0.00, 0.05],
+                    [0.01, 0.05],
+                    [0.01, 0.01],
+                    [0.05, 0.01],
+                    [0.05, 0.00],
+                    [0.00, 0.00],
+                ]
+            ],
+        }
+        l_metrics = validate_and_measure_polygon(db, l_shape)
+        assert l_metrics.bbox == [0.0, 0.0, 0.05, 0.05]
+        in_vert = 0.0 < l_metrics.label_point_lon < 0.01 and 0.0 < l_metrics.label_point_lat < 0.05
+        in_horiz = 0.0 < l_metrics.label_point_lon < 0.05 and 0.0 < l_metrics.label_point_lat < 0.01
+        assert in_vert or in_horiz
+        # Verify ST_ForcePolygonCCW normalized CW input to CCW exterior ring
+        ring = l_metrics.geojson["coordinates"][0]
+        signed_area = sum(
+            ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
+            for i in range(len(ring) - 1)
+        )
+        assert signed_area > 0
+
+        # Polar latitude > 84 N falls back to EPSG:4326 geodesic perimeter without crashing ST_Transform
+        polar_metrics = validate_and_measure_polygon(
+            db,
+            {
+                "type": "Polygon",
+                "coordinates": [[[10.0, 85.0], [10.05, 85.0], [10.05, 85.01], [10.0, 85.01], [10.0, 85.0]]],
+            },
+        )
+        assert polar_metrics.perimeter_crs_epsg == 4326
+        assert polar_metrics.perimeter_m > 100.0
     engine.dispose()
+    _ = _point_on_surface_from_rings

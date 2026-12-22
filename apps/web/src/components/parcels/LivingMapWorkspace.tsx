@@ -31,9 +31,11 @@ import { DataPanel, type DataPanelStatus } from "@/components/epistemic/DataPane
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { FarmLivingMapDynamic } from "@/components/map/FarmLivingMapDynamic";
+import { MapErrorBoundary } from "@/components/map/MapErrorBoundary";
 import type { DrawnGeoJsonGeometry, MapDrawMode } from "@/components/map/FarmLivingMap";
 import { ParcelSidebar } from "./ParcelSidebar";
 import { ParcelInspectorDrawer } from "./ParcelInspectorDrawer";
+import { FarmProviderStatusStrip } from "./FarmProviderStatusStrip";
 import { ParcelOnboardingOverlay } from "./ParcelOnboardingOverlay";
 import { SaveParcelDialog } from "./SaveParcelDialog";
 import { GeoJsonImportDialog } from "./GeoJsonImportDialog";
@@ -57,7 +59,7 @@ function isEditableInput(target: EventTarget | null): boolean {
   const tag = target.tagName.toLowerCase();
   if (tag === "input" || tag === "textarea" || tag === "select") return true;
   if (target instanceof HTMLElement && target.isContentEditable) return true;
-  return Boolean(target.closest("[contenteditable]"));
+  return Boolean(target.closest('[contenteditable]:not([contenteditable="false"])'));
 }
 
 function hasOpenModal(): boolean {
@@ -243,7 +245,16 @@ async function fetchWorkspaceSnapshot(
   }
 }
 
-export function LivingMapWorkspace({
+export function LivingMapWorkspace(props: LivingMapWorkspaceProps) {
+  return (
+    <LivingMapWorkspaceInner
+      key={`${props.farmId ?? ""}:${props.initialParcelId ?? ""}`}
+      {...props}
+    />
+  );
+}
+
+function LivingMapWorkspaceInner({
   farmId: explicitFarmId,
   initialParcelId,
   defaultSidebarCollapsed = false,
@@ -284,7 +295,9 @@ export function LivingMapWorkspace({
   const [focusRequestKey, setFocusRequestKey] = React.useState(0);
 
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(defaultSidebarCollapsed);
-  const [mobileSnap, setMobileSnap] = React.useState<MobileSheetSnap>("collapsed");
+  const [mobileSnap, setMobileSnap] = React.useState<MobileSheetSnap>(
+    initialParcelId && !defaultSidebarCollapsed ? "half" : "collapsed",
+  );
   const [searchQuery, setSearchQuery] = React.useState("");
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -304,6 +317,7 @@ export function LivingMapWorkspace({
 
   const [seasonDialogOpen, setSeasonDialogOpen] = React.useState(false);
   const [editingSeason, setEditingSeason] = React.useState<SeasonSummary | null>(null);
+  const [mapResetKey, setMapResetKey] = React.useState(0);
 
   const [archivingParcel, setArchivingParcel] = React.useState<ParcelSummary | null>(null);
   const [archivingFeature, setArchivingFeature] = React.useState<FarmFeatureSummary | null>(null);
@@ -458,13 +472,13 @@ export function LivingMapWorkspace({
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (hasOpenModal()) return;
       if (isEditableInput(event.target)) {
         if (event.key === "Escape" && event.target instanceof HTMLElement) {
           event.target.blur();
         }
         return;
       }
-      if (hasOpenModal()) return;
 
       if (event.key === "Escape") {
         if (drawMode !== "idle") {
@@ -620,11 +634,11 @@ export function LivingMapWorkspace({
   }
 
   const mobileSheetHeightClass =
-    mobileSnap === "collapsed"
-      ? "h-[22%]"
-      : mobileSnap === "half"
-        ? "h-[50%]"
-        : "h-[88%]";
+    mobileSnap === "half"
+      ? "absolute inset-x-0 bottom-0 z-(--lg-z-drawer) h-[50%] rounded-t-[14px] shadow-(--lg-overlay-shadow)"
+      : mobileSnap === "expanded"
+        ? "absolute inset-x-0 bottom-0 z-(--lg-z-drawer) h-[88%] rounded-t-[14px] shadow-(--lg-overlay-shadow)"
+        : "h-12 shrink-0";
 
   return (
     <DataPanel
@@ -633,12 +647,14 @@ export function LivingMapWorkspace({
       requestId={requestId}
       onRetry={retryLoad}
       loadingSkeletonCount={4}
+      className="flex min-h-0 flex-1 flex-col"
     >
       {farm ? (
-        <div className="relative flex h-[calc(100dvh-120px)] w-full overflow-hidden bg-(--lg-canvas) lg:h-[calc(100dvh-56px)]">
+        <div className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-(--lg-canvas) lg:flex-row">
           {/* Desktop Left Collapsible Parcel Sidebar (280px, keeps map >= 73% width at 1280/1440) */}
           {!sidebarCollapsed ? (
             <aside className="hidden h-full w-[280px] shrink-0 border-r border-(--lg-border) bg-(--lg-surface) lg:flex lg:flex-col">
+              <FarmProviderStatusStrip className="mx-3 mt-3 shrink-0" />
               <ParcelSidebar
                 farm={farm}
                 parcels={parcels}
@@ -662,7 +678,7 @@ export function LivingMapWorkspace({
           ) : null}
 
           {/* Center Full-Bleed Map Viewport */}
-          <div className="relative min-w-0 flex-1">
+          <div className="relative min-h-0 min-w-0 flex-1">
             {/* Desktop Sidebar Collapse/Expand Toggle */}
             <button
               type="button"
@@ -678,7 +694,7 @@ export function LivingMapWorkspace({
             </button>
 
             {actionError ? (
-              <div className="absolute inset-x-4 top-16 z-(--lg-z-popover) flex justify-center">
+              <div className="absolute inset-x-4 top-24 z-(--lg-z-popover) flex justify-center sm:top-16">
                 <InlineAlert variant="error" className="max-w-lg shadow-(--lg-overlay-shadow)">
                   <div className="flex items-center justify-between gap-3">
                     <span>{actionError}</span>
@@ -694,36 +710,42 @@ export function LivingMapWorkspace({
               </div>
             ) : null}
 
-            <FarmLivingMapDynamic
-              farm={farm}
-              parcels={parcels}
-              features={features}
-              selectedParcelId={selectedParcelId}
-              selectedFeatureId={selectedFeatureId}
-              drawMode={drawMode}
-              editingParcelId={editingParcelId}
-              canWriteParcels={permissions.canWriteParcels}
-              preferredUnits={preferredUnits}
-              inspectorOpen={Boolean(selectedParcel)}
-              onSelectParcel={handleSelectParcel}
-              onSelectFeature={handleSelectFeature}
-              onStartDrawParcel={handleStartDrawParcel}
-              onStartAddFeature={handleStartAddFeature}
-              onOpenImport={() => setImportDialogOpen(true)}
-              onFinishDrawPolygon={(geom) => {
-                setDrawMode("idle");
-                setPendingParcelGeom(geom);
-                setSaveParcelOpen(true);
-              }}
-              onFinishEditParcel={(pid, geom) => void handleFinishEditParcel(pid, geom)}
-              onFinishDrawFeature={(geom) => {
-                setDrawMode("idle");
-                setPendingFeatureGeom(geom);
-                setSaveFeatureOpen(true);
-              }}
-              onCancelDraw={handleCancelDraw}
-              focusParcelRequestKey={focusRequestKey}
-            />
+            <MapErrorBoundary
+              resetKey={`${farm.id}-${mapResetKey}`}
+              onReset={() => setMapResetKey((k) => k + 1)}
+            >
+              <FarmLivingMapDynamic
+                key={`${farm.id}-${mapResetKey}`}
+                farm={farm}
+                parcels={parcels}
+                features={features}
+                selectedParcelId={selectedParcelId}
+                selectedFeatureId={selectedFeatureId}
+                drawMode={drawMode}
+                editingParcelId={editingParcelId}
+                canWriteParcels={permissions.canWriteParcels}
+                preferredUnits={preferredUnits}
+                inspectorOpen={Boolean(selectedParcel)}
+                onSelectParcel={handleSelectParcel}
+                onSelectFeature={handleSelectFeature}
+                onStartDrawParcel={handleStartDrawParcel}
+                onStartAddFeature={handleStartAddFeature}
+                onOpenImport={() => setImportDialogOpen(true)}
+                onFinishDrawPolygon={(geom) => {
+                  setDrawMode("idle");
+                  setPendingParcelGeom(geom);
+                  setSaveParcelOpen(true);
+                }}
+                onFinishEditParcel={(pid, geom) => void handleFinishEditParcel(pid, geom)}
+                onFinishDrawFeature={(geom) => {
+                  setDrawMode("idle");
+                  setPendingFeatureGeom(geom);
+                  setSaveFeatureOpen(true);
+                }}
+                onCancelDraw={handleCancelDraw}
+                focusParcelRequestKey={focusRequestKey}
+              />
+            </MapErrorBoundary>
 
             {parcels.length === 0 &&
             permissions.canWriteParcels &&
@@ -745,6 +767,7 @@ export function LivingMapWorkspace({
                   seasonYear={seasonYear}
                   preferredUnits={preferredUnits}
                   canWriteParcels={permissions.canWriteParcels}
+                  canTriggerAnalysis={permissions.canTriggerAnalysis}
                   userRole={farm.my_role}
                   onClose={() => setSelectedParcelId(null)}
                   onStartEditBoundary={(pid) => {
@@ -765,39 +788,41 @@ export function LivingMapWorkspace({
                 />
               </aside>
             ) : null}
+          </div>
 
-            {/* Mobile Snap-Height Bottom Sheet (< 1024px) */}
-            <div
-              className={cn(
-                "absolute inset-x-0 bottom-0 z-(--lg-z-drawer) flex flex-col rounded-t-[14px] border-t border-(--lg-border) bg-(--lg-surface) shadow-(--lg-overlay-shadow) transition-all duration-150 lg:hidden",
-                mobileSheetHeightClass,
-              )}
+          {/* Mobile Snap-Height Bottom Sheet (< 1024px): docked below map when collapsed so MapLibre controls remain clear */}
+          <div
+            className={cn(
+              "flex flex-col border-t border-(--lg-border) bg-(--lg-surface) transition-all duration-150 lg:hidden",
+              mobileSheetHeightClass,
+            )}
+          >
+            <button
+              type="button"
+              onClick={() =>
+                setMobileSnap((prev) =>
+                  prev === "collapsed"
+                    ? "half"
+                    : prev === "half"
+                      ? "expanded"
+                      : "collapsed",
+                )
+              }
+              className="flex min-h-12 w-full shrink-0 items-center justify-between border-b border-(--lg-border) px-4 py-2 text-xs font-semibold text-(--lg-ink-primary)"
             >
-              <button
-                type="button"
-                onClick={() =>
-                  setMobileSnap((prev) =>
-                    prev === "collapsed"
-                      ? "half"
-                      : prev === "half"
-                        ? "expanded"
-                        : "collapsed",
-                  )
-                }
-                className="flex min-h-11 w-full items-center justify-between border-b border-(--lg-border) px-4 py-2 text-xs font-semibold text-(--lg-ink-primary)"
-              >
-                <span>
-                  {selectedParcel ? selectedParcel.name : tp("mobileSheetToggle")}
-                </span>
-                <ChevronUp
-                  className={cn(
-                    "h-4 w-4 text-(--lg-ink-muted) transition-transform duration-150",
-                    mobileSnap === "expanded" ? "rotate-180" : "",
-                  )}
-                  strokeWidth={1.75}
-                />
-              </button>
+              <span>
+                {selectedParcel ? selectedParcel.name : tp("mobileSheetToggle")}
+              </span>
+              <ChevronUp
+                className={cn(
+                  "h-4 w-4 text-(--lg-ink-muted) transition-transform duration-150",
+                  mobileSnap === "expanded" ? "rotate-180" : "",
+                )}
+                strokeWidth={1.75}
+              />
+            </button>
 
+            {mobileSnap !== "collapsed" ? (
               <div className="min-h-0 flex-1 overflow-y-auto">
                 {selectedParcel ? (
                   <ParcelInspectorDrawer
@@ -807,6 +832,7 @@ export function LivingMapWorkspace({
                     seasonYear={seasonYear}
                     preferredUnits={preferredUnits}
                     canWriteParcels={permissions.canWriteParcels}
+                    canTriggerAnalysis={permissions.canTriggerAnalysis}
                     userRole={farm.my_role}
                     onClose={() => setSelectedParcelId(null)}
                     onStartEditBoundary={(pid) => {
@@ -848,7 +874,7 @@ export function LivingMapWorkspace({
                   />
                 )}
               </div>
-            </div>
+            ) : null}
           </div>
 
           {/* Dialogs */}

@@ -5,10 +5,13 @@
 import * as React from "react";
 import { useTranslations } from "next-intl";
 import type { FarmQuotaStatusResponse } from "@/lib/api/client";
+import { useOptionalAuth } from "@/lib/auth/auth-context";
+import { convertAreaHa, type PreferredUnitSystem } from "@/lib/map/units";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export interface QuotaUsageCardProps {
   quotas: FarmQuotaStatusResponse;
+  preferredUnits?: PreferredUnitSystem;
   className?: string;
 }
 
@@ -56,8 +59,16 @@ function QuotaProgressRow({
   );
 }
 
-export function QuotaUsageCard({ quotas, className }: QuotaUsageCardProps) {
+export function QuotaUsageCard({ quotas, preferredUnits, className }: QuotaUsageCardProps) {
   const t = useTranslations("quotas");
+  const auth = useOptionalAuth();
+  const units: PreferredUnitSystem =
+    preferredUnits ?? (auth?.user?.preferred_units === "imperial" ? "imperial" : "metric");
+  const areaUnitLabel = units === "imperial" ? t("unitAc") : t("unitHa");
+
+  const usedTotalArea = convertAreaHa(quotas.total_area_ha_used, units);
+  const limitTotalArea = convertAreaHa(quotas.limits.max_total_area_ha, units);
+  const limitSingleParcelArea = convertAreaHa(quotas.limits.max_parcel_area_ha, units);
 
   return (
     <Card className={className}>
@@ -76,9 +87,9 @@ export function QuotaUsageCard({ quotas, className }: QuotaUsageCardProps) {
 
         <QuotaProgressRow
           label={t("totalAreaLabel")}
-          used={quotas.total_area_ha_used}
-          limit={quotas.limits.max_total_area_ha}
-          unitLabel={t("unitHa")}
+          used={usedTotalArea}
+          limit={limitTotalArea}
+          unitLabel={areaUnitLabel}
           fractionDigits={1}
         />
 
@@ -100,7 +111,7 @@ export function QuotaUsageCard({ quotas, className }: QuotaUsageCardProps) {
         <div className="flex items-center justify-between border-t border-(--lg-border) pt-3 text-xs">
           <span className="text-(--lg-ink-secondary)">{t("maxParcelAreaLabel")}</span>
           <span className="tabular-data font-semibold text-(--lg-ink-primary)">
-            {quotas.limits.max_parcel_area_ha.toFixed(1)} {t("unitHa")}
+            {limitSingleParcelArea.toFixed(1)} {areaUnitLabel}
           </span>
         </div>
       </CardContent>

@@ -23,7 +23,14 @@ from loamgrid_core.models.farms import (
     FarmRole,
     MembershipStatus,
 )
-from loamgrid_core.models.infra import Job, JobStatus, ProviderCache
+from loamgrid_core.models.infra import (
+    CircuitState,
+    Job,
+    JobStatus,
+    ProviderCache,
+    ProviderCircuit,
+    ProviderRateWindow,
+)
 from loamgrid_core.models.parcels import (
     CropPreset,
     FarmFeature,
@@ -41,6 +48,7 @@ __all__ = [
     "AuditEvent",
     "AuthSession",
     "Base",
+    "CircuitState",
     "CropPreset",
     "EmailToken",
     "EmailTokenPurpose",
@@ -60,6 +68,8 @@ __all__ = [
     "ParcelStatus",
     "PreferredUnits",
     "ProviderCache",
+    "ProviderCircuit",
+    "ProviderRateWindow",
     "Season",
     "SeasonStatus",
     "SoftDeleteMixin",

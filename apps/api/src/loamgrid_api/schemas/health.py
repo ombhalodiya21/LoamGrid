@@ -40,3 +40,4 @@ class HealthResponse(BaseModel):
     storage: StorageHealth
     worker_queue: WorkerQueueStats
     adapters: dict[str, str]
+    provider_circuits_open_count: int = 0

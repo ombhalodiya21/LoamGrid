@@ -28,11 +28,14 @@ import {
 import { useTranslations } from "next-intl";
 import type { FarmFeatureSummary, FarmSummary, ParcelSummary } from "@/lib/api/client";
 import {
+  ensureCompositeSatelliteLayers,
   ensurePmtilesProtocol,
   FALLBACK_DAYLIGHT_STYLE,
   resolveBasemapStyle,
+  setSatelliteBasemapVisibility,
   type BasemapMode,
 } from "@/lib/map/basemaps";
+import { MapNoticeCard } from "@/components/map/MapErrorBoundary";
 import {
   FEATURE_CATEGORY_META,
   formatArea,
@@ -141,6 +144,8 @@ function buildParcelLabelsFeatureCollection(
       .map((parcel) => {
         const areaLabel = formatArea(parcel.area_ha, preferredUnits);
         const cropLabel = parcel.active_season?.crop_name ?? fallbackCropText;
+        const labelLon = parcel.label_point?.longitude ?? parcel.centroid.lon;
+        const labelLat = parcel.label_point?.latitude ?? parcel.centroid.lat;
         return {
           type: "Feature",
           id: `${parcel.id}-label`,
@@ -151,7 +156,7 @@ function buildParcelLabelsFeatureCollection(
           },
           geometry: {
             type: "Point",
-            coordinates: [parcel.centroid.lon, parcel.centroid.lat],
+            coordinates: [labelLon, labelLat],
           },
         };
       }),
@@ -205,6 +210,20 @@ function computeCollectionBounds(
   let hasPoint = false;
 
   for (const parcel of parcels) {
+    if (parcel.bbox && parcel.bbox.length === 4) {
+      const [minLon, minLat, maxLon, maxLat] = parcel.bbox;
+      if (
+        Number.isFinite(minLon) &&
+        Number.isFinite(minLat) &&
+        Number.isFinite(maxLon) &&
+        Number.isFinite(maxLat)
+      ) {
+        bounds.extend([minLon!, minLat!]);
+        bounds.extend([maxLon!, maxLat!]);
+        hasPoint = true;
+        continue;
+      }
+    }
     for (const ring of parcel.boundary.coordinates) {
       for (const pt of ring) {
         if (pt.length >= 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
@@ -269,6 +288,7 @@ export function FarmLivingMap({
   const tm = useTranslations("map");
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const mapRef = React.useRef<maplibregl.Map | null>(null);
+  const scaleControlRef = React.useRef<maplibregl.ScaleControl | null>(null);
   const drawRef = React.useRef<TerraDraw | null>(null);
   const editFeatureIdRef = React.useRef<string | null>(null);
   const hoveredParcelIdRef = React.useRef<string | null>(null);
@@ -280,6 +300,8 @@ export function FarmLivingMap({
   const [showLabelsLayer, setShowLabelsLayer] = React.useState(true);
   const [mapReady, setMapReady] = React.useState(false);
   const [webglUnavailable, setWebglUnavailable] = React.useState(false);
+  const [contextLost, setContextLost] = React.useState(false);
+  const [reloadNonce, setReloadNonce] = React.useState(0);
   const [hoverTooltip, setHoverTooltip] = React.useState<HoverTooltipState | null>(null);
 
   const latestCallbacksRef = React.useRef({
@@ -329,6 +351,11 @@ export function FarmLivingMap({
 
   const syncSourcesAndLayers = React.useCallback((map: maplibregl.Map) => {
     const data = latestDataRef.current;
+    ensureCompositeSatelliteLayers(
+      map,
+      data.basemap === "satellite",
+      map.getLayer("lg-parcels-casing") ? "lg-parcels-casing" : undefined,
+    );
     const parcelFC = buildParcelsFeatureCollection(
       data.parcels,
       data.preferredUnits,
@@ -651,9 +678,20 @@ export function FarmLivingMap({
   }, []);
 
   const stopTerraDraw = React.useCallback(() => {
-    if (drawRef.current) {
+    const draw = drawRef.current;
+    if (draw) {
       try {
-        drawRef.current.stop();
+        draw.setMode("static");
+      } catch {
+        // Ignore mode reset errors if Terra Draw was never started or already disposed.
+      }
+      try {
+        draw.clear();
+      } catch {
+        // Ignore clear errors during teardown.
+      }
+      try {
+        draw.stop();
       } catch {
         // Ignore cleanup errors when style/canvas is already disposed or replaced.
       }
@@ -670,6 +708,7 @@ export function FarmLivingMap({
       parcelList: ParcelSummary[],
     ) => {
       try {
+        draw.setMode("static");
         draw.clear();
         editFeatureIdRef.current = null;
 
@@ -705,8 +744,6 @@ export function FarmLivingMap({
               draw.selectFeature(validIds[0]);
             }
           }
-        } else {
-          draw.setMode("static");
         }
       } catch {
         // Ignore transient style reload races; style.load will re-initialize TerraDraw.
@@ -779,6 +816,10 @@ export function FarmLivingMap({
     const container = containerRef.current;
     if (!container) return;
 
+    let disposed = false;
+    fallbackAppliedRef.current = false;
+    hoveredParcelIdRef.current = null;
+
     let map: maplibregl.Map;
     try {
       ensurePmtilesProtocol();
@@ -802,16 +843,51 @@ export function FarmLivingMap({
         map.fitBounds(initialBounds, { padding: 72, maxZoom: 16, duration: 0 });
       }
     } catch {
-      window.setTimeout(() => setWebglUnavailable(true), 0);
+      window.setTimeout(() => {
+        if (!disposed) setWebglUnavailable(true);
+      }, 0);
       return;
     }
 
     mapRef.current = map;
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
-    map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: "metric" }), "bottom-left");
+    const scaleCtrl = new maplibregl.ScaleControl({
+      maxWidth: 110,
+      unit: latestDataRef.current.preferredUnits === "imperial" ? "imperial" : "metric",
+    });
+    scaleControlRef.current = scaleCtrl;
+    map.addControl(scaleCtrl, "bottom-left");
 
-    map.on("error", () => {
-      if (!fallbackAppliedRef.current) {
+    const canvas = map.getCanvas();
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      if (!disposed) {
+        setContextLost(true);
+      }
+    };
+    const handleContextRestored = () => {
+      if (!disposed) {
+        setContextLost(false);
+        try {
+          map.resize();
+          if (map.isStyleLoaded()) {
+            syncSourcesAndLayers(map);
+          }
+        } catch {
+          // Ignore transient restore errors.
+        }
+      }
+    };
+    canvas.addEventListener("webglcontextlost", handleContextLost);
+    canvas.addEventListener("webglcontextrestored", handleContextRestored);
+
+    map.on("error", (errEvent) => {
+      if (disposed) return;
+      // Only fall back when the primary style itself fails to load (never on transient tile errors).
+      const hasSourceError = Boolean(
+        errEvent && typeof errEvent === "object" && "sourceId" in errEvent && errEvent.sourceId,
+      );
+      if (!hasSourceError && !map.isStyleLoaded() && !fallbackAppliedRef.current) {
         fallbackAppliedRef.current = true;
         stopTerraDraw();
         try {
@@ -823,6 +899,7 @@ export function FarmLivingMap({
     });
 
     map.on("style.load", () => {
+      if (disposed) return;
       syncSourcesAndLayers(map);
       if (!drawRef.current) {
         const draw = initTerraDraw(map);
@@ -838,6 +915,7 @@ export function FarmLivingMap({
     });
 
     map.on("load", () => {
+      if (disposed) return;
       syncSourcesAndLayers(map);
       if (!drawRef.current) {
         const draw = initTerraDraw(map);
@@ -854,7 +932,7 @@ export function FarmLivingMap({
     });
 
     map.on("mousemove", "lg-parcels-fill", (e: maplibregl.MapLayerMouseEvent) => {
-      if (latestCallbacksRef.current.drawMode !== "idle") {
+      if (disposed || latestCallbacksRef.current.drawMode !== "idle") {
         setHoverTooltip(null);
         return;
       }
@@ -880,6 +958,7 @@ export function FarmLivingMap({
     });
 
     map.on("mouseleave", "lg-parcels-fill", () => {
+      if (disposed) return;
       if (hoveredParcelIdRef.current) {
         map.setFeatureState(
           { source: PARCEL_SOURCE_ID, id: hoveredParcelIdRef.current },
@@ -892,7 +971,7 @@ export function FarmLivingMap({
     });
 
     map.on("click", (e: maplibregl.MapMouseEvent) => {
-      if (latestCallbacksRef.current.drawMode !== "idle") return;
+      if (disposed || latestCallbacksRef.current.drawMode !== "idle") return;
       const featureHits = map.queryRenderedFeatures(e.point, {
         layers: ["lg-features-point-ring", "lg-features-line", "lg-features-polygon-fill"].filter(
           (id) => Boolean(map.getLayer(id)),
@@ -917,6 +996,7 @@ export function FarmLivingMap({
     });
 
     const resizeObserver = new ResizeObserver(() => {
+      if (disposed) return;
       try {
         map.resize();
       } catch {
@@ -925,30 +1005,38 @@ export function FarmLivingMap({
     });
     resizeObserver.observe(container);
 
+    // Strict ordered teardown for React StrictMode: ResizeObserver -> TerraDraw -> MapLibre
     return () => {
+      disposed = true;
+      canvas.removeEventListener("webglcontextlost", handleContextLost);
+      canvas.removeEventListener("webglcontextrestored", handleContextRestored);
       resizeObserver.disconnect();
       stopTerraDraw();
+      scaleControlRef.current = null;
       mapRef.current = null;
       setMapReady(false);
       map.remove();
     };
-    // Only re-create Map instance when farm changes.
+    // Re-create Map instance when farm changes or user clicks Reload map.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [farm.id]);
+  }, [farm.id, reloadNonce]);
 
-  // Switch basemap style cleanly and stop TerraDraw before MapLibre wipes its sources
-  const isFirstStyleEffect = React.useRef(true);
+  // Toggle Map <-> Satellite basemap visibility inside the single composite style without calling setStyle()
   React.useEffect(() => {
-    if (isFirstStyleEffect.current) {
-      isFirstStyleEffect.current = false;
-      return;
-    }
     const map = mapRef.current;
-    if (!map) return;
-    fallbackAppliedRef.current = false;
-    stopTerraDraw();
-    map.setStyle(resolveBasemapStyle(basemap));
-  }, [basemap, stopTerraDraw]);
+    if (!map || !map.isStyleLoaded()) return;
+    ensureCompositeSatelliteLayers(
+      map,
+      basemap === "satellite",
+      map.getLayer("lg-parcels-casing") ? "lg-parcels-casing" : undefined,
+    );
+    setSatelliteBasemapVisibility(map, basemap === "satellite");
+  }, [basemap, mapReady]);
+
+  // Keep MapLibre ScaleControl unit synced with user's Metric / Imperial preference
+  React.useEffect(() => {
+    scaleControlRef.current?.setUnit(preferredUnits === "imperial" ? "imperial" : "metric");
+  }, [preferredUnits]);
 
   // Sync GeoJSON sources, selection, visibility, and units
   React.useEffect(() => {
@@ -971,49 +1059,69 @@ export function FarmLivingMap({
     syncSourcesAndLayers,
   ]);
 
-  // Sync Terra Draw active mode
+  // Sync Terra Draw active mode without clearing active vertices on unrelated parcel list updates
   React.useEffect(() => {
     const draw = drawRef.current;
     if (!draw || !mapReady) return;
-    applyDrawModeToInstance(draw, drawMode, editingParcelId, parcels);
-  }, [drawMode, editingParcelId, mapReady, parcels, applyDrawModeToInstance]);
+    applyDrawModeToInstance(draw, drawMode, editingParcelId, latestDataRef.current.parcels);
+  }, [drawMode, editingParcelId, mapReady, applyDrawModeToInstance]);
 
-  // Fly to selected parcel when explicitly requested from sidebar or deep-link
+  // Fly to selected parcel using its authoritative PostGIS bbox when requested
   React.useEffect(() => {
     const map = mapRef.current;
-    if (!map || !selectedParcelId || !focusParcelRequestKey) return;
+    const container = containerRef.current;
+    if (!map || !container || !selectedParcelId || !focusParcelRequestKey) return;
     const target = parcels.find((p) => p.id === selectedParcelId);
     if (!target) return;
     const bounds = computeCollectionBounds([target], []);
     if (bounds) {
-      map.fitBounds(bounds, {
-        padding: {
-          top: 80,
-          bottom: 80,
-          left: 80,
-          right: inspectorOpen ? 420 : 80,
-        },
-        maxZoom: 16,
-        duration: 300,
-      });
+      const cw = container.clientWidth || 320;
+      const ch = container.clientHeight || 320;
+      const isDesktop = cw >= 720 && typeof window !== "undefined" && window.innerWidth >= 1024;
+      const edgePad = Math.max(16, Math.min(72, Math.floor(Math.min(cw, ch) * 0.12)));
+      const rightPad = isDesktop && inspectorOpen ? Math.min(420, Math.floor(cw * 0.45)) : edgePad;
+      try {
+        map.fitBounds(bounds, {
+          padding: {
+            top: edgePad,
+            bottom: edgePad,
+            left: edgePad,
+            right: rightPad,
+          },
+          maxZoom: 16,
+          duration: 300,
+        });
+      } catch {
+        // Ignore fitBounds if container is temporarily zero-sized during layout transitions.
+      }
     }
   }, [focusParcelRequestKey, selectedParcelId, parcels, inspectorOpen]);
 
   function handleFitFarm() {
     const map = mapRef.current;
-    if (!map) return;
+    const container = containerRef.current;
+    if (!map || !container) return;
     const bounds = computeCollectionBounds(parcels, features);
     if (bounds) {
-      map.fitBounds(bounds, {
-        padding: {
-          top: 72,
-          bottom: 72,
-          left: 72,
-          right: inspectorOpen ? 410 : 72,
-        },
-        maxZoom: 16,
-        duration: 300,
-      });
+      const cw = container.clientWidth || 320;
+      const ch = container.clientHeight || 320;
+      const isDesktop = cw >= 720 && typeof window !== "undefined" && window.innerWidth >= 1024;
+      const edgePad = Math.max(16, Math.min(72, Math.floor(Math.min(cw, ch) * 0.12)));
+      const rightPad = isDesktop && inspectorOpen ? Math.min(410, Math.floor(cw * 0.45)) : edgePad;
+      try {
+        map.fitBounds(bounds, {
+          padding: {
+            top: edgePad,
+            bottom: edgePad,
+            left: edgePad,
+            right: rightPad,
+          },
+          maxZoom: 16,
+          duration: 300,
+        });
+      } catch {
+        // Ignore fitBounds if container is temporarily zero-sized.
+      }
     } else if (farm.default_location) {
       map.flyTo({
         center: [farm.default_location.lon, farm.default_location.lat],
@@ -1053,28 +1161,41 @@ export function FarmLivingMap({
 
   const hasZeroParcels = parcels.length === 0;
 
+  function handleReloadMap() {
+    setWebglUnavailable(false);
+    setContextLost(false);
+    setReloadNonce((n) => n + 1);
+  }
+
   return (
     <div className="relative h-full w-full overflow-hidden bg-(--lg-canvas)">
       {webglUnavailable ? (
-        <div
-          data-testid="map-webgl-fallback"
-          className="flex h-full w-full flex-col items-center justify-center bg-(--lg-canvas) px-6 text-center"
-        >
-          <div className="max-w-md rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-5">
-            <h2 className="font-display text-sm font-semibold text-(--lg-ink-primary)">
-              {tm("webglFallbackTitle")}
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-(--lg-ink-secondary)">
-              {tm("webglFallbackBody")}
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div
-          ref={containerRef}
-          data-testid="farm-living-map-canvas"
-          className="h-full w-full"
+        <MapNoticeCard
+          title={tm("webglFallbackTitle")}
+          body={tm("webglFallbackBody")}
+          reloadLabel={tm("reloadMapAction")}
+          onReload={handleReloadMap}
+          testId="map-webgl-fallback"
         />
+      ) : (
+        <>
+          <div
+            ref={containerRef}
+            data-testid="farm-living-map-canvas"
+            className="h-full w-full"
+          />
+          {contextLost ? (
+            <div className="absolute inset-0 z-(--lg-z-drawer)">
+              <MapNoticeCard
+                title={tm("webglContextLostTitle")}
+                body={tm("webglContextLostBody")}
+                reloadLabel={tm("reloadMapAction")}
+                onReload={handleReloadMap}
+                testId="map-webgl-context-lost"
+              />
+            </div>
+          ) : null}
+        </>
       )}
 
       {/* Non-blocking hover pill tooltip */}
@@ -1259,7 +1380,7 @@ export function FarmLivingMap({
           inspectorOpen ? "lg:right-[372px]" : "",
         )}
       >
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto max-w-[calc(100%-3rem)]">
           {activeHintText ? (
             <div className="rounded-[10px] border border-(--lg-border) bg-(--lg-overlay-surface) px-3 py-1.5 text-xs font-medium text-(--lg-ink-primary) shadow-(--lg-overlay-shadow)">
               {activeHintText}

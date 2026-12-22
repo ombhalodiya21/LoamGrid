@@ -29,7 +29,7 @@ from loamgrid_core.models.farms import (
     FarmMembership,
     FarmQuota,
 )
-from loamgrid_core.models.infra import Job
+from loamgrid_core.models.infra import Job, ProviderCache, ProviderCircuit, ProviderRateWindow
 from loamgrid_core.models.parcels import CropPreset, FarmFeature, Parcel, Season
 
 
@@ -84,6 +84,9 @@ for _model_cls in (
     FarmInvitation,
     FarmQuota,
     Job,
+    ProviderCache,
+    ProviderCircuit,
+    ProviderRateWindow,
     CropPreset,
     Parcel,
     FarmFeature,
@@ -279,6 +282,9 @@ def test_context() -> Generator[
         dbapi_conn.create_function(  # type: ignore[attr-defined]
             "ST_AsText", 1, lambda val: val
         )
+        dbapi_conn.create_function(  # type: ignore[attr-defined]
+            "PostGIS_Version", 0, lambda: "3.5 USE_GEOS=1"
+        )
 
     for table in (
         User.__table__,
@@ -290,6 +296,9 @@ def test_context() -> Generator[
         FarmQuota.__table__,
         AuditEvent.__table__,
         Job.__table__,
+        ProviderCache.__table__,
+        ProviderCircuit.__table__,
+        ProviderRateWindow.__table__,
         CropPreset.__table__,
         Parcel.__table__,
         FarmFeature.__table__,

@@ -214,6 +214,16 @@
         "title": "AuthTokenResponse",
         "type": "object"
       },
+      "CircuitState": {
+        "description": "Durable circuit-breaker states for external scientific data providers.",
+        "enum": [
+          "closed",
+          "open",
+          "half_open"
+        ],
+        "title": "CircuitState",
+        "type": "string"
+      },
       "CreateFarmFeatureRequest": {
         "additionalProperties": false,
         "description": "Payload for creating a permanent farm infrastructure feature.",
@@ -1465,6 +1475,49 @@
         "title": "DemoWorkspaceResponse",
         "type": "object"
       },
+      "EnrichmentSummaryItem": {
+        "additionalProperties": false,
+        "description": "Per-provider outcome summary when parcel enrichment is triggered.",
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "job_type": {
+            "title": "Job Type",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "deduplicated",
+              "quota_exceeded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_type",
+          "provider",
+          "status"
+        ],
+        "title": "EnrichmentSummaryItem",
+        "type": "object"
+      },
       "EpistemicBadge": {
         "description": "Canonical 6-value UI epistemic badge states from PROVENANCE_CONTRACT.md.",
         "enum": [
@@ -2293,6 +2346,11 @@
             "title": "Environment",
             "type": "string"
           },
+          "provider_circuits_open_count": {
+            "default": 0,
+            "title": "Provider Circuits Open Count",
+            "type": "integer"
+          },
           "request_id": {
             "title": "Request Id",
             "type": "string"
@@ -2416,6 +2474,20 @@
               "type": "string"
             },
             "title": "Created Parcel Ids",
+            "type": "array"
+          },
+          "enrichment_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobBrief"
+            },
+            "title": "Enrichment Jobs",
+            "type": "array"
+          },
+          "enrichment_summary": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichmentSummaryItem"
+            },
+            "title": "Enrichment Summary",
             "type": "array"
           },
           "errors": {
@@ -2617,6 +2689,295 @@
           "other"
         ],
         "title": "IrrigationMethod",
+        "type": "string"
+      },
+      "JobBrief": {
+        "additionalProperties": false,
+        "description": "Compact summary of an enqueued or deduplicated job.",
+        "properties": {
+          "deduplicated": {
+            "default": false,
+            "title": "Deduplicated",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job_type": {
+            "title": "Job Type",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          }
+        },
+        "required": [
+          "id",
+          "job_type",
+          "provider",
+          "status"
+        ],
+        "title": "JobBrief",
+        "type": "object"
+      },
+      "JobListResponse": {
+        "additionalProperties": false,
+        "description": "Paginated farm job history response.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "JobListResponse",
+        "type": "object"
+      },
+      "JobResponse": {
+        "additionalProperties": false,
+        "description": "Sanitized async job status and result payload.",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "available_at": {
+            "format": "date-time",
+            "title": "Available At",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dedupe_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dedupe Key"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "farm_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farm Id"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job_type": {
+            "title": "Job Type",
+            "type": "string"
+          },
+          "max_attempts": {
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "progress_pct": {
+            "title": "Progress Pct",
+            "type": "integer"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "resource_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Type"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "stage_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Label"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "triggered_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triggered By User Id"
+          }
+        },
+        "required": [
+          "id",
+          "job_type",
+          "provider",
+          "farm_id",
+          "resource_type",
+          "resource_id",
+          "dedupe_key",
+          "triggered_by_user_id",
+          "status",
+          "progress_pct",
+          "stage_label",
+          "attempts",
+          "max_attempts",
+          "error_code",
+          "error_message",
+          "result",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "available_at"
+        ],
+        "title": "JobResponse",
+        "type": "object"
+      },
+      "JobStatus": {
+        "description": "Execution states for asynchronous geospatial and system jobs.",
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "dead_letter"
+        ],
+        "title": "JobStatus",
         "type": "string"
       },
       "LoginRequest": {
@@ -2830,6 +3191,139 @@
         "title": "ParcelDetailResponse",
         "type": "object"
       },
+      "ParcelEnrichmentRefreshRequest": {
+        "additionalProperties": false,
+        "description": "Request body for manually refreshing parcel enrichment jobs.",
+        "properties": {
+          "force_refresh": {
+            "default": false,
+            "title": "Force Refresh",
+            "type": "boolean"
+          },
+          "providers": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "open_meteo",
+                    "soilgrids",
+                    "planetary_computer"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providers"
+          }
+        },
+        "title": "ParcelEnrichmentRefreshRequest",
+        "type": "object"
+      },
+      "ParcelEnrichmentRefreshResponse": {
+        "additionalProperties": false,
+        "description": "Response confirming manual parcel enrichment job queuing/deduplication.",
+        "properties": {
+          "enrichment_summary": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichmentSummaryItem"
+            },
+            "title": "Enrichment Summary",
+            "type": "array"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobBrief"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "jobs",
+          "enrichment_summary"
+        ],
+        "title": "ParcelEnrichmentRefreshResponse",
+        "type": "object"
+      },
+      "ParcelJobsResponse": {
+        "additionalProperties": false,
+        "description": "Latest enrichment state by job_type plus paginated parcel job history.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "latest_by_type": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JobResponse"
+            },
+            "title": "Latest By Type",
+            "type": "object"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "latest_by_type",
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ParcelJobsResponse",
+        "type": "object"
+      },
+      "ParcelLabelPoint": {
+        "additionalProperties": false,
+        "description": "Interior label anchor guaranteed to lie strictly inside the parcel polygon.",
+        "properties": {
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          }
+        },
+        "required": [
+          "longitude",
+          "latitude"
+        ],
+        "title": "ParcelLabelPoint",
+        "type": "object"
+      },
       "ParcelListResponse": {
         "additionalProperties": false,
         "description": "Paginated parcel directory for a farm and selected season year.",
@@ -2896,6 +3390,15 @@
             "title": "Area Ha",
             "type": "number"
           },
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Bbox",
+            "type": "array"
+          },
           "boundary": {
             "$ref": "#/components/schemas/GeoJsonPolygon"
           },
@@ -2907,6 +3410,20 @@
             "title": "Created At",
             "type": "string"
           },
+          "enrichment_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobBrief"
+            },
+            "title": "Enrichment Jobs",
+            "type": "array"
+          },
+          "enrichment_summary": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichmentSummaryItem"
+            },
+            "title": "Enrichment Summary",
+            "type": "array"
+          },
           "farm_id": {
             "format": "uuid",
             "title": "Farm Id",
@@ -2916,6 +3433,9 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "label_point": {
+            "$ref": "#/components/schemas/ParcelLabelPoint"
           },
           "name": {
             "title": "Name",
@@ -2973,6 +3493,8 @@
           "perimeter_m",
           "perimeter_crs_epsg",
           "centroid",
+          "bbox",
+          "label_point",
           "status",
           "notes",
           "active_season",
@@ -3217,6 +3739,115 @@
           "provenance"
         ],
         "title": "ProvenancedResponse[str]",
+        "type": "object"
+      },
+      "ProviderCircuitStatusItem": {
+        "additionalProperties": false,
+        "description": "Sanitized circuit-breaker state for an external scientific provider.",
+        "properties": {
+          "consecutive_failures": {
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "cooldown_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cooldown Until"
+          },
+          "failure_threshold": {
+            "title": "Failure Threshold",
+            "type": "integer"
+          },
+          "last_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error Code"
+          },
+          "last_failure_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failure At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CircuitState"
+          }
+        },
+        "required": [
+          "provider",
+          "state",
+          "consecutive_failures",
+          "failure_threshold",
+          "cooldown_until",
+          "last_success_at",
+          "last_failure_at",
+          "last_error_code"
+        ],
+        "title": "ProviderCircuitStatusItem",
+        "type": "object"
+      },
+      "ProviderStatusListResponse": {
+        "additionalProperties": false,
+        "description": "Snapshot of all external provider circuit-breaker states.",
+        "properties": {
+          "checked_at_utc": {
+            "format": "date-time",
+            "title": "Checked At Utc",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderCircuitStatusItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "open_count": {
+            "title": "Open Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "open_count",
+          "checked_at_utc"
+        ],
+        "title": "ProviderStatusListResponse",
         "type": "object"
       },
       "RegisterRequest": {
@@ -5837,6 +6468,157 @@
         ]
       }
     },
+    "/api/v1/farms/{farm_id}/jobs": {
+      "get": {
+        "operationId": "list_farm_jobs_api_v1_farms__farm_id__jobs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/JobStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "job_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List paginated async jobs for a farm",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
     "/api/v1/farms/{farm_id}/members": {
       "get": {
         "operationId": "list_farm_members_api_v1_farms__farm_id__members_get",
@@ -7041,6 +7823,182 @@
         ]
       }
     },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "operationId": "get_job_api_v1_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Inspect a farm-scoped async job status, progress, and sanitized result",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs/{job_id}/retry": {
+      "post": {
+        "operationId": "retry_job_api_v1_jobs__job_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Requeue a failed or dead-letter job after BOLA and STAC quota checks",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
     "/api/v1/me": {
       "get": {
         "operationId": "get_me_api_v1_me_get",
@@ -7450,6 +8408,205 @@
         ]
       }
     },
+    "/api/v1/parcels/{parcel_id}/enrichment/refresh": {
+      "post": {
+        "operationId": "refresh_parcel_enrichment_api_v1_parcels__parcel_id__enrichment_refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParcelEnrichmentRefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParcelEnrichmentRefreshResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Enqueue or deduplicate parcel enrichment jobs (weather, soil, satellite)",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/jobs": {
+      "get": {
+        "operationId": "list_parcel_jobs_api_v1_parcels__parcel_id__jobs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParcelJobsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get latest enrichment state per job type plus recent parcel job history",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
     "/api/v1/parcels/{parcel_id}/seasons": {
       "get": {
         "operationId": "list_parcel_seasons_api_v1_parcels__parcel_id__seasons_get",
@@ -7611,6 +8768,42 @@
         "summary": "Create a crop season for a parcel",
         "tags": [
           "seasons"
+        ]
+      }
+    },
+    "/api/v1/providers/status": {
+      "get": {
+        "operationId": "get_provider_status_api_v1_providers_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderStatusListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read sanitized circuit-breaker health states for external scientific providers",
+        "tags": [
+          "providers"
         ]
       }
     },
