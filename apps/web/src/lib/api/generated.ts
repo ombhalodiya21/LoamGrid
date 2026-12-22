@@ -264,6 +264,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/farms/{farm_id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List paginated async jobs for a farm */
+        get: operations["list_farm_jobs_api_v1_farms__farm_id__jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms/{farm_id}/members": {
         parameters: {
             query?: never;
@@ -437,6 +454,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect a farm-scoped async job status, progress, and sanitized result */
+        get: operations["get_job_api_v1_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Requeue a failed or dead-letter job after BOLA and STAC quota checks */
+        post: operations["retry_job_api_v1_jobs__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -491,6 +542,40 @@ export interface paths {
         patch: operations["update_parcel_api_v1_parcels__parcel_id__patch"];
         trace?: never;
     };
+    "/api/v1/parcels/{parcel_id}/enrichment/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueue or deduplicate parcel enrichment jobs (weather, soil, satellite) */
+        post: operations["refresh_parcel_enrichment_api_v1_parcels__parcel_id__enrichment_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get latest enrichment state per job type plus recent parcel job history */
+        get: operations["list_parcel_jobs_api_v1_parcels__parcel_id__jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parcels/{parcel_id}/seasons": {
         parameters: {
             query?: never;
@@ -503,6 +588,23 @@ export interface paths {
         put?: never;
         /** Create a crop season for a parcel */
         post: operations["create_parcel_season_api_v1_parcels__parcel_id__seasons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read sanitized circuit-breaker health states for external scientific providers */
+        get: operations["get_provider_status_api_v1_providers_status_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -681,6 +783,12 @@ export interface components {
             token_type: "bearer";
             user: components["schemas"]["UserSummary"];
         };
+        /**
+         * CircuitState
+         * @description Durable circuit-breaker states for external scientific data providers.
+         * @enum {string}
+         */
+        CircuitState: "closed" | "open" | "half_open";
         /**
          * CreateFarmFeatureRequest
          * @description Payload for creating a permanent farm infrastructure feature.
@@ -1120,6 +1228,23 @@ export interface components {
             workspace_id: string;
         };
         /**
+         * EnrichmentSummaryItem
+         * @description Per-provider outcome summary when parcel enrichment is triggered.
+         */
+        EnrichmentSummaryItem: {
+            /** Job Id */
+            job_id?: string | null;
+            /** Job Type */
+            job_type: string;
+            /** Provider */
+            provider: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "deduplicated" | "quota_exceeded";
+        };
+        /**
          * EpistemicBadge
          * @description Canonical 6-value UI epistemic badge states from PROVENANCE_CONTRACT.md.
          * @enum {string}
@@ -1511,6 +1636,11 @@ export interface components {
             database: components["schemas"]["DatabaseHealth"];
             /** Environment */
             environment: string;
+            /**
+             * Provider Circuits Open Count
+             * @default 0
+             */
+            provider_circuits_open_count: number;
             /** Request Id */
             request_id: string;
             /**
@@ -1566,6 +1696,10 @@ export interface components {
         ImportParcelsResponse: {
             /** Created Parcel Ids */
             created_parcel_ids: string[];
+            /** Enrichment Jobs */
+            enrichment_jobs?: components["schemas"]["JobBrief"][];
+            /** Enrichment Summary */
+            enrichment_summary?: components["schemas"]["EnrichmentSummaryItem"][];
             /** Errors */
             errors: components["schemas"]["ImportFeatureError"][];
             /** Imported Count */
@@ -1636,6 +1770,103 @@ export interface components {
          * @enum {string}
          */
         IrrigationMethod: "rainfed" | "drip" | "sprinkler" | "furrow" | "flood" | "pivot" | "other";
+        /**
+         * JobBrief
+         * @description Compact summary of an enqueued or deduplicated job.
+         */
+        JobBrief: {
+            /**
+             * Deduplicated
+             * @default false
+             */
+            deduplicated: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Type */
+            job_type: string;
+            /** Provider */
+            provider: string | null;
+            status: components["schemas"]["JobStatus"];
+        };
+        /**
+         * JobListResponse
+         * @description Paginated farm job history response.
+         */
+        JobListResponse: {
+            /** Items */
+            items: components["schemas"]["JobResponse"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * JobResponse
+         * @description Sanitized async job status and result payload.
+         */
+        JobResponse: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Available At
+             * Format: date-time
+             */
+            available_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dedupe Key */
+            dedupe_key: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Farm Id */
+            farm_id: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Type */
+            job_type: string;
+            /** Max Attempts */
+            max_attempts: number;
+            /** Progress Pct */
+            progress_pct: number;
+            /** Provider */
+            provider: string | null;
+            /** Resource Id */
+            resource_id: string | null;
+            /** Resource Type */
+            resource_type: string | null;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            /** Stage Label */
+            stage_label: string | null;
+            /** Started At */
+            started_at: string | null;
+            status: components["schemas"]["JobStatus"];
+            /** Triggered By User Id */
+            triggered_by_user_id: string | null;
+        };
+        /**
+         * JobStatus
+         * @description Execution states for asynchronous geospatial and system jobs.
+         * @enum {string}
+         */
+        JobStatus: "queued" | "running" | "succeeded" | "failed" | "dead_letter";
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1725,6 +1956,67 @@ export interface components {
             seasons: components["schemas"]["SeasonSummary"][];
         };
         /**
+         * ParcelEnrichmentRefreshRequest
+         * @description Request body for manually refreshing parcel enrichment jobs.
+         */
+        ParcelEnrichmentRefreshRequest: {
+            /**
+             * Force Refresh
+             * @default false
+             */
+            force_refresh: boolean;
+            /** Providers */
+            providers?: ("open_meteo" | "soilgrids" | "planetary_computer")[] | null;
+        };
+        /**
+         * ParcelEnrichmentRefreshResponse
+         * @description Response confirming manual parcel enrichment job queuing/deduplication.
+         */
+        ParcelEnrichmentRefreshResponse: {
+            /** Enrichment Summary */
+            enrichment_summary: components["schemas"]["EnrichmentSummaryItem"][];
+            /** Jobs */
+            jobs: components["schemas"]["JobBrief"][];
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+        };
+        /**
+         * ParcelJobsResponse
+         * @description Latest enrichment state by job_type plus paginated parcel job history.
+         */
+        ParcelJobsResponse: {
+            /** Items */
+            items: components["schemas"]["JobResponse"][];
+            /** Latest By Type */
+            latest_by_type: {
+                [key: string]: components["schemas"]["JobResponse"];
+            };
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ParcelLabelPoint
+         * @description Interior label anchor guaranteed to lie strictly inside the parcel polygon.
+         */
+        ParcelLabelPoint: {
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+        };
+        /**
          * ParcelListResponse
          * @description Paginated parcel directory for a farm and selected season year.
          */
@@ -1754,6 +2046,8 @@ export interface components {
             active_season: components["schemas"]["SeasonBrief"] | null;
             /** Area Ha */
             area_ha: number;
+            /** Bbox */
+            bbox: number[];
             boundary: components["schemas"]["GeoJsonPolygon"];
             centroid: components["schemas"]["FarmLocationPoint"];
             /**
@@ -1761,6 +2055,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Enrichment Jobs */
+            enrichment_jobs?: components["schemas"]["JobBrief"][];
+            /** Enrichment Summary */
+            enrichment_summary?: components["schemas"]["EnrichmentSummaryItem"][];
             /**
              * Farm Id
              * Format: uuid
@@ -1771,6 +2069,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            label_point: components["schemas"]["ParcelLabelPoint"];
             /** Name */
             name: string;
             /** Notes */
@@ -1866,6 +2165,42 @@ export interface components {
             /** Data */
             data: string;
             provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /**
+         * ProviderCircuitStatusItem
+         * @description Sanitized circuit-breaker state for an external scientific provider.
+         */
+        ProviderCircuitStatusItem: {
+            /** Consecutive Failures */
+            consecutive_failures: number;
+            /** Cooldown Until */
+            cooldown_until: string | null;
+            /** Failure Threshold */
+            failure_threshold: number;
+            /** Last Error Code */
+            last_error_code: string | null;
+            /** Last Failure At */
+            last_failure_at: string | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Provider */
+            provider: string;
+            state: components["schemas"]["CircuitState"];
+        };
+        /**
+         * ProviderStatusListResponse
+         * @description Snapshot of all external provider circuit-breaker states.
+         */
+        ProviderStatusListResponse: {
+            /**
+             * Checked At Utc
+             * Format: date-time
+             */
+            checked_at_utc: string;
+            /** Items */
+            items: components["schemas"]["ProviderCircuitStatusItem"][];
+            /** Open Count */
+            open_count: number;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -3352,6 +3687,70 @@ export interface operations {
             };
         };
     };
+    list_farm_jobs_api_v1_farms__farm_id__jobs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                status?: components["schemas"]["JobStatus"] | null;
+                job_type?: string | null;
+                provider?: string | null;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_farm_members_api_v1_farms__farm_id__members_get: {
         parameters: {
             query?: {
@@ -4207,6 +4606,140 @@ export interface operations {
             };
         };
     };
+    get_job_api_v1_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_job_api_v1_jobs__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_me_api_v1_me_get: {
         parameters: {
             query?: never;
@@ -4514,6 +5047,138 @@ export interface operations {
             };
         };
     };
+    refresh_parcel_enrichment_api_v1_parcels__parcel_id__enrichment_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParcelEnrichmentRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParcelEnrichmentRefreshResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_parcel_jobs_api_v1_parcels__parcel_id__jobs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParcelJobsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_parcel_seasons_api_v1_parcels__parcel_id__seasons_get: {
         parameters: {
             query?: never;
@@ -4625,6 +5290,35 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_provider_status_api_v1_providers_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderStatusListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

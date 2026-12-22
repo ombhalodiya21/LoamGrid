@@ -12,12 +12,14 @@ import {
   Palette,
   RefreshCw,
   ServerCog,
+  ShieldCheck,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   apiClient,
   extractErrorMessage,
   withColdWakeIndicator,
+  type ProviderStatusListResponse,
 } from "@/lib/api/client";
 import type { components } from "@/lib/api/generated";
 import { clientEnv } from "@/lib/env";
@@ -31,6 +33,7 @@ import { useMethodology } from "@/components/methodology/MethodologyDrawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InlineAlert } from "@/components/ui/inline-alert";
 
 type HealthResponse = components["schemas"]["HealthResponse"];
 type MethodologyResponse = components["schemas"]["MethodologyResponse"];
@@ -42,6 +45,8 @@ interface DiagnosticsState {
   health: HealthResponse | null;
   healthHttpStatus: number | null;
   methodology: MethodologyResponse | null;
+  providerStatus: ProviderStatusListResponse | null;
+  providerAuthRequired: boolean;
   error: string | null;
   requestId: string | null;
 }
@@ -57,11 +62,12 @@ async function loadDiagnosticsSnapshot(
   fallbacks: DiagnosticsFallbacks,
 ): Promise<DiagnosticsState> {
   try {
-    const [healthRes, methodologyRes] = await withColdWakeIndicator(
+    const [healthRes, methodologyRes, providersRes] = await withColdWakeIndicator(
       () =>
         Promise.all([
           apiClient.GET("/api/v1/health", { signal }),
           apiClient.GET("/api/v1/methodology", { signal }),
+          apiClient.GET("/api/v1/providers/status", { signal }),
         ]),
       {
         coldWakeDelayMs: 3000,
@@ -86,6 +92,8 @@ async function loadDiagnosticsSnapshot(
         health: healthPayload,
         healthHttpStatus: healthRes.response.status,
         methodology: null,
+        providerStatus: providersRes.data ?? null,
+        providerAuthRequired: providersRes.response.status === 401,
         error: extractErrorMessage(
           methodologyRes.error,
           fallbacks.methodologyErrorFallback,
@@ -100,6 +108,8 @@ async function loadDiagnosticsSnapshot(
       health: healthPayload,
       healthHttpStatus: healthRes.response.status,
       methodology: methodologyRes.data ?? null,
+      providerStatus: providersRes.data ?? null,
+      providerAuthRequired: providersRes.response.status === 401,
       error: null,
       requestId: healthPayload?.request_id ?? methodologyRes.data?.request_id ?? null,
     };
@@ -110,6 +120,8 @@ async function loadDiagnosticsSnapshot(
       health: null,
       healthHttpStatus: null,
       methodology: null,
+      providerStatus: null,
+      providerAuthRequired: false,
       error: extractErrorMessage(err, fallbacks.controlPlaneUnreachableFallback),
       requestId: null,
     };
@@ -118,6 +130,7 @@ async function loadDiagnosticsSnapshot(
 
 export function PlatformDiagnostics() {
   const t = useTranslations("diagnostics");
+  const tp = useTranslations("providers");
   const tb = useTranslations("brand");
   const tc = useTranslations("common");
   const { openMethodology } = useMethodology();
@@ -128,6 +141,8 @@ export function PlatformDiagnostics() {
     health: null,
     healthHttpStatus: null,
     methodology: null,
+    providerStatus: null,
+    providerAuthRequired: false,
     error: null,
     requestId: null,
   });
@@ -411,6 +426,100 @@ export function PlatformDiagnostics() {
             </CardContent>
           </Card>
         </section>
+
+        <Card className="mb-6">
+          <CardHeader>
+            <div className="flex min-w-0 items-center gap-2">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+              <CardTitle>{tp("statusCardTitle")}</CardTitle>
+            </div>
+            {state.providerStatus ? (
+              <Badge variant={state.providerStatus.open_count > 0 ? "neutral" : "pine"}>
+                <span className="tabular-data">
+                  {state.providerStatus.open_count > 0
+                    ? `${state.providerStatus.open_count} OPEN`
+                    : tp("stateClosed")}
+                </span>
+              </Badge>
+            ) : null}
+          </CardHeader>
+          <CardContent>
+            <p className="mb-3 text-xs text-(--lg-ink-secondary)">
+              {tp("statusCardSubtitle")}
+            </p>
+            {state.providerAuthRequired ? (
+              <InlineAlert variant="info" title={tp("signInRequiredTitle")}>
+                {tp("signInRequiredBody")}
+              </InlineAlert>
+            ) : state.providerStatus ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {state.providerStatus.items.map((item) => {
+                  const providerTitle =
+                    item.provider === "open_meteo" ||
+                    item.provider === "nasa_power" ||
+                    item.provider === "soilgrids" ||
+                    item.provider === "planetary_computer"
+                      ? tp(`names.${item.provider}`)
+                      : item.provider;
+                  const stateLabel =
+                    item.state === "closed"
+                      ? tp("stateClosed")
+                      : item.state === "half_open"
+                        ? tp("stateHalfOpen")
+                        : tp("stateOpen");
+
+                  return (
+                    <div
+                      key={item.provider}
+                      className="rounded-[10px] border border-(--lg-border) bg-(--lg-canvas) p-3 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-(--lg-ink-primary)">
+                          {providerTitle}
+                        </span>
+                        <Badge variant={item.state === "closed" ? "pine" : "neutral"}>
+                          {stateLabel}
+                        </Badge>
+                      </div>
+                      <dl className="mt-2 space-y-1 text-[11px] text-(--lg-ink-secondary)">
+                        <div className="flex items-center justify-between gap-2">
+                          <dt>{tp("failuresLabel")}</dt>
+                          <dd className="tabular-data font-medium text-(--lg-ink-primary)">
+                            {item.consecutive_failures} / {item.failure_threshold}
+                          </dd>
+                        </div>
+                        {item.cooldown_until ? (
+                          <div className="flex items-center justify-between gap-2">
+                            <dt>{tp("cooldownUntilLabel")}</dt>
+                            <dd className="tabular-data text-(--lg-ink-primary)">
+                              {formatUtcTimestamp(item.cooldown_until)}
+                            </dd>
+                          </div>
+                        ) : null}
+                        {item.last_success_at ? (
+                          <div className="flex items-center justify-between gap-2">
+                            <dt>{tp("lastSuccessLabel")}</dt>
+                            <dd className="tabular-data text-(--lg-ink-primary)">
+                              {formatUtcTimestamp(item.last_success_at)}
+                            </dd>
+                          </div>
+                        ) : null}
+                        {item.last_error_code ? (
+                          <div className="flex items-center justify-between gap-2">
+                            <dt>{tp("lastErrorLabel")}</dt>
+                            <dd className="tabular-data text-(--lg-ink-primary)">
+                              {item.last_error_code}
+                            </dd>
+                          </div>
+                        ) : null}
+                      </dl>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>

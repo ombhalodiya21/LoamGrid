@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from loamgrid_core.config import JobDispatchMode, Settings
@@ -44,17 +47,25 @@ class JobDispatcher:
         resource_type: str | None = None,
         resource_id: uuid.UUID | None = None,
         dedupe_key: str | None = None,
+        provider: str | None = None,
+        triggered_by_user_id: uuid.UUID | None = None,
+        stage_label: str | None = None,
+        progress_pct: int = 0,
         max_attempts: int = 3,
         available_at: datetime | None = None,
     ) -> Job:
         """Insert a queued job row inside the caller's database transaction."""
         job = Job(
             job_type=job_type,
+            provider=provider,
             farm_id=farm_id,
             resource_type=resource_type,
             resource_id=resource_id,
             dedupe_key=dedupe_key,
+            triggered_by_user_id=triggered_by_user_id,
             status=JobStatus.QUEUED,
+            progress_pct=progress_pct,
+            stage_label=stage_label,
             payload=payload or {},
             max_attempts=max_attempts,
             available_at=available_at or datetime.now(UTC),
@@ -62,6 +73,69 @@ class JobDispatcher:
         session.add(job)
         session.flush()
         return job
+
+    def enqueue_unique(
+        self,
+        session: Session,
+        *,
+        job_type: str,
+        dedupe_key: str | None,
+        payload: dict[str, Any] | None = None,
+        farm_id: uuid.UUID | None = None,
+        resource_type: str | None = None,
+        resource_id: uuid.UUID | None = None,
+        provider: str | None = None,
+        triggered_by_user_id: uuid.UUID | None = None,
+        stage_label: str | None = None,
+        progress_pct: int = 0,
+        max_attempts: int = 3,
+        available_at: datetime | None = None,
+    ) -> tuple[Job, bool]:
+        """Enqueue a job or return an existing active (queued/running) job matching dedupe_key."""
+        if dedupe_key is not None:
+            existing = session.execute(
+                select(Job)
+                .where(
+                    Job.dedupe_key == dedupe_key,
+                    Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
+                )
+                .limit(1)
+            ).scalar_one_or_none()
+            if existing is not None:
+                return existing, True
+
+        try:
+            with session.begin_nested():
+                job = self.enqueue(
+                    session,
+                    job_type=job_type,
+                    payload=payload,
+                    farm_id=farm_id,
+                    resource_type=resource_type,
+                    resource_id=resource_id,
+                    dedupe_key=dedupe_key,
+                    provider=provider,
+                    triggered_by_user_id=triggered_by_user_id,
+                    stage_label=stage_label,
+                    progress_pct=progress_pct,
+                    max_attempts=max_attempts,
+                    available_at=available_at,
+                )
+                return job, False
+        except IntegrityError:
+            if dedupe_key is None:
+                raise
+            existing = session.execute(
+                select(Job)
+                .where(
+                    Job.dedupe_key == dedupe_key,
+                    Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
+                )
+                .limit(1)
+            ).scalar_one_or_none()
+            if existing is not None:
+                return existing, True
+            raise
 
     def dispatch_after_commit(self, job: Job) -> bool:
         """Trigger GitHub repository_dispatch when configured; never raise on transient failures."""
@@ -111,6 +185,12 @@ class JobDispatcher:
                 job.id,
             )
             return False
+
+    def dispatch_pending(self, jobs: Sequence[Job]) -> bool:
+        """Trigger a single GitHub drain dispatch for a batch of newly queued jobs."""
+        if not jobs:
+            return False
+        return self.dispatch_after_commit(jobs[0])
 
 
 def create_job_dispatcher(settings: Settings) -> JobDispatcher:

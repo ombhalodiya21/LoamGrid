@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ArrowRight, Compass, Globe2, MapPin, Plus, ShieldCheck, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/lib/auth/auth-context";
+import { formatArea } from "@/lib/map/units";
 import { useFarms } from "@/lib/workspace/farm-context";
 import { CreateFarmDialog } from "@/components/workspace/CreateFarmDialog";
 import { DataPanel } from "@/components/epistemic/DataPanel";
@@ -20,6 +21,7 @@ export default function WorkspaceHomePage() {
   const { user } = useAuth();
   const { farms, isLoading, error, requestId, refreshFarms, selectFarm } = useFarms();
   const [createOpen, setCreateOpen] = React.useState(false);
+  const preferredUnits = user?.preferred_units === "imperial" ? "imperial" : "metric";
 
   const panelStatus = isLoading ? "loading" : error ? "error" : "ready";
 
@@ -118,10 +120,7 @@ export default function WorkspaceHomePage() {
                         {tf("memberCountLabel", { count: farm.member_count })}
                       </span>
                       <span className="tabular-data text-(--lg-ink-muted)">
-                        {tf("quotaSummaryLabel", {
-                          parcels: farm.quotas.max_parcels,
-                          area: farm.quotas.max_total_area_ha,
-                        })}
+                        {`${farm.quotas.max_parcels} · ${formatArea(farm.quotas.max_total_area_ha, preferredUnits)}`}
                       </span>
                     </div>
 

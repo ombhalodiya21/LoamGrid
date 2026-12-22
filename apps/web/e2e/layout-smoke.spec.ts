@@ -416,6 +416,58 @@ async function installApiMocks(page: Page) {
       body: JSON.stringify(MOCK_METHODOLOGY_PAYLOAD),
     });
   });
+  await page.route("**/api/v1/providers/status", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [
+          {
+            provider: "open_meteo",
+            state: "closed",
+            consecutive_failures: 0,
+            failure_threshold: 4,
+            cooldown_until: null,
+            last_success_at: "2026-12-22T10:00:00Z",
+            last_failure_at: null,
+            last_error_code: null,
+          },
+          {
+            provider: "nasa_power",
+            state: "closed",
+            consecutive_failures: 0,
+            failure_threshold: 4,
+            cooldown_until: null,
+            last_success_at: "2026-12-22T10:00:00Z",
+            last_failure_at: null,
+            last_error_code: null,
+          },
+          {
+            provider: "soilgrids",
+            state: "closed",
+            consecutive_failures: 0,
+            failure_threshold: 4,
+            cooldown_until: null,
+            last_success_at: "2026-12-22T10:00:00Z",
+            last_failure_at: null,
+            last_error_code: null,
+          },
+          {
+            provider: "planetary_computer",
+            state: "closed",
+            consecutive_failures: 0,
+            failure_threshold: 4,
+            cooldown_until: null,
+            last_success_at: "2026-12-22T10:00:00Z",
+            last_failure_at: null,
+            last_error_code: null,
+          },
+        ],
+        open_count: 0,
+        checked_at_utc: "2026-12-22T10:00:00Z",
+      }),
+    });
+  });
   await page.route("**/api/v1/demo/workspace", async (route) => {
     await route.fulfill({
       status: 200,
@@ -807,6 +859,8 @@ for (const vp of VIEWPORTS) {
         perimeter_m: 1200.0,
         perimeter_crs_epsg: 32615,
         centroid: { lon: -93.625, lat: 41.587 },
+        bbox: [-93.626, 41.586, -93.624, 41.588],
+        label_point: { longitude: -93.625, latitude: 41.587 },
         status: "active",
         notes: null,
         active_season: {
@@ -862,6 +916,20 @@ for (const vp of VIEWPORTS) {
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({ items: [], total: 0 }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/jobs*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            parcel_id: smokeParcelId,
+            latest_by_type: {},
+            items: [],
+            total: 0,
+            limit: 20,
+            offset: 0,
+          }),
         });
       });
       await page.route(`**/api/v1/parcels/${smokeParcelId}*`, async (route) => {
@@ -943,6 +1011,13 @@ for (const vp of VIEWPORTS) {
       ).toBeVisible({ timeout: 15_000 });
       await assertZeroHorizontalOverflow(page, `/app/parcels/[id] @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/parcels/[id] @ ${vp.name}`);
+
+      await page.goto(`/app/parcels/${smokeParcelId}/map`, { waitUntil: "load" });
+      await expect(
+        page.getByRole("button", { name: "Map", exact: true }).filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await assertZeroHorizontalOverflow(page, `/app/parcels/[id]/map @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/parcels/[id]/map @ ${vp.name}`);
 
       guard.assertClean();
     });

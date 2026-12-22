@@ -19,14 +19,26 @@ export default function ProtectedAppLayout({ children }: { children: React.React
   return (
     <RequireAuth>
       <FarmProvider>
-        <div className="flex min-h-dvh flex-col bg-(--lg-canvas) text-(--lg-ink-primary)">
+        <div
+          className={
+            isFarmWorkspace
+              ? "flex h-dvh flex-col overflow-hidden bg-(--lg-canvas) text-(--lg-ink-primary)"
+              : "flex min-h-dvh flex-col bg-(--lg-canvas) text-(--lg-ink-primary)"
+          }
+        >
           <AppTopBar farmSwitcherSlot={<FarmSwitcher />} />
-          <div className="flex min-h-[calc(100dvh-56px)] min-w-0 flex-1">
+          <div
+            className={
+              isFarmWorkspace
+                ? "flex min-h-0 min-w-0 flex-1"
+                : "flex min-h-[calc(100dvh-56px)] min-w-0 flex-1"
+            }
+          >
             <AppLeftRail />
             <main
               className={
                 isFarmWorkspace
-                  ? "min-h-[calc(100dvh-56px)] min-w-0 flex-1 pb-16 lg:pb-0"
+                  ? "flex min-h-0 min-w-0 flex-1 flex-col pb-16 lg:pb-0"
                   : "mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-8 pb-24 sm:px-6 lg:pb-8"
               }
             >

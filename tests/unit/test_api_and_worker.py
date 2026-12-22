@@ -63,6 +63,7 @@ def test_health_endpoint_degraded_returns_503_with_request_id() -> None:
         MagicMock(scalar_one_or_none=lambda: "3.7.0"),
         MagicMock(scalar_one_or_none=lambda: "0001_bootstrap_infra"),
         MagicMock(all=lambda: [(JobStatus.QUEUED, 2)]),
+        MagicMock(scalar_one=lambda: 0),
     ]
     fake_storage = MagicMock()
     fake_storage.health_check.return_value = StorageHealth(

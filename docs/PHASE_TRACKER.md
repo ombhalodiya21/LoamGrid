@@ -69,35 +69,41 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] Authenticated user draws and saves a parcel + farm feature in under 60 seconds; backend PostGIS/RBAC/quota `pytest` suite (52 passed), Vitest (77 passed), Playwright 4-viewport smoke suite (36 passed), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift.
 
-### Phase 7: Copernicus Sentinel-2 L2A Worker & Clipped WebP Overlays
+### Phase 7: Durable Async Job Queue, Provider Cache & Resilient External Adapters
 - **Deliverables:**
-  - [ ] Worker STAC search (Planetary Computer), versioned SCL cloud/shadow/snow masking, `valid_pixel_fraction` gating
-  - [ ] Computation of `NDVI`, `NDMI` `(B08-B11)/(B08+B11)`, `EVI`, `NDRE`, and open-water `NDWI`
-  - [ ] Parcel-clipped RGBA WebP generation uploaded via `StorageAdapter` + timeline scrubber (`[` / `]`)
-- **Exit Gate:**
-  - [ ] `pytest` confirms cloud-contaminated scenes return `UNAVAILABLE`, `NDMI` vs `NDWI` separation, and native `20 m` resolution disclosure; FastAPI stays free of `rasterio`.
+  - [x] Alembic migration `0005_async_enrichment_circuits_and_dedupe` (`jobs` extensions with active `uq_jobs_active_dedupe_key` partial unique index, `provider`, `progress_pct`, `stage_label`, `triggered_by_user_id`; Postgres-backed `provider_circuits` and `provider_rate_windows`; composite parcel/farm job indexes)
+  - [x] Shared resilience core (`packages/loamgrid_core/src/loamgrid_core/providers/`): `ProviderPolicy`, deterministic `cache_keys`, `PostgresCircuitBreaker`, `PostgresRateLimiter`, `ProviderCacheService` with stale-while-error fallback, and `BaseProviderClient` (`httpx` timeouts, polite `User-Agent`, `Retry-After` jittered retries)
+  - [x] Non-blocking parcel enrichment hooks (`enrichment.weather_sync`, `enrichment.soil_baseline`, `enrichment.satellite_discovery`) on create, boundary update, and GeoJSON import with STAC quota-safe degradation
+  - [x] BOLA-scoped Job & Provider Status APIs (`GET /api/v1/jobs/{job_id}`, `POST /api/v1/jobs/{job_id}/retry`, `GET /api/v1/farms/{farm_id}/jobs`, `GET /api/v1/parcels/{parcel_id}/jobs`, `POST /api/v1/parcels/{parcel_id}/enrichment/refresh`, `GET /api/v1/providers/status`) + OpenAPI/TS zero-drift sync
+  - [x] Worker orchestration handlers (`enrichment_stubs.py`) + `.github/workflows/worker-drain.yml` for `$0` GitHub Actions runner drain
+  - [x] Visibility-aware polling (`useParcelJobs`), live `ParcelEnrichmentPanel` with `AsyncJobPill` + manual `Retry` / `Refresh data`, and degraded provider circuit banners on `/status` and workspace
+- **Exit Gate (Verified):**
+  - [x] `pytest` (`test_provider_resilience.py`, `test_jobs_and_enrichment.py`, `test_enrichment_worker.py`, `test_migrations.py`; 65 passed, 2 skipped live-integration), Vitest (83 passed), 4-viewport Playwright smoke (36 passed), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift and zero heavy raster deps in `apps/api`.
 
-### Phase 8: Agro-Weather (Open-Meteo + NASA POWER) & Hourly Spray Windows
+### Phase 8: Agro-Weather (Open-Meteo + NASA POWER), Spray Windows & FAO-56 Water Balance / GDD
 - **Deliverables:**
-  - [ ] Open-Meteo 7-day hourly forecast & NASA POWER daily reanalysis sync cached in `provider_cache`
+  - [ ] Open-Meteo 7-day hourly forecast & NASA POWER daily reanalysis sync cached in `provider_cache` (`weather_records`)
   - [ ] Hourly spray & workability window classifier (`wind_speed_ms`, `precip_mm`, `delta_t_c`)
-- **Exit Gate:**
-  - [ ] Provider cache hit/miss tests pass; Open-Meteo CC BY 4.0 & NASA POWER citations render on every weather panel.
-
-### Phase 9: FAO-56 Water Balance & Growing Degree Days (GDD)
-- **Deliverables:**
-  - [ ] Daily $ET_0$, $ET_c = K_c \times ET_0$, effective rain, irrigation event integration, root-zone depletion, and cumulative GDD
+  - [ ] Daily $ET_0$, $ET_c = K_c \times ET_0$, effective rain, irrigation event integration, root-zone depletion, and cumulative GDD (`water_balances`)
   - [ ] Strict `INSUFFICIENT_INPUTS` gate naming missing fields (`season.sowing_date`, `crop_preset.kc_curve`, `soil.available_water_capacity_mm_per_m`)
 - **Exit Gate:**
-  - [ ] Deterministic `pytest` fixtures match FAO-56 worked textbook examples within tolerance and prove zero silent zeros on missing inputs.
+  - [ ] Provider cache hit/miss and deterministic FAO-56 textbook fixtures pass within tolerance with zero silent zeros on missing inputs; Open-Meteo CC BY 4.0 & NASA POWER citations render on every weather panel.
 
-### Phase 10: ISRIC SoilGrids v2.0 Baseline vs. Laboratory Soil Assays
+### Phase 9: ISRIC SoilGrids v2.0 Baseline vs. Laboratory Soil Assays
 - **Deliverables:**
-  - [ ] Rate-limited (`<= 5 calls/min`) + cell-cached SoilGrids v2.0 worker fetch (`0-5` to `100-200` cm, Q0.05/Q0.50/Q0.95)
+  - [ ] Rate-limited (`<= 5 calls/min`) + cell-cached SoilGrids v2.0 worker fetch (`0-5` to `100-200` cm, Q0.05/Q0.50/Q0.95) into `soil_estimates`
   - [ ] Separate `soil_samples` + `soil_lab_results` manual entry and CSV importer (`lab_measured` / `MEASURED`)
   - [ ] Side-by-side Baseline vs. Lab UI panel enforcing non-blending rule
 - **Exit Gate:**
   - [ ] `pytest` verifies map clicks never invoke SoilGrids, rate cap blocks bursts (`429 rate_limited`), and lab values remain isolated from `soil_estimates`.
+
+### Phase 10: Copernicus Sentinel-2 L2A Worker & Clipped WebP Overlays
+- **Deliverables:**
+  - [ ] Worker STAC search (Planetary Computer), versioned SCL cloud/shadow/snow masking, `valid_pixel_fraction` gating (`satellite_scenes`, `index_summaries`)
+  - [ ] Computation of `NDVI`, `NDMI` `(B08-B11)/(B08+B11)`, `EVI`, `NDRE`, and open-water `NDWI`
+  - [ ] Parcel-clipped RGBA WebP generation (`raster_assets`) uploaded via `StorageAdapter` + timeline scrubber (`[` / `]`)
+- **Exit Gate:**
+  - [ ] `pytest` confirms cloud-contaminated scenes return `UNAVAILABLE`, `NDMI` vs `NDWI` separation, and native `20 m` resolution disclosure; FastAPI stays free of `rasterio`.
 
 ### Phase 11: IoT Telemetry, Virtual Simulator & WebSocket Live Stream
 - **Deliverables:**

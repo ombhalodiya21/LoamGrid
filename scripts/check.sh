@@ -34,7 +34,7 @@ echo "==> [2/6] Python Mypy typecheck..."
 "$MYPY_BIN" packages/loamgrid_core/src apps/api/src apps/worker/src
 
 echo "==> [3/6] Python Unit Pytest..."
-"$PYTEST_BIN" tests/unit apps/api/tests -v
+"$PYTEST_BIN" tests/unit apps/api/tests apps/worker/tests -v
 
 echo "==> [4/6] OpenAPI export & TypeScript codegen drift check..."
 OPENAPI_FILE="packages/contracts/openapi.json"

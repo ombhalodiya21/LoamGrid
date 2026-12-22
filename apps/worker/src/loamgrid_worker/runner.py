@@ -3,17 +3,28 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from loamgrid_core.adapters.storage import StorageAdapter
 from loamgrid_core.config import Settings
 from loamgrid_core.models.infra import Job, JobStatus
+from loamgrid_core.providers.errors import (
+    ProviderRateLimitError,
+    ProviderUnavailableError,
+    sanitize_error_message,
+)
+from loamgrid_worker.handlers.enrichment_stubs import (
+    handle_enrichment_satellite_discovery,
+    handle_enrichment_soil_baseline,
+    handle_enrichment_weather_sync,
+)
 from loamgrid_worker.handlers.system import handle_noop_health
 
 logger = logging.getLogger(__name__)
@@ -25,6 +36,15 @@ class UnknownJobTypeError(RuntimeError):
     """Raised when no handler is registered for a queued job_type."""
 
 
+class PermanentJobError(RuntimeError):
+    """Raised when a job cannot succeed on retry (e.g., archived resource)."""
+
+    def __init__(self, *, error_code: str, message: str) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+        self.message = message
+
+
 @dataclass(slots=True)
 class WorkerContext:
     """Shared dependencies passed to worker job handlers."""
@@ -32,6 +52,24 @@ class WorkerContext:
     settings: Settings
     storage_adapter: StorageAdapter
     session_factory: sessionmaker[Session] | None = None
+
+    def update_progress(
+        self,
+        job_id: uuid.UUID,
+        *,
+        progress_pct: int,
+        stage_label: str,
+    ) -> None:
+        """Persist intermediate job progress outside handler-held transactions."""
+        if self.session_factory is None:
+            return
+        clamped = max(0, min(100, int(progress_pct)))
+        with self.session_factory() as session:
+            job = session.get(Job, job_id)
+            if job is not None:
+                job.progress_pct = clamped
+                job.stage_label = stage_label[:80]
+                session.commit()
 
 
 def compute_backoff_seconds(attempts: int) -> int:
@@ -55,6 +93,9 @@ class JobRunner:
             self.context.session_factory = session_factory
         self.handlers: dict[str, JobHandler] = handlers or {
             "system.noop_health": handle_noop_health,
+            "enrichment.weather_sync": handle_enrichment_weather_sync,
+            "enrichment.soil_baseline": handle_enrichment_soil_baseline,
+            "enrichment.satellite_discovery": handle_enrichment_satellite_discovery,
         }
 
     def reclaim_stale_jobs(self, *, now: datetime | None = None) -> int:
@@ -81,6 +122,7 @@ class JobRunner:
                 )
                 if job.attempts >= job.max_attempts:
                     job.status = JobStatus.DEAD_LETTER
+                    job.stage_label = "dead_letter"
                     job.finished_at = resolved_now
                     logger.error(
                         "Reclaimed stale job %s (%s) -> dead_letter after %s/%s attempts",
@@ -91,6 +133,7 @@ class JobRunner:
                     )
                 else:
                     job.status = JobStatus.QUEUED
+                    job.stage_label = "reclaimed_queued"
                     job.available_at = resolved_now
                     logger.warning(
                         "Reclaimed stale job %s (%s) -> queued (attempt %s/%s)",
@@ -102,14 +145,15 @@ class JobRunner:
             session.commit()
             return len(stale_jobs)
 
-    def claim_next_job(self) -> Job | None:
+    def claim_next_job(self, *, now: datetime | None = None) -> Job | None:
         """Claim one eligible queued job in a short transaction and release lock immediately."""
+        resolved_now = now or datetime.now(UTC)
         with self.session_factory() as session:
             stmt = (
                 select(Job)
                 .where(
                     Job.status == JobStatus.QUEUED,
-                    Job.available_at <= func.now(),
+                    Job.available_at <= resolved_now,
                 )
                 .order_by(Job.available_at.asc())
                 .with_for_update(skip_locked=True)
@@ -123,6 +167,8 @@ class JobRunner:
             job.status = JobStatus.RUNNING
             job.started_at = datetime.now(UTC)
             job.attempts += 1
+            job.progress_pct = 5
+            job.stage_label = "running"
             session.commit()
             session.refresh(job)
             return job
@@ -142,15 +188,73 @@ class JobRunner:
                     f"No handler registered for job_type={claimed.job_type!r}"
                 )
             result = handler(claimed, self.context)
+        except PermanentJobError as exc:
+            with self.session_factory() as session:
+                failed_job = session.get(Job, job_id)
+                if failed_job is not None:
+                    now = datetime.now(UTC)
+                    failed_job.status = JobStatus.FAILED
+                    failed_job.stage_label = "failed"
+                    failed_job.finished_at = now
+                    failed_job.error_code = exc.error_code[:128]
+                    failed_job.error_message = sanitize_error_message(exc.message, max_len=2000)
+                    logger.warning(
+                        "Job %s (%s) permanently failed (%s)",
+                        failed_job.id,
+                        failed_job.job_type,
+                        exc.error_code,
+                    )
+                    session.commit()
+            return True
+        except ProviderUnavailableError as exc:
+            with self.session_factory() as session:
+                failed_job = session.get(Job, job_id)
+                if failed_job is not None:
+                    now = datetime.now(UTC)
+                    failed_job.error_code = (
+                        "provider_rate_limited"
+                        if isinstance(exc, ProviderRateLimitError)
+                        else "provider_unavailable"
+                    )
+                    failed_job.error_message = sanitize_error_message(exc.message, max_len=2000)
+                    if failed_job.attempts >= failed_job.max_attempts:
+                        failed_job.status = JobStatus.DEAD_LETTER
+                        failed_job.stage_label = "dead_letter"
+                        failed_job.finished_at = now
+                        logger.error(
+                            "Job %s (%s) moved to dead_letter after %s attempts (%s)",
+                            failed_job.id,
+                            failed_job.job_type,
+                            failed_job.attempts,
+                            failed_job.error_code,
+                        )
+                    else:
+                        backoff_s = max(
+                            compute_backoff_seconds(failed_job.attempts),
+                            exc.retry_after_seconds or 0,
+                        )
+                        failed_job.status = JobStatus.QUEUED
+                        failed_job.stage_label = "retry_scheduled"
+                        failed_job.available_at = now + timedelta(seconds=backoff_s)
+                        logger.warning(
+                            "Job %s (%s) deferred in %ss due to %s",
+                            failed_job.id,
+                            failed_job.job_type,
+                            backoff_s,
+                            failed_job.error_code,
+                        )
+                    session.commit()
+            return True
         except Exception as exc:  # noqa: BLE001
             with self.session_factory() as session:
                 failed_job = session.get(Job, job_id)
                 if failed_job is not None:
                     now = datetime.now(UTC)
                     failed_job.error_code = type(exc).__name__
-                    failed_job.error_message = str(exc)[:2000]
+                    failed_job.error_message = sanitize_error_message(str(exc), max_len=2000)
                     if failed_job.attempts >= failed_job.max_attempts:
                         failed_job.status = JobStatus.DEAD_LETTER
+                        failed_job.stage_label = "dead_letter"
                         failed_job.finished_at = now
                         logger.error(
                             "Job %s (%s) moved to dead_letter after %s attempts: %s",
@@ -162,6 +266,7 @@ class JobRunner:
                     else:
                         backoff_s = compute_backoff_seconds(failed_job.attempts)
                         failed_job.status = JobStatus.QUEUED
+                        failed_job.stage_label = "retry_scheduled"
                         failed_job.available_at = now + timedelta(seconds=backoff_s)
                         logger.warning(
                             "Job %s (%s) failed on attempt %s; retrying in %ss (%s)",
@@ -178,6 +283,8 @@ class JobRunner:
             finished_job = session.get(Job, job_id)
             if finished_job is not None:
                 finished_job.status = JobStatus.SUCCEEDED
+                finished_job.progress_pct = 100
+                finished_job.stage_label = "ready"
                 finished_job.result = result
                 finished_job.finished_at = datetime.now(UTC)
                 finished_job.error_code = None

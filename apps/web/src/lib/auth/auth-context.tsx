@@ -51,6 +51,10 @@ export function useAuth(): AuthContextValue {
   return ctx;
 }
 
+export function useOptionalAuth(): AuthContextValue | null {
+  return React.useContext(AuthContext);
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [status, setStatus] = React.useState<AuthStatus>("loading");

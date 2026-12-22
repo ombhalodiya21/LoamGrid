@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from loamgrid_api.errors import AppError
 from loamgrid_api.schemas.farms import FarmLocationPoint
+from loamgrid_api.schemas.jobs import EnrichmentSummaryItem, JobBrief
 from loamgrid_api.schemas.parcels import (
     ArchiveParcelResponse,
     CreateParcelRequest,
@@ -22,6 +23,7 @@ from loamgrid_api.schemas.parcels import (
     ImportParcelsRequest,
     ImportParcelsResponse,
     ParcelDetailResponse,
+    ParcelLabelPoint,
     ParcelListResponse,
     ParcelSummary,
     SeasonBrief,
@@ -32,12 +34,16 @@ from loamgrid_api.services.audit import record_audit_event
 from loamgrid_api.services.farm_service import parse_point_element
 from loamgrid_api.services.geometry_service import (
     ValidatedPolygonMetrics,
+    compute_parcel_spatial_anchors,
     decode_geometry_element,
     validate_and_measure_polygon,
 )
+from loamgrid_api.services.job_service import enqueue_parcel_enrichment_jobs
 from loamgrid_api.services.quota_service import QuotaService
+from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm
+from loamgrid_core.models.infra import Job
 from loamgrid_core.models.parcels import (
     CropPreset,
     Parcel,
@@ -51,6 +57,10 @@ MAX_IMPORT_BATCH_FEATURES = 25
 
 
 def _next_parcel_codes(db: Session, farm_id: uuid.UUID, count: int = 1) -> list[str]:
+    """Allocate monotonic P-NNN codes under the parent farm FOR UPDATE lock (including archived rows)."""
+    db.execute(
+        select(Farm.id).where(Farm.id == farm_id).with_for_update()
+    ).scalar_one_or_none()
     existing_codes = list(
         db.execute(
             select(Parcel.parcel_code).where(Parcel.farm_id == farm_id)
@@ -183,12 +193,33 @@ def _build_parcel_summary(
     *,
     seasons_with_presets: list[tuple[Season, CropPreset | None]],
     season_year: int,
+    raw_geojson: dict[str, Any] | None = None,
+    spatial_anchor: tuple[list[float], tuple[float, float]] | None = None,
+    db: Session | None = None,
+    enrichment_jobs: list[JobBrief] | None = None,
+    enrichment_summary: list[EnrichmentSummaryItem] | None = None,
 ) -> ParcelSummary:
-    raw_geojson = decode_geometry_element(parcel.boundary)
-    boundary = GeoJsonPolygon.model_validate(raw_geojson)
+    decoded = raw_geojson if raw_geojson is not None else decode_geometry_element(parcel.boundary)
+    boundary = GeoJsonPolygon.model_validate(decoded)
     centroid_pt = parse_point_element(parcel.centroid)
     if centroid_pt is None:
         centroid_pt = FarmLocationPoint(lon=0.0, lat=0.0)
+
+    if spatial_anchor is None and db is not None:
+        spatial_anchor = compute_parcel_spatial_anchors(
+            db,
+            parcel_ids=[parcel.id],
+            boundaries_by_id={parcel.id: decoded},
+        ).get(parcel.id)
+
+    if spatial_anchor is not None:
+        bbox, (label_lon, label_lat) = spatial_anchor
+    else:
+        outer = decoded.get("coordinates", [[]])[0]
+        xs = [float(pt[0]) for pt in outer] if outer else [centroid_pt.lon]
+        ys = [float(pt[1]) for pt in outer] if outer else [centroid_pt.lat]
+        bbox = [min(xs), min(ys), max(xs), max(ys)]
+        label_lon, label_lat = centroid_pt.lon, centroid_pt.lat
 
     active_brief, prev_brief = _pick_active_and_previous_seasons(
         seasons_with_presets,
@@ -205,10 +236,14 @@ def _build_parcel_summary(
         perimeter_m=float(parcel.perimeter_m),
         perimeter_crs_epsg=int(parcel.perimeter_crs_epsg),
         centroid=centroid_pt,
+        bbox=bbox,
+        label_point=ParcelLabelPoint(longitude=label_lon, latitude=label_lat),
         status=parcel.status,
         notes=parcel.notes,
         active_season=active_brief,
         previous_season=prev_brief,
+        enrichment_jobs=enrichment_jobs or [],
+        enrichment_summary=enrichment_summary or [],
         created_at=parcel.created_at,
         updated_at=parcel.updated_at,
     )
@@ -282,11 +317,19 @@ def list_farm_parcels(
     )
 
     seasons_by_parcel = _fetch_seasons_for_parcels(db, [p.id for p in parcels])
+    decoded_by_id = {p.id: decode_geometry_element(p.boundary) for p in parcels}
+    anchors_by_id = compute_parcel_spatial_anchors(
+        db,
+        parcel_ids=[p.id for p in parcels],
+        boundaries_by_id=decoded_by_id,
+    )
     items = [
         _build_parcel_summary(
             parcel,
             seasons_with_presets=seasons_by_parcel.get(parcel.id, []),
             season_year=resolved_year,
+            raw_geojson=decoded_by_id[parcel.id],
+            spatial_anchor=anchors_by_id.get(parcel.id),
         )
         for parcel in parcels
     ]
@@ -307,6 +350,7 @@ def create_parcel(
     payload: CreateParcelRequest,
     request_id: str,
     ip_address: str,
+    dispatcher: JobDispatcher | None = None,
 ) -> ParcelSummary:
     """Validate polygon via PostGIS, enforce row-locked quota, and persist immediately."""
     metrics = validate_and_measure_polygon(db, payload.boundary)
@@ -360,6 +404,16 @@ def create_parcel(
         db.flush()
         created_seasons.append((season, preset))
 
+    enrichment_briefs, enrichment_summary, new_jobs = enqueue_parcel_enrichment_jobs(
+        db,
+        farm_id=farm.id,
+        parcel_id=parcel.id,
+        triggered_by_user_id=actor.id,
+        trigger_reason="parcel_create",
+        dispatcher=dispatcher,
+        raise_on_stac_quota=False,
+    )
+
     record_audit_event(
         db,
         actor_user_id=actor.id,
@@ -377,6 +431,7 @@ def create_parcel(
         },
     )
     db.commit()
+    (dispatcher or JobDispatcher()).dispatch_pending(new_jobs)
     db.refresh(parcel)
     for season, _ in created_seasons:
         db.refresh(season)
@@ -385,6 +440,10 @@ def create_parcel(
         parcel,
         seasons_with_presets=created_seasons,
         season_year=season_year,
+        raw_geojson=metrics.geojson,
+        spatial_anchor=(metrics.bbox, (metrics.label_point_lon, metrics.label_point_lat)),
+        enrichment_jobs=enrichment_briefs,
+        enrichment_summary=enrichment_summary,
     )
 
 
@@ -401,6 +460,7 @@ def get_parcel_detail(
         parcel,
         seasons_with_presets=seasons_with_presets,
         season_year=resolved_year,
+        db=db,
     )
     seasons = [_season_to_summary(s, p) for s, p in seasons_with_presets]
     return ParcelDetailResponse(
@@ -423,6 +483,7 @@ def update_parcel(
     payload: UpdateParcelRequest,
     request_id: str,
     ip_address: str,
+    dispatcher: JobDispatcher | None = None,
 ) -> ParcelSummary:
     """Update parcel metadata or boundary with live quota and PostGIS re-validation."""
     locked = (
@@ -478,6 +539,21 @@ def update_parcel(
         locked.notes = payload.notes
         updated_fields.append("notes")
 
+    enrichment_briefs: list[JobBrief] = []
+    enrichment_summary: list[EnrichmentSummaryItem] = []
+    new_jobs: list[Job] = []
+    if "boundary" in updated_fields:
+        enrichment_briefs, enrichment_summary, new_jobs = enqueue_parcel_enrichment_jobs(
+            db,
+            farm_id=farm.id,
+            parcel_id=locked.id,
+            triggered_by_user_id=actor.id,
+            trigger_reason="boundary_update",
+            force_refresh=True,
+            dispatcher=dispatcher,
+            raise_on_stac_quota=False,
+        )
+
     if updated_fields:
         record_audit_event(
             db,
@@ -491,6 +567,7 @@ def update_parcel(
             detail={"updated_fields": updated_fields},
         )
         db.commit()
+        (dispatcher or JobDispatcher()).dispatch_pending(new_jobs)
         db.refresh(locked)
 
     seasons_with_presets = _fetch_seasons_for_parcels(db, [locked.id]).get(locked.id, [])
@@ -498,6 +575,9 @@ def update_parcel(
         locked,
         seasons_with_presets=seasons_with_presets,
         season_year=datetime.now(UTC).year,
+        db=db,
+        enrichment_jobs=enrichment_briefs,
+        enrichment_summary=enrichment_summary,
     )
 
 
@@ -592,6 +672,7 @@ def import_parcels_geojson(
     payload: ImportParcelsRequest,
     request_id: str,
     ip_address: str,
+    dispatcher: JobDispatcher | None = None,
 ) -> ImportParcelsResponse:
     """Validate and import a GeoJSON Feature or FeatureCollection with per-feature reporting."""
     raw_features = _extract_feature_list(payload.geojson)
@@ -687,55 +768,83 @@ def import_parcels_geojson(
             errors=errors,
         )
 
-    QuotaService.assert_parcel_batch_quota(
-        db,
-        farm.id,
-        [cand[4].area_ha for cand in candidates],
-    )
-
-    auto_needed = sum(1 for cand in candidates if cand[2] is None)
-    auto_codes = iter(_next_parcel_codes(db, farm.id, auto_needed))
-
     created_ids: list[uuid.UUID] = []
-    for _idx, name, raw_code, notes, metrics in candidates:
-        parcel_code = raw_code if raw_code is not None else next(auto_codes)
-        parcel = Parcel(
-            farm_id=farm.id,
-            parcel_code=parcel_code,
-            name=name,
-            boundary=WKTElement(metrics.wkt, srid=4326),
-            area_ha=metrics.area_ha,
-            perimeter_m=metrics.perimeter_m,
-            perimeter_crs_epsg=metrics.perimeter_crs_epsg,
-            centroid=WKTElement(metrics.centroid_wkt, srid=4326),
-            status=ParcelStatus.ACTIVE,
-            notes=notes,
-            created_by_user_id=actor.id,
+    all_briefs: list[JobBrief] = []
+    all_summary: list[EnrichmentSummaryItem] = []
+    all_new_jobs: list[Job] = []
+    try:
+        QuotaService.assert_parcel_batch_quota(
+            db,
+            farm.id,
+            [cand[4].area_ha for cand in candidates],
         )
-        db.add(parcel)
-        db.flush()
-        created_ids.append(parcel.id)
 
-    record_audit_event(
-        db,
-        actor_user_id=actor.id,
-        farm_id=farm.id,
-        action="parcel.import",
-        resource_type="parcel",
-        resource_id=str(created_ids[0]) if created_ids else None,
-        request_id=request_id,
-        ip_address=ip_address,
-        detail={
-            "imported_count": len(created_ids),
-            "rejected_count": len(errors),
-            "all_or_nothing": payload.all_or_nothing,
-        },
-    )
-    db.commit()
+        # Re-verify explicit parcel_codes under the parent Farm FOR UPDATE lock before writing.
+        for _idx, _name, raw_code, _notes, _metrics in candidates:
+            if raw_code is not None:
+                _ensure_unique_parcel_code(db, farm.id, raw_code)
+
+        auto_needed = sum(1 for cand in candidates if cand[2] is None)
+        auto_codes = iter(_next_parcel_codes(db, farm.id, auto_needed))
+
+        for _idx, name, raw_code, notes, metrics in candidates:
+            parcel_code = raw_code if raw_code is not None else next(auto_codes)
+            parcel = Parcel(
+                farm_id=farm.id,
+                parcel_code=parcel_code,
+                name=name,
+                boundary=WKTElement(metrics.wkt, srid=4326),
+                area_ha=metrics.area_ha,
+                perimeter_m=metrics.perimeter_m,
+                perimeter_crs_epsg=metrics.perimeter_crs_epsg,
+                centroid=WKTElement(metrics.centroid_wkt, srid=4326),
+                status=ParcelStatus.ACTIVE,
+                notes=notes,
+                created_by_user_id=actor.id,
+            )
+            db.add(parcel)
+            db.flush()
+            created_ids.append(parcel.id)
+
+            briefs, summary, new_jobs = enqueue_parcel_enrichment_jobs(
+                db,
+                farm_id=farm.id,
+                parcel_id=parcel.id,
+                triggered_by_user_id=actor.id,
+                trigger_reason="geojson_import",
+                dispatcher=dispatcher,
+                raise_on_stac_quota=False,
+            )
+            all_briefs.extend(briefs)
+            all_summary.extend(summary)
+            all_new_jobs.extend(new_jobs)
+
+        record_audit_event(
+            db,
+            actor_user_id=actor.id,
+            farm_id=farm.id,
+            action="parcel.import",
+            resource_type="parcel",
+            resource_id=str(created_ids[0]) if created_ids else None,
+            request_id=request_id,
+            ip_address=ip_address,
+            detail={
+                "imported_count": len(created_ids),
+                "rejected_count": len(errors),
+                "all_or_nothing": payload.all_or_nothing,
+            },
+        )
+        db.commit()
+        (dispatcher or JobDispatcher()).dispatch_pending(all_new_jobs)
+    except Exception:
+        db.rollback()
+        raise
 
     return ImportParcelsResponse(
         created_parcel_ids=created_ids,
         imported_count=len(created_ids),
         rejected_count=len(errors),
         errors=errors,
+        enrichment_jobs=all_briefs,
+        enrichment_summary=all_summary,
     )

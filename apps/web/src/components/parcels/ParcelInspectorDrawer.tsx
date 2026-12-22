@@ -6,11 +6,10 @@ import * as React from "react";
 import Link from "next/link";
 import {
   Calendar,
-  CheckCircle2,
+  Download,
   Maximize2,
   Pencil,
   Plus,
-  Sprout,
   Trash2,
   X,
 } from "lucide-react";
@@ -26,16 +25,18 @@ import type { ProvenanceEnvelope } from "@/lib/api/provenance";
 import {
   formatArea,
   formatCoordinatePair,
-  formatPerimeter,
+  formatLength,
   resolveParcelColorHex,
   type PreferredUnitSystem,
 } from "@/lib/map/units";
+import { getFarmPermissions } from "@/lib/workspace/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { EpistemicBadge } from "@/components/epistemic/EpistemicBadge";
 import { ProvenancePopover } from "@/components/epistemic/ProvenancePopover";
+import { FarmProviderStatusStrip } from "./FarmProviderStatusStrip";
+import { ParcelEnrichmentPanel } from "./ParcelEnrichmentPanel";
 
 export interface ParcelInspectorDrawerProps {
   parcel: ParcelSummary;
@@ -44,6 +45,7 @@ export interface ParcelInspectorDrawerProps {
   seasonYear: number;
   preferredUnits: PreferredUnitSystem;
   canWriteParcels: boolean;
+  canTriggerAnalysis?: boolean;
   userRole: FarmRole | null;
   onClose: () => void;
   onStartEditBoundary: (parcelId: string) => void;
@@ -54,16 +56,73 @@ export interface ParcelInspectorDrawerProps {
   showDeepLinkMapButton?: boolean;
 }
 
+export function buildParcelGeoJsonFeature(
+  parcel: ParcelSummary,
+  seasonYear: number,
+  activeCropName?: string | null,
+): GeoJSON.Feature<GeoJSON.Polygon> {
+  return {
+    type: "Feature",
+    id: parcel.id,
+    bbox: parcel.bbox as [number, number, number, number],
+    properties: {
+      id: parcel.id,
+      parcel_code: parcel.parcel_code,
+      name: parcel.name,
+      area_ha: parcel.area_ha,
+      perimeter_m: parcel.perimeter_m,
+      perimeter_crs_epsg: parcel.perimeter_crs_epsg,
+      status: parcel.status,
+      active_crop: activeCropName ?? parcel.active_season?.crop_name ?? null,
+      season_year: seasonYear,
+    },
+    geometry: {
+      type: "Polygon",
+      coordinates: parcel.boundary.coordinates,
+    },
+  };
+}
+
+export function downloadParcelGeoJson(
+  parcel: ParcelSummary,
+  seasonYear: number,
+  activeCropName?: string | null,
+): void {
+  const feature = buildParcelGeoJsonFeature(parcel, seasonYear, activeCropName);
+  const blob = new Blob([`${JSON.stringify(feature, null, 2)}\n`], {
+    type: "application/geo+json;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const slug = parcel.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${parcel.parcel_code.toLowerCase()}-${slug || "parcel"}.geojson`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
 function buildGeometryProvenanceEnvelope(parcel: ParcelSummary): ProvenanceEnvelope {
+  const isPolarFallback = parcel.perimeter_crs_epsg === 4326;
   return {
     data_kind: "global_model",
     epistemic_badge: "ESTIMATED",
-    source_name: "PostGIS 18 Geodesy & Local UTM Projection",
+    source_name: isPolarFallback
+      ? "PostGIS 18 WGS84 Geodesic Geometry"
+      : "PostGIS 18 Geodesy & Local UTM Projection",
     source_identifier: `EPSG:${parcel.perimeter_crs_epsg}`,
-    source_citation: "WGS84 Spheroid Geodesic Area + Centroid-Derived UTM Zone Perimeter",
+    source_citation: isPolarFallback
+      ? "WGS84 Spheroid Geodesic Area & Geodesic Perimeter (Polar CRS Fallback)"
+      : "WGS84 Spheroid Geodesic Area + Centroid-Derived UTM Zone Perimeter",
     retrieved_at: parcel.updated_at,
     observed_at: parcel.updated_at,
-    method_name: "PostGIS ST_Area(geom::geography) & ST_Perimeter(ST_Transform(geom, utm_epsg))",
+    method_name: isPolarFallback
+      ? "PostGIS ST_Area(geom::geography) & ST_Perimeter(geom::geography)"
+      : "PostGIS ST_Area(geom::geography) & ST_Perimeter(ST_Transform(geom, utm_epsg))",
     method_version: "postgis-geodesy-v1.0.0",
     spatial_resolution_m: null,
     resampling_method: null,
@@ -73,7 +132,9 @@ function buildGeometryProvenanceEnvelope(parcel: ParcelSummary): ProvenanceEnvel
       unit: "EPSG",
       valid_pixel_fraction: null,
       missing_days: null,
-      notes: `Geodesic area calculated on WGS84 spheroid; perimeter projected in local UTM EPSG:${parcel.perimeter_crs_epsg}.`,
+      notes: isPolarFallback
+        ? "Geodesic area and perimeter calculated directly on WGS84 spheroid (EPSG:4326) outside UTM [-80, 84] bounds."
+        : `Geodesic area calculated on WGS84 spheroid; perimeter projected in local UTM EPSG:${parcel.perimeter_crs_epsg}.`,
     },
     assumptions: [
       "Polygon vertices validated with PostGIS ST_IsValid before metric computation.",
@@ -91,6 +152,7 @@ export function ParcelInspectorDrawer({
   seasonYear,
   preferredUnits,
   canWriteParcels,
+  canTriggerAnalysis,
   userRole,
   onClose,
   onStartEditBoundary,
@@ -107,9 +169,8 @@ export function ParcelInspectorDrawer({
   const seasons: SeasonSummary[] = detail?.seasons ?? [];
   const activeYearSeason =
     seasons.find((s) => s.season_year === seasonYear) ?? seasons[0] ?? null;
-  const hasCropAndSowing = Boolean(
-    activeYearSeason && activeYearSeason.crop_preset_id && activeYearSeason.sowing_date,
-  );
+  const resolvedCanTriggerAnalysis =
+    canTriggerAnalysis ?? getFarmPermissions(userRole).canTriggerAnalysis;
   const geometryProvenance = React.useMemo(
     () => buildGeometryProvenanceEnvelope(parcel),
     [parcel],
@@ -193,7 +254,7 @@ export function ParcelInspectorDrawer({
                 <span className="text-(--lg-ink-secondary)">{tp("perimeterLabel")}</span>
                 <div className="flex items-center gap-2">
                   <span className="tabular-data font-semibold text-(--lg-ink-primary)">
-                    {formatPerimeter(parcel.perimeter_m, preferredUnits)}
+                    {formatLength(parcel.perimeter_m, preferredUnits)}
                   </span>
                   <ProvenancePopover
                     provenance={geometryProvenance}
@@ -224,28 +285,41 @@ export function ParcelInspectorDrawer({
               </div>
             ) : null}
 
-            {canWriteParcels ? (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => onStartEditBoundary(parcel.id)}
-                  className="min-h-10 flex-1"
-                >
-                  <Pencil className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
-                  {tp("editBoundaryButton")}
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => onRequestArchiveParcel(parcel)}
-                  className="min-h-10"
-                >
-                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  {tp("archiveParcelButton")}
-                </Button>
-              </div>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  downloadParcelGeoJson(parcel, seasonYear, activeYearSeason?.crop_name)
+                }
+                className="min-h-10"
+              >
+                <Download className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                {tp("exportGeoJsonButton")}
+              </Button>
+              {canWriteParcels ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onStartEditBoundary(parcel.id)}
+                    className="min-h-10 flex-1"
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                    {tp("editBoundaryButton")}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => onRequestArchiveParcel(parcel)}
+                    className="min-h-10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    {tp("archiveParcelButton")}
+                  </Button>
+                </>
+              ) : null}
+            </div>
           </TabsContent>
 
           {/* SEASONS TAB */}
@@ -330,50 +404,14 @@ export function ParcelInspectorDrawer({
             )}
           </TabsContent>
 
-          {/* ANALYSIS READINESS TAB */}
+          {/* ENRICHMENT & READINESS TAB */}
           <TabsContent value="readiness" className="space-y-3">
-            <div>
-              <h3 className="font-display text-sm font-semibold text-(--lg-ink-primary)">
-                {tp("readinessTitle")}
-              </h3>
-              <p className="mt-0.5 text-xs text-(--lg-ink-secondary)">
-                {tp("readinessSubtitle")}
-              </p>
-            </div>
-
-            <div className="rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-3.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-(--lg-ink-primary)">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} />
-                  PostGIS Geometry
-                </span>
-                <EpistemicBadge badge="ESTIMATED" />
-              </div>
-              <p className="mt-1.5 leading-relaxed text-(--lg-ink-secondary)">
-                {tp("readinessGeometryReady")}
-              </p>
-            </div>
-
-            <div className="rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-3.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-(--lg-ink-primary)">
-                  <Sprout className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} />
-                  FAO-56 Water Balance & GDD
-                </span>
-                <EpistemicBadge
-                  badge={hasCropAndSowing ? "ESTIMATED" : "INSUFFICIENT_INPUTS"}
-                />
-              </div>
-              <p className="mt-1.5 leading-relaxed text-(--lg-ink-secondary)">
-                {hasCropAndSowing && activeYearSeason
-                  ? tp("readinessSeasonReady", { crop: activeYearSeason.crop_name })
-                  : activeYearSeason
-                    ? tp("readinessSeasonNeedDate", { crop: activeYearSeason.crop_name })
-                    : tp("readinessSeasonMissing")}
-              </p>
-            </div>
-
-            <InlineAlert variant="info">{tp("readinessSoilNotice")}</InlineAlert>
+            <FarmProviderStatusStrip />
+            <ParcelEnrichmentPanel
+              parcel={parcel}
+              activeYearSeason={activeYearSeason}
+              canTriggerAnalysis={resolvedCanTriggerAnalysis}
+            />
           </TabsContent>
         </Tabs>
       </div>

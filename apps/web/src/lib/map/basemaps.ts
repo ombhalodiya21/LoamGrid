@@ -7,6 +7,10 @@ import { clientEnv } from "@/lib/env";
 
 export type BasemapMode = "map" | "satellite";
 
+export const SATELLITE_SOURCE_ID = "eox_s2_cloudless";
+export const SATELLITE_BG_LAYER_ID = "lg-satellite-bg";
+export const SATELLITE_RASTER_LAYER_ID = "lg-satellite-raster";
+
 let pmtilesProtocolRegistered = false;
 
 /** Register the PMTiles protocol and static worker URL once with MapLibre GL JS. */
@@ -78,7 +82,7 @@ function buildSatelliteStyle(tilesUrl: string): StyleSpecification {
     version: 8,
     name: "EOxCloudless Sentinel-2 2025",
     sources: {
-      eox_s2_cloudless: {
+      [SATELLITE_SOURCE_ID]: {
         type: "raster",
         tiles: [tilesUrl],
         tileSize: 256,
@@ -89,19 +93,89 @@ function buildSatelliteStyle(tilesUrl: string): StyleSpecification {
     },
     layers: [
       {
-        id: "lg-satellite-bg",
+        id: SATELLITE_BG_LAYER_ID,
         type: "background",
         paint: { "background-color": "#E2E5DD" },
       },
       {
-        id: "lg-satellite-raster",
+        id: SATELLITE_RASTER_LAYER_ID,
         type: "raster",
-        source: "eox_s2_cloudless",
+        source: SATELLITE_SOURCE_ID,
         minzoom: 0,
         maxzoom: 22,
       },
     ],
   };
+}
+
+/**
+ * Inject satellite raster layers directly into the active composite MapLibre style
+ * underneath parcel/feature overlays so switching Map <-> Satellite toggles layer
+ * visibility without calling `setStyle()` or resetting Terra Draw.
+ */
+export function ensureCompositeSatelliteLayers(
+  map: maplibregl.Map,
+  visible: boolean,
+  beforeLayerId?: string,
+): void {
+  if (!map.getSource(SATELLITE_SOURCE_ID)) {
+    map.addSource(SATELLITE_SOURCE_ID, {
+      type: "raster",
+      tiles: [clientEnv.NEXT_PUBLIC_SATELLITE_TILES_URL],
+      tileSize: 256,
+      maxzoom: 15,
+      attribution:
+        "Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)",
+    });
+  }
+
+  const visibility = visible ? "visible" : "none";
+  const insertBefore =
+    beforeLayerId && map.getLayer(beforeLayerId) ? beforeLayerId : undefined;
+
+  if (!map.getLayer(SATELLITE_BG_LAYER_ID)) {
+    map.addLayer(
+      {
+        id: SATELLITE_BG_LAYER_ID,
+        type: "background",
+        layout: { visibility },
+        paint: { "background-color": "#E2E5DD" },
+      },
+      insertBefore,
+    );
+  } else {
+    map.setLayoutProperty(SATELLITE_BG_LAYER_ID, "visibility", visibility);
+  }
+
+  if (!map.getLayer(SATELLITE_RASTER_LAYER_ID)) {
+    map.addLayer(
+      {
+        id: SATELLITE_RASTER_LAYER_ID,
+        type: "raster",
+        source: SATELLITE_SOURCE_ID,
+        minzoom: 0,
+        maxzoom: 22,
+        layout: { visibility },
+      },
+      insertBefore,
+    );
+  } else {
+    map.setLayoutProperty(SATELLITE_RASTER_LAYER_ID, "visibility", visibility);
+  }
+}
+
+/** Toggle satellite basemap layer visibility in-place within the composite style. */
+export function setSatelliteBasemapVisibility(
+  map: maplibregl.Map,
+  visible: boolean,
+): void {
+  const visibility = visible ? "visible" : "none";
+  if (map.getLayer(SATELLITE_BG_LAYER_ID)) {
+    map.setLayoutProperty(SATELLITE_BG_LAYER_ID, "visibility", visibility);
+  }
+  if (map.getLayer(SATELLITE_RASTER_LAYER_ID)) {
+    map.setLayoutProperty(SATELLITE_RASTER_LAYER_ID, "visibility", visibility);
+  }
 }
 
 /** Return MapLibre style URL or StyleSpecification for the requested basemap mode. */

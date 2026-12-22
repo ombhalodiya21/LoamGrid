@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from loamgrid_api.schemas.farms import FarmLocationPoint
+from loamgrid_api.schemas.jobs import EnrichmentSummaryItem, JobBrief
 from loamgrid_core.models.parcels import (
     FarmFeatureCategory,
     FeatureGeometryType,
@@ -288,6 +289,15 @@ class UpdateParcelRequest(BaseModel):
         return cleaned
 
 
+class ParcelLabelPoint(BaseModel):
+    """Interior label anchor guaranteed to lie strictly inside the parcel polygon."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    longitude: float
+    latitude: float
+
+
 class ParcelSummary(BaseModel):
     """Parcel representation with WGS84 GeoJSON boundary, geodesic metrics, and rotation summaries."""
 
@@ -302,10 +312,14 @@ class ParcelSummary(BaseModel):
     perimeter_m: float
     perimeter_crs_epsg: int
     centroid: FarmLocationPoint
+    bbox: list[float] = Field(min_length=4, max_length=4)
+    label_point: ParcelLabelPoint
     status: ParcelStatus
     notes: str | None
     active_season: SeasonBrief | None
     previous_season: SeasonBrief | None
+    enrichment_jobs: list[JobBrief] = Field(default_factory=list)
+    enrichment_summary: list[EnrichmentSummaryItem] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -373,6 +387,8 @@ class ImportParcelsResponse(BaseModel):
     imported_count: int
     rejected_count: int
     errors: list[ImportFeatureError]
+    enrichment_jobs: list[JobBrief] = Field(default_factory=list)
+    enrichment_summary: list[EnrichmentSummaryItem] = Field(default_factory=list)
 
 
 class CreateFarmFeatureRequest(BaseModel):

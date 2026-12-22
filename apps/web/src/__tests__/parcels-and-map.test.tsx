@@ -16,10 +16,16 @@ import {
 import { AuthProvider } from "@/lib/auth/auth-context";
 import { setInMemoryAccessToken } from "@/lib/auth/token-store";
 import { FarmProvider } from "@/lib/workspace/farm-context";
+import { formatArea, formatLength } from "@/lib/map/units";
+import { MapErrorBoundary } from "@/components/map/MapErrorBoundary";
 import { GeoJsonImportDialog } from "@/components/parcels/GeoJsonImportDialog";
-import { ParcelInspectorDrawer } from "@/components/parcels/ParcelInspectorDrawer";
+import {
+  buildParcelGeoJsonFeature,
+  ParcelInspectorDrawer,
+} from "@/components/parcels/ParcelInspectorDrawer";
 import { SeasonFormDialog } from "@/components/parcels/SeasonFormDialog";
 import { LivingMapWorkspace } from "@/components/parcels/LivingMapWorkspace";
+import { QuotaUsageCard } from "@/components/workspace/QuotaUsageCard";
 
 const mockPush = vi.fn();
 const mockReplace = vi.fn();
@@ -35,13 +41,18 @@ vi.mock("@/components/map/FarmLivingMapDynamic", () => ({
   FarmLivingMapDynamic: ({
     drawMode,
     onStartDrawParcel,
+    onOpenImport,
   }: {
     drawMode: string;
     onStartDrawParcel: () => void;
+    onOpenImport: () => void;
   }) => (
     <div data-testid="mock-living-map" data-draw-mode={drawMode}>
       <button type="button" onClick={onStartDrawParcel}>
         MockDrawTrigger
+      </button>
+      <button type="button" onClick={onOpenImport}>
+        MockImportTrigger
       </button>
     </div>
   ),
@@ -89,6 +100,8 @@ const SAMPLE_PARCEL: ParcelSummary = {
   perimeter_m: 1200.0,
   perimeter_crs_epsg: 32615,
   centroid: { lon: -93.625, lat: 41.587 },
+  bbox: [-93.626, 41.586, -93.624, 41.588],
+  label_point: { longitude: -93.625, latitude: 41.587 },
   status: "active",
   notes: "Loam bench",
   active_season: {
@@ -381,5 +394,128 @@ describe("Phase 6 Living-Map, GeoJSON Import, Units, Permissions & Shortcuts", (
 
     await user.keyboard("{Escape}");
     expect(screen.getByTestId("mock-living-map")).toHaveAttribute("data-draw-mode", "idle");
+
+    // Open GeoJsonImportDialog and verify D / F shortcuts are blocked while modal dialog is open
+    await user.click(screen.getByRole("button", { name: "MockImportTrigger" }));
+    await expect(screen.getByRole("dialog")).toBeVisible();
+    await user.keyboard("d");
+    expect(screen.getByTestId("mock-living-map")).toHaveAttribute("data-draw-mode", "idle");
+  });
+
+  it("formats Metric and Imperial area/length units consistently across utilities and QuotaUsageCard", () => {
+    expect(formatArea(10, "metric")).toBe("10.00 ha");
+    expect(formatArea(10, "imperial")).toBe("24.71 ac");
+    expect(formatLength(1000, "metric")).toBe("1,000 m");
+    expect(formatLength(1000, "imperial")).toBe("3,281 ft");
+
+    renderIntl(
+      <QuotaUsageCard
+        preferredUnits="imperial"
+        quotas={{
+          farm_id: FARM_ID,
+          limits: {
+            max_parcels: 25,
+            max_parcel_area_ha: 100,
+            max_total_area_ha: 1000,
+            max_daily_stac_jobs: 20,
+            max_storage_mb: 250,
+          },
+          parcels_used: 2,
+          total_area_ha_used: 10,
+          daily_stac_jobs_used: 0,
+          storage_mb_used: 0,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("24.7 / 2471.1 ac")).toBeInTheDocument();
+    expect(screen.getByText("247.1 ac")).toBeInTheDocument();
+  });
+
+  it("renders MapErrorBoundary daylight fallback and recovers on Reload map", async () => {
+    const user = userEvent.setup();
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let shouldThrow = true;
+
+    function FlakyMap(): React.ReactNode {
+      if (shouldThrow) {
+        throw new Error("Simulated WebGL failure");
+      }
+      return <div data-testid="recovered-map">Recovered</div>;
+    }
+
+    const onReset = vi.fn(() => {
+      shouldThrow = false;
+    });
+
+    renderIntl(
+      <MapErrorBoundary onReset={onReset}>
+        <FlakyMap />
+      </MapErrorBoundary>,
+    );
+
+    expect(screen.getByTestId("map-error-boundary-fallback")).toBeInTheDocument();
+    expect(screen.getByText(/Map renderer encountered an error/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Reload map/i }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("recovered-map")).toBeInTheDocument();
+    consoleSpy.mockRestore();
+  });
+
+  it("builds valid RFC 7946 single-parcel GeoJSON Feature and triggers download", async () => {
+    const user = userEvent.setup();
+    const feature = buildParcelGeoJsonFeature(SAMPLE_PARCEL, 2026);
+    expect(feature.type).toBe("Feature");
+    expect(feature.id).toBe(PARCEL_ID);
+    expect(feature.bbox).toEqual([-93.626, 41.586, -93.624, 41.588]);
+    expect(feature.properties).toMatchObject({
+      id: PARCEL_ID,
+      parcel_code: "P-001",
+      name: "North Block",
+      area_ha: 10.0,
+      perimeter_m: 1200.0,
+      perimeter_crs_epsg: 32615,
+      active_crop: "Winter Wheat",
+      season_year: 2026,
+    });
+    expect(feature.geometry.type).toBe("Polygon");
+
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:loamgrid-test");
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => {});
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    renderIntl(
+      <ParcelInspectorDrawer
+        parcel={SAMPLE_PARCEL}
+        detail={SAMPLE_DETAIL}
+        cropPresets={[SAMPLE_PRESET]}
+        seasonYear={2026}
+        preferredUnits="metric"
+        canWriteParcels={false}
+        userRole="researcher"
+        onClose={vi.fn()}
+        onStartEditBoundary={vi.fn()}
+        onRequestArchiveParcel={vi.fn()}
+        onOpenAddSeason={vi.fn()}
+        onOpenEditSeason={vi.fn()}
+        onRequestArchiveSeason={vi.fn()}
+      />,
+    );
+
+    const exportBtn = screen.getByRole("button", { name: /Export GeoJSON/i });
+    await user.click(exportBtn);
+
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    const blobArg = createObjectUrlSpy.mock.calls[0]?.[0];
+    expect(blobArg).toBeInstanceOf(Blob);
+    expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+    revokeObjectUrlSpy.mockRestore();
   });
 });

@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from loamgrid_api.errors import AppError
@@ -70,7 +70,10 @@ class QuotaService:
         count = db.execute(
             select(func.count(Job.id)).where(
                 Job.farm_id == farm_id,
-                Job.job_type.like("satellite.%"),
+                or_(
+                    Job.job_type == "enrichment.satellite_discovery",
+                    Job.job_type.like("satellite.%"),
+                ),
                 Job.created_at >= window_start,
             )
         ).scalar_one()

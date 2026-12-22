@@ -58,6 +58,20 @@ export type FarmFeatureCategory = components["schemas"]["FarmFeatureCategory"];
 export type FeatureGeometryType = components["schemas"]["FeatureGeometryType"];
 export type IrrigationMethod = components["schemas"]["IrrigationMethod"];
 export type SeasonStatus = components["schemas"]["SeasonStatus"];
+export type JobStatus = components["schemas"]["JobStatus"];
+export type CircuitState = components["schemas"]["CircuitState"];
+export type EnrichmentProvider = NonNullable<
+  components["schemas"]["ParcelEnrichmentRefreshRequest"]["providers"]
+>[number];
+export type JobResponse = components["schemas"]["JobResponse"];
+export type JobBrief = components["schemas"]["JobBrief"];
+export type EnrichmentSummaryItem = components["schemas"]["EnrichmentSummaryItem"];
+export type JobListResponse = components["schemas"]["JobListResponse"];
+export type ParcelJobsResponse = components["schemas"]["ParcelJobsResponse"];
+export type ParcelEnrichmentRefreshRequest = components["schemas"]["ParcelEnrichmentRefreshRequest"];
+export type ParcelEnrichmentRefreshResponse = components["schemas"]["ParcelEnrichmentRefreshResponse"];
+export type ProviderCircuitStatusItem = components["schemas"]["ProviderCircuitStatusItem"];
+export type ProviderStatusListResponse = components["schemas"]["ProviderStatusListResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;
@@ -92,9 +106,6 @@ function buildAuthorizedRequest(
   if (token && (!headers.has("Authorization") || isRetry)) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  if (isRetry) {
-    headers.set("X-LoamGrid-Auth-Retry", "1");
-  }
   return new Request(baseRequest, { headers });
 }
 
@@ -115,11 +126,7 @@ async function authAwareFetch(input: RequestInfo | URL, init?: RequestInit): Pro
 
   const response = await globalThis.fetch(primaryReq);
 
-  if (
-    response.status === 401 &&
-    retryTemplate !== null &&
-    !primaryReq.headers.has("X-LoamGrid-Auth-Retry")
-  ) {
+  if (response.status === 401 && retryTemplate !== null) {
     let requestOrigin = clientEnv.NEXT_PUBLIC_API_BASE_URL;
     try {
       requestOrigin = new URL(originalReq.url).origin;
