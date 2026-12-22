@@ -334,3 +334,138 @@ def test_job_bola_isolation_retry_state_machine_and_provider_status(
     assert health_resp.status_code == 200
     assert health_resp.json()["status"] == "healthy"
     assert health_resp.json()["provider_circuits_open_count"] == 1
+
+
+def test_enqueue_unique_recovers_via_savepoint_on_concurrent_integrity_error(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    from unittest.mock import patch
+
+    from sqlalchemy.exc import IntegrityError
+
+    from loamgrid_core.adapters.jobs import JobDispatcher
+
+    _client, session_factory, _email, _settings = test_context
+    dispatcher = JobDispatcher()
+    farm_id = uuid.uuid4()
+    parcel_id = uuid.uuid4()
+    dedupe_key = f"parcel:{parcel_id}:weather_sync"
+
+    # Insert an active job in session A (committed)
+    with session_factory() as db_a:
+        existing_job = dispatcher.enqueue(
+            db_a,
+            job_type="enrichment.weather_sync",
+            provider="open_meteo",
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_id,
+            dedupe_key=dedupe_key,
+            payload={"parcel_id": str(parcel_id)},
+        )
+        db_a.commit()
+        existing_id = existing_job.id
+
+    # Simulate race condition in session B: pre-check returned None, then INSERT hits uq_jobs_active_dedupe_key
+    with session_factory() as db_b:
+        with patch.object(
+            dispatcher,
+            "enqueue",
+            side_effect=IntegrityError("INSERT INTO jobs ...", {}, Exception("uq_jobs_active_dedupe_key")),
+        ):
+            recovered_job, deduplicated = dispatcher.enqueue_unique(
+                db_b,
+                job_type="enrichment.weather_sync",
+                dedupe_key=dedupe_key,
+                farm_id=farm_id,
+                resource_type="parcel",
+                resource_id=parcel_id,
+                provider="open_meteo",
+                payload={"parcel_id": str(parcel_id)},
+            )
+        assert deduplicated is True
+        assert recovered_job.id == existing_id
+        # Outer transaction remains usable after savepoint rollback
+        db_b.commit()
+
+
+def test_batch_geojson_import_budgets_stac_quota_slot_by_slot_and_retry_rejects_archived(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    client, session_factory, _email, settings = test_context
+    _, owner_token = _create_user(
+        session_factory, settings, email="batch-stac@example.org", display_name="Batch Owner"
+    )
+    farm_id = client.post(
+        "/api/v1/farms",
+        headers=_headers(owner_token),
+        json={"name": "Batch STAC Quota Farm", "country_code": "US", "timezone": "UTC"},
+    ).json()["id"]
+    farm_uuid = uuid.UUID(farm_id)
+
+    with session_factory() as db:
+        quota = db.execute(select(FarmQuota).where(FarmQuota.farm_id == farm_uuid)).scalar_one()
+        quota.max_daily_stac_jobs = 3
+        db.commit()
+
+    features = []
+    for idx in range(5):
+        lon0 = -93.640 + idx * 0.005
+        lon1 = lon0 + 0.002
+        features.append(
+            {
+                "type": "Feature",
+                "properties": {"name": f"Batch Parcel {idx + 1}"},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [
+                        [
+                            [lon0, 41.586],
+                            [lon1, 41.586],
+                            [lon1, 41.588],
+                            [lon0, 41.588],
+                            [lon0, 41.586],
+                        ]
+                    ],
+                },
+            }
+        )
+
+    import_resp = client.post(
+        f"/api/v1/farms/{farm_id}/parcels/import",
+        headers=_headers(owner_token),
+        json={"geojson": {"type": "FeatureCollection", "features": features}},
+    )
+    assert import_resp.status_code == 200
+    imp_body = import_resp.json()
+    # All 5 valid parcels MUST save cleanly even when only 3 daily STAC slots remain
+    assert imp_body["imported_count"] == 5
+
+    stac_items = [
+        item for item in imp_body["enrichment_summary"] if item["provider"] == "planetary_computer"
+    ]
+    assert len(stac_items) == 5
+    assert sum(1 for item in stac_items if item["status"] == "queued") == 3
+    assert sum(1 for item in stac_items if item["status"] == "quota_exceeded") == 2
+
+    # GET /quotas counts Phase 7 enrichment.satellite_discovery accurately
+    quota_status = client.get(f"/api/v1/farms/{farm_id}/quotas", headers=_headers(owner_token)).json()
+    assert quota_status["daily_stac_jobs_used"] == 3
+
+    # Retry on archived parcel -> 404; retry on failed STAC job with exhausted quota -> 429
+    parcel_id = imp_body["created_parcel_ids"][0]
+    p_jobs = client.get(f"/api/v1/parcels/{parcel_id}/jobs", headers=_headers(owner_token)).json()
+    stac_job_id = p_jobs["latest_by_type"]["enrichment.satellite_discovery"]["id"]
+    with session_factory() as db:
+        stac_job = db.get(Job, uuid.UUID(stac_job_id))
+        assert stac_job is not None
+        stac_job.status = JobStatus.FAILED
+        db.commit()
+
+    quota_retry = client.post(f"/api/v1/jobs/{stac_job_id}/retry", headers=_headers(owner_token))
+    assert quota_retry.status_code == 429
+
+    # Archive parcel -> retry returns 404
+    assert client.delete(f"/api/v1/parcels/{parcel_id}", headers=_headers(owner_token)).status_code == 200
+    archived_retry = client.post(f"/api/v1/jobs/{stac_job_id}/retry", headers=_headers(owner_token))
+    assert archived_retry.status_code == 404

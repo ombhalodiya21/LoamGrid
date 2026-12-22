@@ -656,12 +656,20 @@ for (const vp of VIEWPORTS) {
       });
     }
 
-    test("renders /status diagnostics cleanly and toggles MethodologyDrawer", async ({ page }) => {
+    test("renders /status diagnostics cleanly without unauthenticated 401 noise and toggles MethodologyDrawer", async ({ page }) => {
       const guard = attachConsoleGuards(page);
       await installApiMocks(page);
+      let providerStatusCalls = 0;
+      await page.route("**/api/v1/providers/status", async (route) => {
+        providerStatusCalls += 1;
+        await route.fulfill({ status: 401, body: "{}" });
+      });
+
       await page.goto("/status", { waitUntil: "networkidle" });
 
       await expect(page.getByText("Control Plane Health")).toBeVisible();
+      await expect(page.getByText("Sign in required for live circuit telemetry")).toBeVisible();
+      expect(providerStatusCalls).toBe(0);
       await assertZeroHorizontalOverflow(page, `/status @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/status @ ${vp.name}`);
 

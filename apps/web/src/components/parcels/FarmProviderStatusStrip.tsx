@@ -5,6 +5,7 @@
 import * as React from "react";
 import { useTranslations } from "next-intl";
 import { apiClient, type ProviderCircuitStatusItem } from "@/lib/api/client";
+import { useOptionalAuth } from "@/lib/auth/auth-context";
 import { InlineAlert } from "@/components/ui/inline-alert";
 
 export interface FarmProviderStatusStripProps {
@@ -13,9 +14,14 @@ export interface FarmProviderStatusStripProps {
 
 export function FarmProviderStatusStrip({ className }: FarmProviderStatusStripProps) {
   const t = useTranslations("providers");
+  const auth = useOptionalAuth();
+  const isAuthenticated = auth === null || (auth.status === "authenticated" && Boolean(auth.accessToken));
   const [openProviders, setOpenProviders] = React.useState<ProviderCircuitStatusItem[]>([]);
 
   React.useEffect(() => {
+    if (!isAuthenticated) {
+      return;
+    }
     let cancelled = false;
     void apiClient
       .GET("/api/v1/providers/status")
@@ -31,7 +37,7 @@ export function FarmProviderStatusStrip({ className }: FarmProviderStatusStripPr
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAuthenticated]);
 
   if (openProviders.length === 0) {
     return null;

@@ -16,7 +16,7 @@ from loamgrid_core.models.infra import CircuitState, ProviderCircuit, ProviderRa
 from loamgrid_core.providers.errors import (
     ProviderCircuitOpenError,
     ProviderRateLimitError,
-    sanitize_error_message,
+    sanitize_provider_error,
 )
 from loamgrid_core.providers.policies import DEFAULT_PROVIDER_POLICIES, ProviderPolicy
 
@@ -57,6 +57,7 @@ class PostgresCircuitBreaker:
             select(ProviderCircuit)
             .where(ProviderCircuit.provider == provider)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).scalar_one_or_none()
         if row is not None:
             return row
@@ -84,6 +85,7 @@ class PostgresCircuitBreaker:
             select(ProviderCircuit)
             .where(ProviderCircuit.provider == provider)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).scalar_one()
         return row
 
@@ -95,7 +97,7 @@ class PostgresCircuitBreaker:
         policy: ProviderPolicy | None = None,
         commit: bool = True,
     ) -> ProviderCircuit:
-        """Check circuit state; transition expired open circuits to half_open or raise."""
+        """Check circuit state under FOR UPDATE; allow only one half_open probe at a time."""
         resolved = _resolve_policy(provider, policy)
         now = self._now_fn()
         row = self._ensure_row(db, provider, resolved, now)
@@ -123,9 +125,58 @@ class PostgresCircuitBreaker:
                 db.commit()
             return row
 
+        if row.state == CircuitState.HALF_OPEN:
+            probe_started = _as_utc(row.updated_at) or now
+            probe_timeout = max(1, int(resolved.half_open_probe_timeout_seconds))
+            probe_deadline = probe_started + timedelta(seconds=probe_timeout)
+            if now < probe_deadline:
+                retry_after = max(1, int((probe_deadline - now).total_seconds()))
+                if commit:
+                    db.commit()
+                raise ProviderCircuitOpenError(
+                    provider=provider,
+                    error_code="circuit_open",
+                    message=(
+                        f"Circuit breaker for provider {provider!r} is half_open "
+                        f"(probe already in progress); retry after {retry_after}s."
+                    ),
+                    retry_after_seconds=retry_after,
+                )
+
+            # Previous half_open probe timed out; claim single probe lease for this caller.
+            row.updated_at = now
+            db.flush()
+            if commit:
+                db.commit()
+            return row
+
         if commit:
             db.commit()
         return row
+
+    def release_half_open_probe(
+        self,
+        db: Session,
+        provider: str,
+        *,
+        cooldown_seconds: int = 15,
+        commit: bool = True,
+    ) -> None:
+        """Return an unexecuted half_open probe back to open when blocked locally before I/O."""
+        now = self._now_fn()
+        row = db.execute(
+            select(ProviderCircuit)
+            .where(ProviderCircuit.provider == provider)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if row is not None and row.state == CircuitState.HALF_OPEN:
+            row.state = CircuitState.OPEN
+            row.cooldown_until = now + timedelta(seconds=max(1, cooldown_seconds))
+            row.updated_at = now
+            db.flush()
+        if commit:
+            db.commit()
 
     def record_success(
         self,
@@ -171,7 +222,7 @@ class PostgresCircuitBreaker:
         row.consecutive_failures += 1
         row.last_failure_at = now
         row.last_error_code = error_code[:64]
-        row.last_error_message = sanitize_error_message(error_message, max_len=255)
+        row.last_error_message = sanitize_provider_error(error_message, max_len=240)
         row.updated_at = now
 
         threshold = max(1, resolved.failure_threshold)
@@ -205,6 +256,8 @@ class PostgresRateLimiter:
         now = self._now_fn()
         retry_after = max(1, 60 - now.second)
         if max_calls_per_minute <= 0:
+            if commit:
+                db.commit()
             raise ProviderRateLimitError(
                 provider=provider,
                 error_code="rate_limited",

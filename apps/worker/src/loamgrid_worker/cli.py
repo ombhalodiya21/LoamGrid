@@ -6,6 +6,7 @@ import argparse
 import logging
 import signal
 import threading
+import time
 from types import FrameType
 
 from loamgrid_core.adapters.storage import create_storage_adapter
@@ -14,6 +15,9 @@ from loamgrid_core.db import create_db_engine, create_session_factory
 from loamgrid_worker.runner import JobRunner, WorkerContext
 
 logger = logging.getLogger("loamgrid_worker")
+
+DEFAULT_DRAIN_MAX_RUNTIME_SECONDS = 240.0
+DEFAULT_POLL_MAINTENANCE_INTERVAL_SECONDS = 900.0
 
 
 def _configure_logging(level: str) -> None:
@@ -39,10 +43,24 @@ def build_runner() -> tuple[JobRunner, object]:
     return runner, engine
 
 
+def _run_maintenance_safely(runner: JobRunner) -> None:
+    try:
+        pruned = runner.prune_provider_records()
+        if pruned.cache_rows_deleted > 0 or pruned.rate_windows_deleted > 0:
+            logger.info(
+                "Pruned expired provider records (cache_rows=%s, rate_windows=%s)",
+                pruned.cache_rows_deleted,
+                pruned.rate_windows_deleted,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Provider maintenance pruning skipped due to %s", type(exc).__name__)
+
+
 def run_poll(interval: float) -> int:
     """Continuously poll PostgreSQL jobs until SIGTERM or SIGINT."""
     runner, engine = build_runner()
     stop_event = threading.Event()
+    last_maintenance = time.monotonic()
 
     def _handle_signal(signum: int, _frame: FrameType | None) -> None:
         logger.info("Received signal %s; shutting down worker cleanly", signum)
@@ -61,6 +79,11 @@ def run_poll(interval: float) -> int:
                 logger.exception("Worker poll iteration error: %s", type(exc).__name__)
                 processed_any = False
 
+            now_mono = time.monotonic()
+            if now_mono - last_maintenance >= DEFAULT_POLL_MAINTENANCE_INTERVAL_SECONDS:
+                _run_maintenance_safely(runner)
+                last_maintenance = now_mono
+
             if not processed_any:
                 stop_event.wait(timeout=interval)
     finally:
@@ -69,12 +92,21 @@ def run_poll(interval: float) -> int:
     return 0
 
 
-def run_once(max_jobs: int) -> int:
-    """Drain currently eligible queued jobs and exit 0."""
+def run_once(max_jobs: int, max_runtime_seconds: float = DEFAULT_DRAIN_MAX_RUNTIME_SECONDS) -> int:
+    """Drain currently eligible queued jobs within runtime cap, prune expired cache, and exit 0."""
     runner, engine = build_runner()
     try:
-        processed = runner.drain(max_jobs=max_jobs)
-        logger.info("Worker drain finished (processed=%s, max_jobs=%s)", processed, max_jobs)
+        processed = runner.drain(
+            max_jobs=max_jobs,
+            max_runtime_seconds=max_runtime_seconds,
+        )
+        _run_maintenance_safely(runner)
+        logger.info(
+            "Worker drain finished (processed=%s, max_jobs=%s, max_runtime_seconds=%s)",
+            processed,
+            max_jobs,
+            max_runtime_seconds,
+        )
     finally:
         engine.dispose()  # type: ignore[attr-defined]
     return 0
@@ -101,6 +133,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     once_parser.add_argument(
         "--max-jobs", type=int, default=50, help="Maximum jobs to drain per run"
     )
+    once_parser.add_argument(
+        "--max-runtime-seconds",
+        type=float,
+        default=DEFAULT_DRAIN_MAX_RUNTIME_SECONDS,
+        help="Maximum wall-clock seconds before exiting cleanly",
+    )
 
     return parser.parse_args(argv)
 
@@ -110,7 +148,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "poll":
         return run_poll(interval=args.interval)
     if args.command == "run-once":
-        return run_once(max_jobs=args.max_jobs)
+        return run_once(
+            max_jobs=args.max_jobs,
+            max_runtime_seconds=args.max_runtime_seconds,
+        )
     return 1
 
 

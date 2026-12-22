@@ -21,6 +21,7 @@ import {
   withColdWakeIndicator,
   type ProviderStatusListResponse,
 } from "@/lib/api/client";
+import { useOptionalAuth } from "@/lib/auth/auth-context";
 import type { components } from "@/lib/api/generated";
 import { clientEnv } from "@/lib/env";
 import { formatUtcTimestamp } from "@/lib/utils";
@@ -60,6 +61,7 @@ async function loadDiagnosticsSnapshot(
   onColdWake: (waking: boolean) => void,
   signal: AbortSignal,
   fallbacks: DiagnosticsFallbacks,
+  includeProviders: boolean,
 ): Promise<DiagnosticsState> {
   try {
     const [healthRes, methodologyRes, providersRes] = await withColdWakeIndicator(
@@ -67,7 +69,9 @@ async function loadDiagnosticsSnapshot(
         Promise.all([
           apiClient.GET("/api/v1/health", { signal }),
           apiClient.GET("/api/v1/methodology", { signal }),
-          apiClient.GET("/api/v1/providers/status", { signal }),
+          includeProviders
+            ? apiClient.GET("/api/v1/providers/status", { signal })
+            : Promise.resolve(null),
         ]),
       {
         coldWakeDelayMs: 3000,
@@ -92,8 +96,9 @@ async function loadDiagnosticsSnapshot(
         health: healthPayload,
         healthHttpStatus: healthRes.response.status,
         methodology: null,
-        providerStatus: providersRes.data ?? null,
-        providerAuthRequired: providersRes.response.status === 401,
+        providerStatus: providersRes?.data ?? null,
+        providerAuthRequired:
+          !includeProviders || providersRes?.response.status === 401,
         error: extractErrorMessage(
           methodologyRes.error,
           fallbacks.methodologyErrorFallback,
@@ -108,8 +113,9 @@ async function loadDiagnosticsSnapshot(
       health: healthPayload,
       healthHttpStatus: healthRes.response.status,
       methodology: methodologyRes.data ?? null,
-      providerStatus: providersRes.data ?? null,
-      providerAuthRequired: providersRes.response.status === 401,
+      providerStatus: providersRes?.data ?? null,
+      providerAuthRequired:
+        !includeProviders || providersRes?.response.status === 401,
       error: null,
       requestId: healthPayload?.request_id ?? methodologyRes.data?.request_id ?? null,
     };
@@ -121,7 +127,7 @@ async function loadDiagnosticsSnapshot(
       healthHttpStatus: null,
       methodology: null,
       providerStatus: null,
-      providerAuthRequired: false,
+      providerAuthRequired: !includeProviders,
       error: extractErrorMessage(err, fallbacks.controlPlaneUnreachableFallback),
       requestId: null,
     };
@@ -134,6 +140,9 @@ export function PlatformDiagnostics() {
   const tb = useTranslations("brand");
   const tc = useTranslations("common");
   const { openMethodology } = useMethodology();
+  const auth = useOptionalAuth();
+  const authStatus = auth?.status ?? "unauthenticated";
+  const isAuthenticated = authStatus === "authenticated" && Boolean(auth?.accessToken);
 
   const [state, setState] = useState<DiagnosticsState>({
     status: "loading",
@@ -173,14 +182,19 @@ export function PlatformDiagnostics() {
       },
       controller.signal,
       fallbacks,
+      isAuthenticated,
     ).then((next) => {
       if (!controller.signal.aborted) {
         setState(next);
       }
     });
-  }, [fallbacks]);
+  }, [fallbacks, isAuthenticated]);
 
   useEffect(() => {
+    if (authStatus === "loading") {
+      return;
+    }
+
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -193,6 +207,7 @@ export function PlatformDiagnostics() {
       },
       controller.signal,
       fallbacks,
+      isAuthenticated,
     ).then((next) => {
       if (!controller.signal.aborted) {
         setState(next);
@@ -202,7 +217,7 @@ export function PlatformDiagnostics() {
     return () => {
       controller.abort();
     };
-  }, [fallbacks]);
+  }, [fallbacks, authStatus, isAuthenticated]);
 
   const isHealthy = state.health?.status === "healthy" && state.healthHttpStatus === 200;
 

@@ -1,0 +1,56 @@
+# Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class NoopHealthPayload(BaseModel):
+    """Strict payload schema for system.noop_health probe jobs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: str | None = Field(default=None, max_length=128)
+    ping: bool | None = None
+
+
+class ParcelEnrichmentPayload(BaseModel):
+    """Strict payload schema shared by parcel enrichment worker jobs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parcel_id: uuid.UUID
+    farm_id: uuid.UUID | None = None
+    trigger_reason: str | None = Field(default=None, max_length=64)
+    force_refresh: bool = False
+
+
+class WeatherSyncPayload(ParcelEnrichmentPayload):
+    """Typed payload for enrichment.weather_sync."""
+
+
+class SoilBaselinePayload(ParcelEnrichmentPayload):
+    """Typed payload for enrichment.soil_baseline."""
+
+
+class SatelliteDiscoveryPayload(ParcelEnrichmentPayload):
+    """Typed payload for enrichment.satellite_discovery."""
+
+
+JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
+    "system.noop_health": NoopHealthPayload,
+    "enrichment.weather_sync": WeatherSyncPayload,
+    "enrichment.soil_baseline": SoilBaselinePayload,
+    "enrichment.satellite_discovery": SatelliteDiscoveryPayload,
+}
+
+
+def validate_job_payload(job_type: str, payload: Any) -> BaseModel | None:
+    """Validate job.payload against the typed registry model when registered."""
+    model_cls = JOB_PAYLOAD_REGISTRY.get(job_type)
+    if model_cls is None:
+        return None
+    return model_cls.model_validate(payload)

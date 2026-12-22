@@ -71,4 +71,4 @@ jobs:
           S3_FORCE_PATH_STYLE: ${{ secrets.S3_FORCE_PATH_STYLE || 'true' }}
           JOB_DISPATCH_MODE: postgres_poll
         run: |
-          python -m loamgrid_worker.cli run-once --drain --max-jobs "${{ inputs.max_jobs || '50' }}"
+          python -m loamgrid_worker.cli run-once --drain --max-jobs "${{ inputs.max_jobs || '50' }}" --max-runtime-seconds 240
