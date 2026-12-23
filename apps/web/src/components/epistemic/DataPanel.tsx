@@ -179,5 +179,5 @@ export function DataPanel({
     );
   }
 
-  return <div className={className}>{children}</div>;
+  return <div className={cn("min-w-0 max-w-full", className)}>{children}</div>;
 }

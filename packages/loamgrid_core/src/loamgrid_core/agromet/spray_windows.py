@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
 SPRAY_METHOD_VERSION = "spray-delta-t-v1.0"
+
+STULL_TEMP_MIN_C = -20.0
+STULL_TEMP_MAX_C = 50.0
+STULL_RH_MIN_PCT = 5.0
+STULL_RH_MAX_PCT = 100.0
 
 SprayStatus = Literal["go", "caution", "avoid", "unavailable"]
 
@@ -25,6 +30,15 @@ SPRAY_WINDOW_THRESHOLDS: dict[str, float] = {
     "delta_t_max_go_c": 8.0,
     "delta_t_max_avoid_c": 10.0,
 }
+
+SPRAY_ASSUMPTIONS: tuple[str, ...] = (
+    (
+        f"Stull (2011) empirical wet-bulb formula valid for T in [{STULL_TEMP_MIN_C:.0f}, "
+        f"{STULL_TEMP_MAX_C:.0f}] C and RH in [{STULL_RH_MIN_PCT:.0f}, {STULL_RH_MAX_PCT:.0f}]%; "
+        "out-of-range or missing hourly inputs return status='unavailable'."
+    ),
+    "Stored 10 m wind speeds (m/s) are converted to km/h (* 3.6) at a single boundary inside spray_windows.py.",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,12 +83,34 @@ class SprayWindowSeriesResult:
     caution_hours: int
     avoid_hours: int
     unavailable_hours: int
+    assumptions: list[str] = field(default_factory=lambda: list(SPRAY_ASSUMPTIONS))
     method_version: str = SPRAY_METHOD_VERSION
 
 
+def _ms_to_kmh(speed_ms: float | None) -> float | None:
+    """Single-point conversion from stored SI m/s wind speed to km/h."""
+    if speed_ms is None or speed_ms < 0.0:
+        return None
+    return round(speed_ms * 3.6, 1)
+
+
 def compute_wet_bulb_stull_c(temp_c: float, rh_pct: float) -> float:
-    """Compute wet-bulb temperature (°C) using Stull (2011) empirical formula."""
-    rh = max(1.0, min(100.0, rh_pct))
+    """Compute wet-bulb temperature (°C) using Stull (2011) empirical formula.
+
+    Valid domain: temp_c in [-20.0, 50.0] °C and rh_pct in [5.0, 100.0]%.
+    """
+    if not (STULL_TEMP_MIN_C <= temp_c <= STULL_TEMP_MAX_C):
+        raise ValueError(
+            f"temp_c ({temp_c}) is outside Stull (2011) valid range "
+            f"[{STULL_TEMP_MIN_C}, {STULL_TEMP_MAX_C}] C."
+        )
+    if not (STULL_RH_MIN_PCT <= rh_pct <= STULL_RH_MAX_PCT):
+        raise ValueError(
+            f"rh_pct ({rh_pct}) is outside Stull (2011) valid range "
+            f"[{STULL_RH_MIN_PCT}, {STULL_RH_MAX_PCT}]%."
+        )
+
+    rh = rh_pct
     t = temp_c
     term1 = t * math.atan(0.151977 * math.sqrt(rh + 8.313659))
     term2 = math.atan(t + rh)
@@ -95,8 +131,21 @@ def classify_hourly_spray_windows(
     unavailable_count = 0
 
     for item in sorted(hourly_inputs, key=lambda h: h.observed_at):
-        if item.temp_c is None or item.rh_pct is None or item.wind_10m_ms is None:
+        wind_kmh = _ms_to_kmh(item.wind_10m_ms)
+        gust_kmh = _ms_to_kmh(item.wind_gust_10m_ms)
+
+        if (
+            item.temp_c is None
+            or item.rh_pct is None
+            or item.wind_10m_ms is None
+            or wind_kmh is None
+        ):
             unavailable_count += 1
+            reason = (
+                "invalid_negative_wind_speed"
+                if item.wind_10m_ms is not None and item.wind_10m_ms < 0.0
+                else "missing_hourly_weather_variables"
+            )
             classified.append(
                 HourlySprayWindow(
                     observed_at=item.observed_at,
@@ -106,31 +155,39 @@ def classify_hourly_spray_windows(
                     rh_pct=item.rh_pct,
                     wet_bulb_c=None,
                     delta_t_c=None,
-                    wind_10m_kmh=(
-                        round(item.wind_10m_ms * 3.6, 1)
-                        if item.wind_10m_ms is not None
-                        else None
-                    ),
-                    wind_gust_10m_kmh=(
-                        round(item.wind_gust_10m_ms * 3.6, 1)
-                        if item.wind_gust_10m_ms is not None
-                        else None
-                    ),
+                    wind_10m_kmh=wind_kmh,
+                    wind_gust_10m_kmh=gust_kmh,
                     precip_mm=item.precip_mm,
                     precip_prob_pct=item.precip_prob_pct,
-                    reasons=["missing_hourly_weather_variables"],
+                    reasons=[reason],
+                )
+            )
+            continue
+
+        if not (STULL_TEMP_MIN_C <= item.temp_c <= STULL_TEMP_MAX_C) or not (
+            STULL_RH_MIN_PCT <= item.rh_pct <= STULL_RH_MAX_PCT
+        ):
+            unavailable_count += 1
+            classified.append(
+                HourlySprayWindow(
+                    observed_at=item.observed_at,
+                    local_time_label=item.local_time_label,
+                    status="unavailable",
+                    temp_c=round(item.temp_c, 2),
+                    rh_pct=round(item.rh_pct, 1),
+                    wet_bulb_c=None,
+                    delta_t_c=None,
+                    wind_10m_kmh=wind_kmh,
+                    wind_gust_10m_kmh=gust_kmh,
+                    precip_mm=item.precip_mm,
+                    precip_prob_pct=item.precip_prob_pct,
+                    reasons=["stull_wet_bulb_out_of_valid_range"],
                 )
             )
             continue
 
         wet_bulb = compute_wet_bulb_stull_c(item.temp_c, item.rh_pct)
         delta_t = round(item.temp_c - wet_bulb, 2)
-        wind_kmh = round(item.wind_10m_ms * 3.6, 1)
-        gust_kmh = (
-            round(item.wind_gust_10m_ms * 3.6, 1)
-            if item.wind_gust_10m_ms is not None
-            else None
-        )
 
         avoid_reasons: list[str] = []
         caution_reasons: list[str] = []
@@ -204,5 +261,6 @@ def classify_hourly_spray_windows(
         caution_hours=caution_count,
         avoid_hours=avoid_count,
         unavailable_hours=unavailable_count,
+        assumptions=list(SPRAY_ASSUMPTIONS),
         method_version=SPRAY_METHOD_VERSION,
     )

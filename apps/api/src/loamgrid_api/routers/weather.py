@@ -41,6 +41,7 @@ router = APIRouter(prefix="/api/v1/parcels/{parcel_id}", tags=["weather"])
 def get_parcel_weather(
     days: int = Query(default=14, ge=1, le=180),
     data_kind: WeatherDataKind | None = Query(default=None),
+    include_all_sources: bool = Query(default=False),
     ctx: AuthorizedParcelContext = Depends(require_parcel_permission(FarmPermission.FARM_READ)),
     session: Session = Depends(get_db_session),
 ) -> ParcelWeatherResponse:
@@ -50,6 +51,7 @@ def get_parcel_weather(
         farm=ctx.farm,
         days=days,
         data_kind_filter=data_kind,
+        include_all_sources=include_all_sources,
     )
 
 

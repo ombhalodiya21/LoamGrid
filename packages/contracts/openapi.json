@@ -2380,7 +2380,8 @@
             "enum": [
               "computed",
               "insufficient_inputs",
-              "unavailable"
+              "unavailable",
+              "pre_sowing"
             ],
             "title": "Status",
             "type": "string"
@@ -5776,7 +5777,8 @@
             "enum": [
               "computed",
               "insufficient_inputs",
-              "unavailable"
+              "unavailable",
+              "pre_sowing"
             ],
             "title": "Status",
             "type": "string"
@@ -10315,6 +10317,16 @@
                 }
               ],
               "title": "Data Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_all_sources",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include All Sources",
+              "type": "boolean"
             }
           }
         ],

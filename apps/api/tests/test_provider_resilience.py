@@ -11,7 +11,11 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session, sessionmaker
 
 from loamgrid_core.config import Settings
+from loamgrid_core.models.auth import User
+from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.infra import CircuitState, ProviderCache, ProviderCircuit, ProviderRateWindow
+from loamgrid_core.models.parcels import Parcel, ParcelStatus
+from loamgrid_core.models.weather import WeatherDataKind, WeatherGranularity, WeatherRecord
 from loamgrid_core.providers import (
     BaseProviderClient,
     PostgresCircuitBreaker,
@@ -501,16 +505,97 @@ def test_prune_expired_provider_records_preserves_fresh_and_grace_period_rows(
                 ),
             ]
         )
+        # 5) Hourly weather rows: >7d old -> delete; recent hourly + old daily -> keep
+        user = User(
+            email="prune-weather@example.org",
+            password_hash="hash",
+            display_name="Pruner",
+            is_active=True,
+        )
+        db.add(user)
+        db.flush()
+        farm = Farm(
+            name="Prune Farm",
+            country_code="IN",
+            timezone="UTC",
+            owner_user_id=user.id,
+        )
+        db.add(farm)
+        db.flush()
+        parcel = Parcel(
+            farm_id=farm.id,
+            parcel_code="P-001",
+            name="Prune Block",
+            boundary="SRID=4326;POLYGON((70.8 22.3,70.81 22.3,70.81 22.31,70.8 22.31,70.8 22.3))",
+            area_ha=10.0,
+            perimeter_m=1200.0,
+            perimeter_crs_epsg=32642,
+            centroid="SRID=4326;POINT(70.805 22.305)",
+            status=ParcelStatus.ACTIVE,
+            created_by_user_id=user.id,
+        )
+        db.add(parcel)
+        db.flush()
+        db.add_all(
+            [
+                WeatherRecord(
+                    parcel_id=parcel.id,
+                    farm_id=farm.id,
+                    provider="open_meteo",
+                    data_kind=WeatherDataKind.FORECAST,
+                    granularity=WeatherGranularity.HOURLY,
+                    observed_at=now - timedelta(days=8),
+                    local_date=(now - timedelta(days=8)).date(),
+                    timezone_name="UTC",
+                    temp_c=21.0,
+                    source_identifier="old-hourly",
+                    retrieved_at=now - timedelta(days=8),
+                ),
+                WeatherRecord(
+                    parcel_id=parcel.id,
+                    farm_id=farm.id,
+                    provider="open_meteo",
+                    data_kind=WeatherDataKind.FORECAST,
+                    granularity=WeatherGranularity.HOURLY,
+                    observed_at=now + timedelta(hours=3),
+                    local_date=now.date(),
+                    timezone_name="UTC",
+                    temp_c=23.0,
+                    source_identifier="fresh-hourly",
+                    retrieved_at=now,
+                ),
+                WeatherRecord(
+                    parcel_id=parcel.id,
+                    farm_id=farm.id,
+                    provider="open_meteo",
+                    data_kind=WeatherDataKind.REANALYSIS,
+                    granularity=WeatherGranularity.DAILY,
+                    observed_at=now - timedelta(days=30),
+                    local_date=(now - timedelta(days=30)).date(),
+                    timezone_name="UTC",
+                    temp_c=19.0,
+                    source_identifier="keep-daily",
+                    retrieved_at=now - timedelta(days=30),
+                ),
+            ]
+        )
         db.commit()
 
         pruned = prune_expired_provider_records(
             db,
             stale_grace_days=14,
             rate_window_retention_hours=24,
+            hourly_weather_retention_days=7,
             now=now,
         )
         assert pruned.cache_rows_deleted == 1
         assert pruned.rate_windows_deleted == 1
+        assert pruned.hourly_weather_rows_deleted == 1
+
+        remaining_weather = {
+            w.source_identifier for w in db.execute(select(WeatherRecord)).scalars().all()
+        }
+        assert remaining_weather == {"fresh-hourly", "keep-daily"}
 
         remaining_keys = {
             row.cache_key for row in db.execute(select(ProviderCache)).scalars().all()

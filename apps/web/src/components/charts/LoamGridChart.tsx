@@ -44,12 +44,12 @@ export function LoamGridChart({
   const [containerWidth, setContainerWidth] = React.useState<number>(800);
 
   const responsiveGridTop = React.useMemo(() => {
-    if (containerWidth < 520) return 112;
+    if (containerWidth < 520) return 118;
     if (containerWidth < 820) return 86;
     return 64;
   }, [containerWidth]);
 
-  const effectiveHeight = containerWidth < 520 ? height + 44 : height;
+  const effectiveHeight = containerWidth < 520 ? height + 48 : height;
 
   const mergedOption = React.useMemo<LoamGridChartOption>(() => {
     const baseGrid =
@@ -61,13 +61,35 @@ export function LoamGridChart({
       typeof option.grid === "object" && !Array.isArray(option.grid)
         ? option.grid
         : {};
+    const baseLegend =
+      typeof LOAMGRID_ECHARTS_BASE_OPTION.legend === "object" &&
+      !Array.isArray(LOAMGRID_ECHARTS_BASE_OPTION.legend)
+        ? LOAMGRID_ECHARTS_BASE_OPTION.legend
+        : {};
+    const customLegend =
+      typeof option.legend === "object" && !Array.isArray(option.legend)
+        ? option.legend
+        : {};
 
     return {
       ...LOAMGRID_ECHARTS_BASE_OPTION,
       ...option,
+      legend: {
+        ...baseLegend,
+        itemGap: containerWidth < 520 ? 10 : 14,
+        itemWidth: containerWidth < 520 ? 14 : 20,
+        textStyle: {
+          color: "#4A554E",
+          fontSize: containerWidth < 520 ? 11 : 12,
+        },
+        ...customLegend,
+      },
       grid: {
         ...baseGrid,
         top: responsiveGridTop,
+        left: containerWidth < 520 ? 10 : 16,
+        right: containerWidth < 520 ? 12 : 20,
+        containLabel: true,
         ...customGrid,
       },
       tooltip: {
@@ -77,7 +99,7 @@ export function LoamGridChart({
           : {}),
       },
     };
-  }, [option, responsiveGridTop]);
+  }, [option, responsiveGridTop, containerWidth]);
 
   const latestOptionRef = React.useRef<LoamGridChartOption>(mergedOption);
 

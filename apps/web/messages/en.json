@@ -848,7 +848,9 @@
       "delta_t_below_2c_slow_drying": "Delta-T below 2 C (slow droplet drying).",
       "delta_t_above_8c_elevated_evaporation": "Delta-T above 8 C (elevated droplet evaporation).",
       "delta_t_above_10c_evaporation_risk": "Delta-T above 10 C (high droplet evaporation/drift risk).",
-      "missing_hourly_weather_variables": "Missing hourly temperature, humidity, or wind variable."
+      "missing_hourly_weather_variables": "Missing hourly temperature, humidity, or wind variable.",
+      "stull_wet_bulb_out_of_valid_range": "Temperature or humidity outside Stull (2011) valid domain ([-20, 50] C, [5, 100]% RH).",
+      "invalid_negative_wind_speed": "Invalid negative hourly wind speed excluded."
     }
   },
   "waterBalance": {
@@ -858,6 +860,8 @@
     "insufficientBody": "LoamGrid refuses silent zero substitution when mandatory season or weather inputs are missing.",
     "insufficientEt0Note": "Reference ET0 computed so far: {et0}",
     "jumpToSeasons": "Configure in Seasons",
+    "preSowingTitle": "Planned season — pre-sowing",
+    "preSowingBody": "Sowing date is scheduled for {date}. Daily FAO-56 crop evapotranspiration and root-zone depletion tracking begin automatically on the sowing date.",
     "et0Label": "Total ET0",
     "etcLabel": "Total ETc",
     "effRainLabel": "Effective Rain",
@@ -884,7 +888,9 @@
     "seriesCumulative": "Cumulative GDD (ESTIMATED)",
     "insufficientTitle": "GDD calculation paused",
     "insufficientBody": "Add a sowing date and FAO-56 crop preset with thermal thresholds to accumulate GDD.",
-    "jumpToSeasons": "Configure in Seasons"
+    "jumpToSeasons": "Configure in Seasons",
+    "preSowingTitle": "Planned season — pre-sowing",
+    "preSowingBody": "Thermal time accumulation starts on the scheduled sowing date ({date})."
   },
   "diseaseScreening": {
     "title": "Regional Disease Screening",

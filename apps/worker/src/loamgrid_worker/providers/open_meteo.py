@@ -140,6 +140,33 @@ def _parse_open_meteo_daily(
             else None
         )
 
+        temp_c = _val_at(daily.get("temperature_2m_mean"), idx)
+        tmin_c = _val_at(daily.get("temperature_2m_min"), idx)
+        tmax_c = _val_at(daily.get("temperature_2m_max"), idx)
+        rh_pct = _val_at(daily.get("relative_humidity_2m_mean"), idx)
+        rh_min_pct = _val_at(daily.get("relative_humidity_2m_min"), idx)
+        rh_max_pct = _val_at(daily.get("relative_humidity_2m_max"), idx)
+        precip_mm = _val_at(daily.get("precipitation_sum"), idx)
+        precip_prob_pct = _val_at(daily.get("precipitation_probability_max"), idx)
+        solar_rad_mj_m2 = _val_at(daily.get("shortwave_radiation_sum"), idx)
+
+        # Skip all-null days (e.g., trailing ERA5 archive lag nulls) so they never
+        # overwrite valid recent Forecast past_days records or create false gaps.
+        if (
+            temp_c is None
+            and tmin_c is None
+            and tmax_c is None
+            and rh_pct is None
+            and rh_min_pct is None
+            and rh_max_pct is None
+            and precip_mm is None
+            and precip_prob_pct is None
+            and u10_mean is None
+            and u10_max is None
+            and solar_rad_mj_m2 is None
+        ):
+            continue
+
         source_prefix = (
             "open-meteo-era5"
             if data_kind == WeatherDataKind.REANALYSIS
@@ -155,18 +182,18 @@ def _parse_open_meteo_daily(
                 local_date=local_d,
                 timezone_name=timezone_name,
                 elevation_m=elevation_m,
-                temp_c=_val_at(daily.get("temperature_2m_mean"), idx),
-                tmin_c=_val_at(daily.get("temperature_2m_min"), idx),
-                tmax_c=_val_at(daily.get("temperature_2m_max"), idx),
-                rh_pct=_val_at(daily.get("relative_humidity_2m_mean"), idx),
-                rh_min_pct=_val_at(daily.get("relative_humidity_2m_min"), idx),
-                rh_max_pct=_val_at(daily.get("relative_humidity_2m_max"), idx),
-                precip_mm=_val_at(daily.get("precipitation_sum"), idx),
-                precip_prob_pct=_val_at(daily.get("precipitation_probability_max"), idx),
+                temp_c=temp_c,
+                tmin_c=tmin_c,
+                tmax_c=tmax_c,
+                rh_pct=rh_pct,
+                rh_min_pct=rh_min_pct,
+                rh_max_pct=rh_max_pct,
+                precip_mm=precip_mm,
+                precip_prob_pct=precip_prob_pct,
                 wind_10m_ms=u10_mean,
                 wind_gust_10m_ms=u10_max,
                 wind_2m_ms=u2_ms,
-                solar_rad_mj_m2=_val_at(daily.get("shortwave_radiation_sum"), idx),
+                solar_rad_mj_m2=solar_rad_mj_m2,
                 source_identifier=f"{source_prefix}:{lat:+.3f},{lon:+.3f}",
                 retrieved_at=retrieved_at,
                 is_stale_cache=is_stale_cache,
@@ -185,6 +212,7 @@ def _parse_open_meteo_hourly(
     retrieved_at: datetime,
     is_stale_cache: bool,
     now_utc: datetime,
+    source_timezone: str | None = None,
 ) -> list[ParsedWeatherRow]:
     hourly = payload.get("hourly")
     if not isinstance(hourly, dict):
@@ -193,6 +221,13 @@ def _parse_open_meteo_hourly(
     raw_elev = payload.get("elevation")
     elevation_m = float(raw_elev) if isinstance(raw_elev, (int, float)) else None
     tz = _safe_zoneinfo(timezone_name)
+    payload_tz = str(payload.get("timezone") or "").strip().upper()
+    is_utc_source = (
+        (source_timezone is not None and source_timezone.strip().upper() in ("UTC", "GMT", "ETC/UTC", "ETC/GMT"))
+        or payload_tz in ("GMT", "UTC", "ETC/UTC", "ETC/GMT")
+        or payload.get("utc_offset_seconds") == 0
+    )
+
     times = hourly.get("time") or []
     if not isinstance(times, list):
         return []
@@ -200,6 +235,7 @@ def _parse_open_meteo_hourly(
     window_start = now_utc - timedelta(hours=48)
     window_end = now_utc + timedelta(hours=72)
     rows: list[ParsedWeatherRow] = []
+    seen_naive_wall: set[datetime] = set()
 
     for idx, raw_ts in enumerate(times):
         try:
@@ -207,12 +243,23 @@ def _parse_open_meteo_hourly(
         except ValueError:
             continue
 
-        local_dt = (
-            naive_or_aware.replace(tzinfo=tz)
-            if naive_or_aware.tzinfo is None
-            else naive_or_aware.astimezone(tz)
-        )
-        observed_at = local_dt.astimezone(UTC)
+        if naive_or_aware.tzinfo is not None:
+            observed_at = naive_or_aware.astimezone(UTC)
+            local_dt = observed_at.astimezone(tz)
+        elif is_utc_source:
+            observed_at = naive_or_aware.replace(tzinfo=UTC)
+            local_dt = observed_at.astimezone(tz)
+        else:
+            # Local wall-clock timestamp: disambiguate DST fall-back fold and skip non-existent gap.
+            fold_val = 1 if naive_or_aware in seen_naive_wall else 0
+            seen_naive_wall.add(naive_or_aware)
+            candidate_local = naive_or_aware.replace(tzinfo=tz, fold=fold_val)
+            roundtrip = candidate_local.astimezone(UTC).astimezone(tz).replace(tzinfo=None)
+            if roundtrip != naive_or_aware:
+                continue
+            observed_at = candidate_local.astimezone(UTC)
+            local_dt = observed_at.astimezone(tz)
+
         if observed_at < window_start or observed_at > window_end:
             continue
 
@@ -290,14 +337,16 @@ class OpenMeteoConnector:
         timezone_name: str,
         force_refresh: bool = False,
     ) -> OpenMeteoFetchBundle:
-        """Fetch past 7 days + 7-day forecast (daily & hourly) via Open-Meteo Forecast API."""
+        """Fetch past 7 days + 7-day daily (farm TZ) and hourly (GMT/UTC) forecast via Open-Meteo."""
         now_utc = self._now_fn()
         tz = _safe_zoneinfo(timezone_name)
         today_local = now_utc.astimezone(tz).date()
         start_d = today_local - timedelta(days=7)
         end_d = today_local + timedelta(days=7)
 
-        cache_key = weather_cache_key(
+        is_utc_zone = timezone_name.strip().upper() in ("UTC", "GMT", "ETC/UTC", "ETC/GMT")
+
+        daily_cache_key = weather_cache_key(
             "open_meteo",
             lat,
             lon,
@@ -305,48 +354,93 @@ class OpenMeteoConnector:
             end_d,
             kind="forecast",
         )
-        res = self._client.fetch_json(
+        daily_params: dict[str, Any] = {
+            "latitude": round(lat, 5),
+            "longitude": round(lon, 5),
+            "timezone": timezone_name,
+            "wind_speed_unit": "ms",
+            "precipitation_unit": "mm",
+            "past_days": 7,
+            "forecast_days": 7,
+            "daily": _DAILY_VARIABLES,
+        }
+        if is_utc_zone:
+            daily_params["hourly"] = _HOURLY_VARIABLES
+
+        daily_res = self._client.fetch_json(
             db_target,
-            cache_key=cache_key,
+            cache_key=daily_cache_key,
             method="GET",
             url=OPEN_METEO_FORECAST_URL,
-            params={
-                "latitude": round(lat, 5),
-                "longitude": round(lon, 5),
-                "timezone": timezone_name,
-                "wind_speed_unit": "ms",
-                "precipitation_unit": "mm",
-                "past_days": 7,
-                "forecast_days": 7,
-                "daily": _DAILY_VARIABLES,
-                "hourly": _HOURLY_VARIABLES,
-            },
+            params=daily_params,
             force_refresh=force_refresh,
         )
 
         daily_rows, elev = _parse_open_meteo_daily(
-            res.data,
+            daily_res.data,
             lat=lat,
             lon=lon,
             timezone_name=timezone_name,
-            retrieved_at=res.fetched_at,
-            is_stale_cache=res.is_stale,
+            retrieved_at=daily_res.fetched_at,
+            is_stale_cache=daily_res.is_stale,
             today_local=today_local,
         )
-        hourly_rows = _parse_open_meteo_hourly(
-            res.data,
-            lat=lat,
-            lon=lon,
-            timezone_name=timezone_name,
-            retrieved_at=res.fetched_at,
-            is_stale_cache=res.is_stale,
-            now_utc=now_utc,
-        )
+
+        if is_utc_zone:
+            hourly_rows = _parse_open_meteo_hourly(
+                daily_res.data,
+                lat=lat,
+                lon=lon,
+                timezone_name=timezone_name,
+                retrieved_at=daily_res.fetched_at,
+                is_stale_cache=daily_res.is_stale,
+                now_utc=now_utc,
+                source_timezone="UTC",
+            )
+            hourly_stale = False
+        else:
+            hourly_cache_key = weather_cache_key(
+                "open_meteo",
+                lat,
+                lon,
+                start_d,
+                end_d,
+                kind="forecast_hourly",
+            )
+            hourly_res = self._client.fetch_json(
+                db_target,
+                cache_key=hourly_cache_key,
+                method="GET",
+                url=OPEN_METEO_FORECAST_URL,
+                params={
+                    "latitude": round(lat, 5),
+                    "longitude": round(lon, 5),
+                    "timezone": "GMT",
+                    "wind_speed_unit": "ms",
+                    "precipitation_unit": "mm",
+                    "past_days": 2,
+                    "forecast_days": 4,
+                    "hourly": _HOURLY_VARIABLES,
+                },
+                force_refresh=force_refresh,
+            )
+            hourly_rows = _parse_open_meteo_hourly(
+                hourly_res.data,
+                lat=lat,
+                lon=lon,
+                timezone_name=timezone_name,
+                retrieved_at=hourly_res.fetched_at,
+                is_stale_cache=hourly_res.is_stale,
+                now_utc=now_utc,
+                source_timezone="UTC",
+            )
+            hourly_stale = hourly_res.is_stale
+
         return OpenMeteoFetchBundle(
             daily_rows=daily_rows,
             hourly_rows=hourly_rows,
             elevation_m=elev,
-            is_stale_cache=res.is_stale,
+            is_stale_cache=daily_res.is_stale or hourly_stale,
         )
 
     def fetch_historical_archive(

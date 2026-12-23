@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -20,6 +20,7 @@ from loamgrid_core.agromet.fao56 import (
     compute_water_balance_series,
 )
 from loamgrid_core.agromet.gdd import compute_gdd_series
+from loamgrid_core.agromet.series import select_best_daily_series
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.infra import Job
 from loamgrid_core.models.parcels import CropPreset, Parcel, Season, SeasonStatus
@@ -273,7 +274,7 @@ def handle_enrichment_weather_sync(
                 active_season.sowing_date,
                 today_local - timedelta(days=180),
             )
-            archive_end = today_local - timedelta(days=8)
+            archive_end = today_local - timedelta(days=1)
             if archive_end >= archive_start:
                 ctx.update_progress(job.id, progress_pct=55, stage_label="fetching_archive")
                 try:
@@ -362,25 +363,8 @@ def handle_enrichment_weather_sync(
                 .all()
             )
 
-        # Pick 1 record per local_date (preferring observed > reanalysis > forecast, open_meteo > nasa_power)
-        kind_rank = {
-            WeatherDataKind.OBSERVED: 0,
-            WeatherDataKind.REANALYSIS: 1,
-            WeatherDataKind.FORECAST: 2,
-        }
-        provider_rank = {"manual": 0, "open_meteo": 1, "nasa_power": 2}
-        chosen_by_date: dict[date, WeatherRecord] = {}
-        for rec in stored_daily:
-            existing = chosen_by_date.get(rec.local_date)
-            if existing is None:
-                chosen_by_date[rec.local_date] = rec
-                continue
-            rec_key = (kind_rank.get(rec.data_kind, 9), provider_rank.get(rec.provider, 9))
-            ext_key = (kind_rank.get(existing.data_kind, 9), provider_rank.get(existing.provider, 9))
-            if rec_key < ext_key:
-                chosen_by_date[rec.local_date] = rec
-
-        ordered_records = [chosen_by_date[d] for d in sorted(chosen_by_date.keys())]
+        # Pick 1 canonical record per local_date using shared precedence resolver
+        ordered_records = select_best_daily_series(stored_daily)
         daily_inputs = [
             DailyWeatherInput(
                 local_date=rec.local_date,
@@ -422,12 +406,16 @@ def handle_enrichment_weather_sync(
             daily_inputs,
             active_season.sowing_date,
             preset_params,
+            as_of_date=today_local,
+            expected_harvest_date=active_season.expected_harvest_date,
         )
         gdd_res = compute_gdd_series(
             daily_inputs,
             sowing_date=active_season.sowing_date,
             base_temp_c=preset_params.base_temp_c if preset_params else None,
             upper_temp_c=preset_params.upper_temp_c if preset_params else None,
+            as_of_date=today_local,
+            expected_harvest_date=active_season.expected_harvest_date,
         )
         gdd_by_date = {g.local_date: g for g in gdd_res.rows}
 
@@ -473,13 +461,31 @@ def handle_enrichment_weather_sync(
             )
 
         with ctx.session_factory() as session:
-            water_balance_days = _upsert_water_balance_rows(
-                session,
-                parcel_id=parcel_uuid,
-                farm_id=parcel.farm_id,
-                season_id=active_season.id,
-                wb_rows=wb_db_rows,
-            )
+            if wb_res.status == "pre_sowing":
+                session.execute(
+                    delete(WaterBalance).where(
+                        WaterBalance.parcel_id == parcel_uuid,
+                        WaterBalance.season_id == active_season.id,
+                    )
+                )
+                water_balance_days = 0
+            else:
+                new_dates = [r["balance_date"] for r in wb_db_rows]
+                if new_dates:
+                    session.execute(
+                        delete(WaterBalance).where(
+                            WaterBalance.parcel_id == parcel_uuid,
+                            WaterBalance.season_id == active_season.id,
+                            WaterBalance.balance_date.notin_(new_dates),
+                        )
+                    )
+                water_balance_days = _upsert_water_balance_rows(
+                    session,
+                    parcel_id=parcel_uuid,
+                    farm_id=parcel.farm_id,
+                    season_id=active_season.id,
+                    wb_rows=wb_db_rows,
+                )
             session.commit()
     else:
         missing_inputs.extend(["season.active_season", "season.sowing_date", "season.crop_preset"])

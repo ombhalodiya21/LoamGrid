@@ -85,7 +85,7 @@ class WaterBalanceSeriesResult:
     """Multi-day FAO-56 water balance output with summary totals and provenance notes."""
 
     rows: list[DailyWaterBalanceRow]
-    status: str  # "computed" | "insufficient_inputs"
+    status: str  # "computed" | "insufficient_inputs" | "pre_sowing"
     missing_inputs: list[str]
     assumptions: list[str]
     method_version: str
@@ -122,7 +122,11 @@ def compute_daily_et0(
     elevation_m: float | None,
     day_of_year: int | None,
 ) -> Et0Result:
-    """Compute daily grass reference ET0 (mm/day) via Allen et al. (1998) FAO-56 Eq. 6."""
+    """Compute daily grass reference ET0 (mm/day) via Allen et al. (1998) FAO-56 Eq. 6.
+
+    Note: ``solar_rad_mj_m2`` must be daily total shortwave solar radiation in MJ/m2/day
+    (Open-Meteo ``shortwave_radiation_sum`` or NASA POWER ``ALLSKY_SFC_SW_DWN``), never hourly W/m2.
+    """
     missing: list[str] = []
     if tmin_c is None:
         missing.append("tmin_c")
@@ -165,16 +169,37 @@ def compute_daily_et0(
     assert elevation_m is not None
     assert day_of_year is not None
 
+    invalid_reasons: list[str] = []
     if tmax_c < tmin_c:
-        raise ValueError(f"tmax_c ({tmax_c}) must be >= tmin_c ({tmin_c}).")
+        invalid_reasons.append("invalid_temp_range:tmax_lt_tmin")
     if wind_2m_ms < 0.0:
-        raise ValueError(f"wind_2m_ms ({wind_2m_ms}) must be >= 0.")
+        invalid_reasons.append("invalid_wind_2m_ms:negative")
     if solar_rad_mj_m2 < 0.0:
-        raise ValueError(f"solar_rad_mj_m2 ({solar_rad_mj_m2}) must be >= 0.")
+        invalid_reasons.append("invalid_solar_rad_mj_m2:negative")
     if not (1 <= day_of_year <= 366):
-        raise ValueError(f"day_of_year ({day_of_year}) must be in [1, 366].")
+        invalid_reasons.append("invalid_day_of_year")
     if not (-90.0 <= latitude_deg <= 90.0):
-        raise ValueError(f"latitude_deg ({latitude_deg}) must be in [-90, 90].")
+        invalid_reasons.append("invalid_latitude_deg")
+
+    for rh_name, rh_val in (
+        ("rh_min_pct", rh_min_pct),
+        ("rh_max_pct", rh_max_pct),
+        ("rh_mean_pct", rh_mean_pct),
+    ):
+        if rh_val is not None and (rh_val < -5.0 or rh_val > 105.0):
+            invalid_reasons.append(f"invalid_{rh_name}:out_of_range")
+
+    if invalid_reasons:
+        return Et0Result(
+            et0_mm=None,
+            status="insufficient_inputs",
+            missing_inputs=invalid_reasons,
+            assumptions=[
+                "Invalid meteorological values (e.g., Tmax < Tmin or negative wind/radiation) "
+                "rejected without silent math corruption."
+            ],
+            method_version=FAO56_PM_METHOD_VERSION,
+        )
 
     # Eq. 9: Daily mean temperature
     t_mean = (tmax_c + tmin_c) / 2.0
@@ -190,15 +215,23 @@ def compute_daily_et0(
     e0_tmean = _saturation_vapor_pressure(t_mean)
     delta = (4098.0 * e0_tmean) / ((t_mean + 237.3) ** 2)
 
-    # Eq. 17 or Eq. 19: Actual vapor pressure
+    # Eq. 17 or Eq. 19: Actual vapor pressure (clamp minor sensor/model RH drift to [0, 100])
     assumptions: list[str] = ["Daily soil heat flux density G assumed 0 MJ/m2/day (FAO-56 Eq. 42)."]
+    rh_clamped = False
     if rh_min_pct is not None and rh_max_pct is not None:
-        e_a = ((e0_tmin * (rh_max_pct / 100.0)) + (e0_tmax * (rh_min_pct / 100.0))) / 2.0
+        clamped_min = max(0.0, min(100.0, rh_min_pct))
+        clamped_max = max(0.0, min(100.0, rh_max_pct))
+        rh_clamped = (clamped_min != rh_min_pct) or (clamped_max != rh_max_pct)
+        e_a = ((e0_tmin * (clamped_max / 100.0)) + (e0_tmax * (clamped_min / 100.0))) / 2.0
         assumptions.append("Actual vapor pressure ea computed via FAO-56 Eq. 17 using RHmin and RHmax.")
     else:
         assert rh_mean_pct is not None
-        e_a = (rh_mean_pct / 100.0) * e_s
+        clamped_mean = max(0.0, min(100.0, rh_mean_pct))
+        rh_clamped = clamped_mean != rh_mean_pct
+        e_a = (clamped_mean / 100.0) * e_s
         assumptions.append("Actual vapor pressure ea computed via FAO-56 Eq. 19 using RHmean.")
+    if rh_clamped:
+        assumptions.append("Minor relative humidity rounding drift clamped to [0.0, 100.0]%.")
 
     # Eqs. 21-25: Extraterrestrial radiation Ra
     phi_rad = math.radians(latitude_deg)
@@ -293,10 +326,52 @@ def compute_water_balance_series(
     crop_preset: CropPresetParams | None,
     *,
     default_taw_mm: float = DEFAULT_ROOT_ZONE_TAW_MM,
+    taw_mm: float | None = None,
+    taw_source: str = "default_uncalibrated",
+    as_of_date: date | None = None,
+    expected_harvest_date: date | None = None,
 ) -> WaterBalanceSeriesResult:
     """Compute daily ET0, Kc, ETc, effective rain, net balance, and cumulative deficit."""
-    if default_taw_mm <= 0.0:
-        raise ValueError("default_taw_mm must be positive.")
+    active_taw_mm = taw_mm if taw_mm is not None else default_taw_mm
+    if active_taw_mm <= 0.0:
+        raise ValueError("taw_mm must be positive.")
+
+    taw_label = int(active_taw_mm) if float(active_taw_mm).is_integer() else round(float(active_taw_mm), 2)
+    taw_note = (
+        f"Uncalibrated default root-zone TAW = {taw_label} mm (source: {taw_source}); "
+        "calibrate with soil lab/sensor data in Phases 9/15."
+        if taw_mm is None and taw_source == "default_uncalibrated"
+        else f"Root-zone TAW = {taw_label} mm (source: {taw_source})."
+    )
+    base_assumptions = [
+        taw_note,
+        "Effective precipitation estimated as P_eff = 0.8 * P when P > 0 (0.0 when P == 0).",
+    ]
+
+    if (
+        as_of_date is not None
+        and season_sowing_date is not None
+        and season_sowing_date > as_of_date
+    ):
+        return WaterBalanceSeriesResult(
+            rows=[],
+            status="pre_sowing",
+            missing_inputs=[],
+            assumptions=[
+                *base_assumptions,
+                (
+                    f"Planned season sowing_date ({season_sowing_date.isoformat()}) is after "
+                    f"farm local date ({as_of_date.isoformat()}); water balance starts on sowing_date."
+                ),
+            ],
+            method_version=FAO56_WB_METHOD_VERSION,
+            total_et0_mm=None,
+            total_etc_mm=None,
+            total_precip_mm=None,
+            total_effective_precip_mm=None,
+            latest_cumulative_deficit_mm=None,
+            missing_days=0,
+        )
 
     global_missing: list[str] = []
     if season_sowing_date is None:
@@ -304,16 +379,40 @@ def compute_water_balance_series(
     if crop_preset is None:
         global_missing.append("season.crop_preset")
 
-    taw_label = int(default_taw_mm) if default_taw_mm.is_integer() else default_taw_mm
-    base_assumptions = [
-        (
-            f"Uncalibrated default root-zone TAW = {taw_label} mm; "
-            "calibrate with soil lab/sensor data in Phases 9/15."
-        ),
-        "Effective precipitation estimated as P_eff = 0.8 * P when P > 0 (0.0 when P == 0).",
-    ]
-
     sorted_inputs = sorted(daily_inputs, key=lambda item: item.local_date)
+    inputs_by_date: dict[date, DailyWeatherInput] = {
+        item.local_date: item for item in sorted_inputs
+    }
+
+    # Build calendar timeline: when as_of_date & sowing_date exist, include every calendar day
+    # from sowing_date through min(as_of_date, expected_harvest_date or as_of_date) so absent
+    # weather dates are explicitly counted in missing_days, plus any synced forecast days after.
+    timeline_items: list[tuple[date, DailyWeatherInput | None]] = []
+    if as_of_date is not None and season_sowing_date is not None:
+        from datetime import timedelta
+
+        window_end = (
+            min(as_of_date, expected_harvest_date)
+            if expected_harvest_date is not None
+            else as_of_date
+        )
+        seen_dates: set[date] = set()
+        cursor = season_sowing_date
+        while cursor <= window_end:
+            seen_dates.add(cursor)
+            timeline_items.append((cursor, inputs_by_date.get(cursor)))
+            cursor += timedelta(days=1)
+        for item in sorted_inputs:
+            if (
+                item.local_date > window_end
+                and item.local_date not in seen_dates
+                and (expected_harvest_date is None or item.local_date <= expected_harvest_date)
+            ):
+                seen_dates.add(item.local_date)
+                timeline_items.append((item.local_date, item))
+    else:
+        timeline_items = [(item.local_date, item) for item in sorted_inputs]
+
     rows: list[DailyWaterBalanceRow] = []
     running_deficit_mm = 0.0
     missing_days = 0
@@ -328,7 +427,43 @@ def compute_water_balance_series(
     latest_deficit: float | None = None
     all_missing_inputs: list[str] = list(global_missing)
 
-    for day in sorted_inputs:
+    for target_date, day in timeline_items:
+        if day is None:
+            missing_days += 1
+            if "weather_records" not in all_missing_inputs:
+                all_missing_inputs.append("weather_records")
+            row_missing = [*global_missing, "weather_records"]
+            kc_missing: float | None = None
+            stage_missing: str | None = None
+            if season_sowing_date is not None and crop_preset is not None:
+                kc_missing, stage_missing = compute_crop_kc(
+                    (target_date - season_sowing_date).days,
+                    crop_preset.kc_ini,
+                    crop_preset.kc_mid,
+                    crop_preset.kc_end,
+                    crop_preset.stage_days_json,
+                )
+            rows.append(
+                DailyWaterBalanceRow(
+                    balance_date=target_date,
+                    weather_provider="open_meteo",
+                    weather_data_kind="reanalysis",
+                    et0_mm=None,
+                    kc=kc_missing,
+                    etc_mm=None,
+                    crop_stage=stage_missing,
+                    precip_mm=None,
+                    effective_precip_mm=None,
+                    irrigation_mm=0.0,
+                    daily_balance_mm=None,
+                    cumulative_deficit_mm=None,
+                    status="insufficient_inputs",
+                    missing_inputs=row_missing,
+                    assumptions=list(base_assumptions),
+                )
+            )
+            continue
+
         doy = day.local_date.timetuple().tm_yday
         et0_res = compute_daily_et0(
             tmin_c=day.tmin_c,
@@ -347,7 +482,7 @@ def compute_water_balance_series(
             total_et0 += et0_res.et0_mm
             et0_count += 1
 
-        if day.precip_mm is not None:
+        if day.precip_mm is not None and day.precip_mm >= 0.0:
             p_eff = round(0.8 * day.precip_mm, 3) if day.precip_mm > 0.0 else 0.0
             total_precip += day.precip_mm
             precip_count += 1
@@ -356,12 +491,14 @@ def compute_water_balance_series(
         else:
             p_eff = None
 
-        row_missing: list[str] = list(global_missing)
+        row_missing = list(global_missing)
         for field_name in et0_res.missing_inputs:
             if field_name not in row_missing:
                 row_missing.append(field_name)
         if day.precip_mm is None and "precip_mm" not in row_missing:
             row_missing.append("precip_mm")
+        elif day.precip_mm is not None and day.precip_mm < 0.0 and "invalid_precip_mm:negative" not in row_missing:
+            row_missing.append("invalid_precip_mm:negative")
 
         for m in row_missing:
             if m not in all_missing_inputs:
@@ -454,7 +591,7 @@ def compute_water_balance_series(
             continue
 
         daily_bal = round(p_eff + day.irrigation_mm - etc_mm, 3)
-        running_deficit_mm = min(default_taw_mm, max(0.0, running_deficit_mm - daily_bal))
+        running_deficit_mm = min(active_taw_mm, max(0.0, running_deficit_mm - daily_bal))
         cum_def = round(running_deficit_mm, 3)
         latest_deficit = cum_def
 
@@ -484,7 +621,7 @@ def compute_water_balance_series(
         if not global_missing and len(computed_rows) > 0
         else "insufficient_inputs"
     )
-    if not sorted_inputs and not global_missing:
+    if not sorted_inputs and not global_missing and "weather_records" not in all_missing_inputs:
         all_missing_inputs.append("weather_records")
 
     return WaterBalanceSeriesResult(

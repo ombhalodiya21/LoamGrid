@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from loamgrid_api.schemas.weather import (
@@ -42,6 +42,7 @@ from loamgrid_core.agromet.fao56 import (
     compute_water_balance_series,
 )
 from loamgrid_core.agromet.gdd import GDD_METHOD_VERSION, compute_gdd_series
+from loamgrid_core.agromet.series import select_best_daily_series
 from loamgrid_core.agromet.spray_windows import (
     SPRAY_METHOD_VERSION,
     HourlySprayInput,
@@ -81,6 +82,12 @@ def _safe_zoneinfo(tz_name: str) -> ZoneInfo:
         return ZoneInfo(tz_name)
     except ZoneInfoNotFoundError:
         return ZoneInfo("UTC")
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def _latest_weather_job(db: Session, parcel_id: uuid.UUID) -> Job | None:
@@ -154,7 +161,7 @@ def _resolve_target_season(
 def _to_weather_daily_item(row: WeatherRecord) -> WeatherDailyItem:
     return WeatherDailyItem(
         local_date=row.local_date,
-        observed_at=row.observed_at,
+        observed_at=_ensure_utc(row.observed_at),
         provider=row.provider,
         data_kind=row.data_kind,
         temp_c=row.temp_c,
@@ -174,26 +181,6 @@ def _to_weather_daily_item(row: WeatherRecord) -> WeatherDailyItem:
     )
 
 
-def _select_best_daily_rows(rows: list[WeatherRecord]) -> list[WeatherRecord]:
-    kind_rank = {
-        WeatherDataKind.OBSERVED: 0,
-        WeatherDataKind.REANALYSIS: 1,
-        WeatherDataKind.FORECAST: 2,
-    }
-    provider_rank = {"manual": 0, "open_meteo": 1, "nasa_power": 2}
-    chosen: dict[date, WeatherRecord] = {}
-    for rec in rows:
-        existing = chosen.get(rec.local_date)
-        if existing is None:
-            chosen[rec.local_date] = rec
-            continue
-        r_key = (kind_rank.get(rec.data_kind, 9), provider_rank.get(rec.provider, 9))
-        e_key = (kind_rank.get(existing.data_kind, 9), provider_rank.get(existing.provider, 9))
-        if r_key < e_key:
-            chosen[rec.local_date] = rec
-    return [chosen[d] for d in sorted(chosen.keys())]
-
-
 def _citation_for_providers(providers: set[str]) -> str:
     has_om = "open_meteo" in providers
     has_nasa = "nasa_power" in providers
@@ -211,6 +198,7 @@ def get_parcel_weather(
     farm: Farm,
     days: int,
     data_kind_filter: WeatherDataKind | None = None,
+    include_all_sources: bool = False,
 ) -> ParcelWeatherResponse:
     now_utc = datetime.now(UTC)
     tz = _safe_zoneinfo(farm.timezone)
@@ -226,16 +214,17 @@ def get_parcel_weather(
         stmt = stmt.where(WeatherRecord.data_kind == data_kind_filter)
     stmt = stmt.order_by(WeatherRecord.local_date.asc(), WeatherRecord.retrieved_at.desc())
 
-    rows = list(db.execute(stmt).scalars().all())
+    raw_rows = list(db.execute(stmt).scalars().all())
+    rows = raw_rows if include_all_sources else select_best_daily_series(raw_rows)
     latest_job = _latest_weather_job(db, parcel.id)
 
     forecast_days: list[WeatherDailyItem] = []
     reanalysis_days: list[WeatherDailyItem] = []
     observed_days: list[WeatherDailyItem] = []
-    seen_keys: set[tuple[WeatherDataKind, date]] = set()
+    seen_keys: set[tuple[WeatherDataKind, str, date]] = set()
 
     for row in rows:
-        key = (row.data_kind, row.local_date)
+        key = (row.data_kind, row.provider, row.local_date)
         if key in seen_keys:
             continue
         seen_keys.add(key)
@@ -432,8 +421,8 @@ def get_parcel_spray_windows(
 
     hourly_inputs = [
         HourlySprayInput(
-            observed_at=r.observed_at,
-            local_time_label=r.observed_at.astimezone(tz).strftime("%Y-%m-%d %H:%M"),
+            observed_at=_ensure_utc(r.observed_at),
+            local_time_label=_ensure_utc(r.observed_at).astimezone(tz).strftime("%Y-%m-%d %H:%M"),
             temp_c=r.temp_c,
             rh_pct=r.rh_pct,
             wind_10m_ms=r.wind_10m_ms,
@@ -445,7 +434,7 @@ def get_parcel_spray_windows(
     ]
     res = classify_hourly_spray_windows(hourly_inputs)
     is_stale = any(r.is_stale_cache for r in rows)
-    retrieved_at = max(r.retrieved_at for r in rows)
+    retrieved_at = max(_ensure_utc(r.retrieved_at) for r in rows)
 
     return SprayWindowsResponse(
         data=SprayWindowsData(
@@ -484,8 +473,8 @@ def get_parcel_spray_windows(
             source_citation=OPEN_METEO_CITATION,
             retrieved_at=retrieved_at,
             observed_at=ObservedTimeRange(
-                start=rows[0].observed_at,
-                end=rows[-1].observed_at,
+                start=_ensure_utc(rows[0].observed_at),
+                end=_ensure_utc(rows[-1].observed_at),
             ),
             method_name="Stull (2011) Wet-Bulb Delta-T & Wind/Rain Workability Thresholds",
             method_version=SPRAY_METHOD_VERSION,
@@ -500,13 +489,18 @@ def get_parcel_spray_windows(
                     "confirm wind gusts and inversion conditions on-site."
                 ),
             ),
-            assumptions=[
-                "Go thresholds: wind <= 15 km/h, gusts <= 22 km/h, precip prob <= 20%, Delta-T 2-8 C.",
-                (
-                    "Avoid thresholds: wind > 22 km/h, gusts > 28 km/h, precip >= 0.2 mm or "
-                    "prob > 35%, Delta-T < 1 C or > 10 C."
-                ),
-            ],
+            assumptions=list(
+                dict.fromkeys(
+                    [
+                        *res.assumptions,
+                        "Go thresholds: wind <= 15 km/h, gusts <= 22 km/h, precip prob <= 20%, Delta-T 2-8 C.",
+                        (
+                            "Avoid thresholds: wind > 22 km/h, gusts > 28 km/h, precip >= 0.2 mm or "
+                            "prob > 35%, Delta-T < 1 C or > 10 C."
+                        ),
+                    ]
+                )
+            ),
             missing_inputs=[],
             advisory_boundary_note=(
                 "Spray window classification is a modeled weather screening aid. "
@@ -523,9 +517,65 @@ def get_parcel_water_balance(
     parcel: Parcel,
     farm: Farm,
     season_id: uuid.UUID | None = None,
+    taw_mm: float | None = None,
+    taw_source: str = "default_uncalibrated",
 ) -> WaterBalanceResponse:
     now_utc = datetime.now(UTC)
+    tz = _safe_zoneinfo(farm.timezone)
+    today_local = now_utc.astimezone(tz).date()
     season, preset = _resolve_target_season(db, parcel_id=parcel.id, season_id=season_id)
+
+    if season is not None and season.sowing_date is not None and season.sowing_date > today_local:
+        days_until = (season.sowing_date - today_local).days
+        return WaterBalanceResponse(
+            data=WaterBalanceData(
+                parcel_id=parcel.id,
+                season_id=season.id,
+                season_year=season.season_year,
+                crop_name=season.crop_name,
+                sowing_date=season.sowing_date,
+                status="pre_sowing",
+                is_stale_cache=False,
+                current_crop_stage="pre_sowing",
+                missing_inputs=[],
+                days=[],
+            ),
+            provenance=ProvenanceEnvelope(
+                data_kind=DataKind.REANALYSIS,
+                epistemic_badge=EpistemicBadge.ESTIMATED,
+                source_name="Open-Meteo / NASA POWER + FAO-56 Crop Preset",
+                source_identifier=f"parcel:{parcel.id}:water_balance:{season.id}",
+                source_citation=COMBINED_WEATHER_CITATION,
+                retrieved_at=now_utc,
+                observed_at=now_utc,
+                method_name="FAO-56 Penman-Monteith ET0 & Single Crop Coefficient Water Balance",
+                method_version=f"{FAO56_PM_METHOD_VERSION} / {FAO56_WB_METHOD_VERSION}",
+                spatial_resolution_m=None,
+                resampling_method="nearest_grid_cell",
+                uncertainty=UncertaintySpec(
+                    metric="missing_days",
+                    value=0,
+                    unit="days",
+                    missing_days=0,
+                    notes=(
+                        f"Planned season begins in {days_until} day(s) on "
+                        f"{season.sowing_date.isoformat()} (pre-sowing)."
+                    ),
+                ),
+                assumptions=[
+                    (
+                        f"Season sowing_date ({season.sowing_date.isoformat()}) is after "
+                        f"farm local date ({today_local.isoformat()}); FAO-56 water balance "
+                        "starts on sowing_date."
+                    ),
+                ],
+                missing_inputs=[],
+                advisory_boundary_note=(
+                    "Planned upcoming season has not reached its sowing date yet; "
+                    "water balance depletion tracking starts automatically on sowing_date."
+                ),
+            ),
+        )
 
     stored_wb = (
         list(
@@ -544,7 +594,7 @@ def get_parcel_water_balance(
         else []
     )
 
-    daily_weather = _select_best_daily_rows(
+    daily_weather = select_best_daily_series(
         list(
             db.execute(
                 select(WeatherRecord)
@@ -578,7 +628,7 @@ def get_parcel_water_balance(
             if missing_season_fields
             else EpistemicBadge.UNAVAILABLE
         )
-        status_val: Literal["computed", "insufficient_inputs", "unavailable"] = (
+        status_val: Literal["computed", "insufficient_inputs", "unavailable", "pre_sowing"] = (
             "insufficient_inputs" if missing_season_fields else "unavailable"
         )
         return WaterBalanceResponse(
@@ -662,6 +712,10 @@ def get_parcel_water_balance(
             weather_inputs,
             season.sowing_date if season else None,
             preset_params,
+            taw_mm=taw_mm,
+            taw_source=taw_source,
+            as_of_date=today_local,
+            expected_harvest_date=season.expected_harvest_date if season else None,
         )
         day_items = [
             WaterBalanceDayItem(
@@ -689,12 +743,14 @@ def get_parcel_water_balance(
         current_stage = next(
             (d.crop_stage for d in reversed(day_items) if d.crop_stage is not None), None
         )
-        overall_status: Literal["computed", "insufficient_inputs", "unavailable"] = (
-            "computed" if wb_res.status == "computed" else "insufficient_inputs"
+        overall_status: Literal["computed", "insufficient_inputs", "unavailable", "pre_sowing"] = (
+            "computed"
+            if wb_res.status == "computed"
+            else ("pre_sowing" if wb_res.status == "pre_sowing" else "insufficient_inputs")
         )
-        retrieved_at = max(w.retrieved_at for w in daily_weather)
-        obs_start = daily_weather[0].observed_at
-        obs_end = daily_weather[-1].observed_at
+        retrieved_at = max((_ensure_utc(w.retrieved_at) for w in daily_weather), default=now_utc)
+        obs_start = _ensure_utc(daily_weather[0].observed_at) if daily_weather else now_utc
+        obs_end = _ensure_utc(daily_weather[-1].observed_at) if daily_weather else now_utc
         assumptions = wb_res.assumptions
         missing_out = wb_res.missing_inputs
         missing_days = wb_res.missing_days
@@ -725,6 +781,18 @@ def get_parcel_water_balance(
         ]
         computed_rows = [d for d in day_items if d.status == WaterBalanceStatus.COMPUTED]
         missing_days = sum(1 for d in day_items if d.status == WaterBalanceStatus.INSUFFICIENT_INPUTS)
+        if season is not None and season.sowing_date is not None and season.sowing_date <= today_local:
+            window_end = (
+                min(today_local, season.expected_harvest_date)
+                if season.expected_harvest_date is not None
+                else today_local
+            )
+            present_dates = {d.balance_date for d in day_items}
+            cursor = season.sowing_date
+            while cursor <= window_end:
+                if cursor not in present_dates:
+                    missing_days += 1
+                cursor += timedelta(days=1)
         overall_status = "computed" if computed_rows else "insufficient_inputs"
         missing_out = sorted({m for d in day_items for m in d.missing_inputs})
         assumptions = list(stored_wb[-1].assumptions_json or [])
@@ -743,8 +811,7 @@ def get_parcel_water_balance(
         current_stage = next(
             (d.crop_stage for d in reversed(day_items) if d.crop_stage is not None), None
         )
-        retrieved_at = max(r.computed_at for r in stored_wb)
-        tz = _safe_zoneinfo(farm.timezone)
+        retrieved_at = max(_ensure_utc(r.computed_at) for r in stored_wb)
         obs_start = datetime.combine(
             day_items[0].balance_date, datetime.min.time(), tzinfo=tz
         ).astimezone(UTC)
@@ -757,7 +824,7 @@ def get_parcel_water_balance(
 
     ep_badge = (
         EpistemicBadge.ESTIMATED
-        if overall_status == "computed"
+        if overall_status in ("computed", "pre_sowing")
         else EpistemicBadge.INSUFFICIENT_INPUTS
     )
 
@@ -820,9 +887,11 @@ def get_parcel_gdd(
     season_id: uuid.UUID | None = None,
 ) -> GddResponse:
     now_utc = datetime.now(UTC)
+    tz = _safe_zoneinfo(farm.timezone)
+    today_local = now_utc.astimezone(tz).date()
     season, preset = _resolve_target_season(db, parcel_id=parcel.id, season_id=season_id)
 
-    daily_weather = _select_best_daily_rows(
+    daily_weather = select_best_daily_series(
         list(
             db.execute(
                 select(WeatherRecord)
@@ -915,12 +984,12 @@ def get_parcel_gdd(
         sowing_date=season.sowing_date if season else None,
         base_temp_c=float(preset.base_temp_c) if preset else None,
         upper_temp_c=float(preset.upper_temp_c) if preset else None,
+        as_of_date=today_local,
+        expected_harvest_date=season.expected_harvest_date if season else None,
     )
 
     current_stage: str | None = None
     if season is not None and season.sowing_date is not None and preset is not None:
-        tz = _safe_zoneinfo(farm.timezone)
-        today_local = now_utc.astimezone(tz).date()
         _, current_stage = compute_crop_kc(
             (today_local - season.sowing_date).days,
             float(preset.kc_ini),
@@ -929,23 +998,27 @@ def get_parcel_gdd(
             {str(k): int(v) for k, v in (preset.stage_days_json or {}).items()},
         )
 
-    status_val: Literal["computed", "insufficient_inputs", "unavailable"] = (
-        "computed"
-        if gdd_res.status == "computed"
-        else ("unavailable" if not daily_weather else "insufficient_inputs")
-    )
-    badge = (
-        EpistemicBadge.ESTIMATED
-        if status_val == "computed"
-        else (
-            EpistemicBadge.UNAVAILABLE
-            if status_val == "unavailable"
-            else EpistemicBadge.INSUFFICIENT_INPUTS
+    if gdd_res.status == "pre_sowing":
+        status_val: Literal["computed", "insufficient_inputs", "unavailable", "pre_sowing"] = (
+            "pre_sowing"
         )
-    )
-    retrieved_at = max((w.retrieved_at for w in daily_weather), default=now_utc)
+        badge = EpistemicBadge.ESTIMATED
+    elif gdd_res.status == "computed":
+        status_val = "computed"
+        badge = EpistemicBadge.ESTIMATED
+    elif not daily_weather and not gdd_res.missing_inputs:
+        status_val = "unavailable"
+        badge = EpistemicBadge.UNAVAILABLE
+    else:
+        status_val = "insufficient_inputs"
+        badge = EpistemicBadge.INSUFFICIENT_INPUTS
+
+    retrieved_at = max((_ensure_utc(w.retrieved_at) for w in daily_weather), default=now_utc)
     obs_at: datetime | ObservedTimeRange = (
-        ObservedTimeRange(start=daily_weather[0].observed_at, end=daily_weather[-1].observed_at)
+        ObservedTimeRange(
+            start=_ensure_utc(daily_weather[0].observed_at),
+            end=_ensure_utc(daily_weather[-1].observed_at),
+        )
         if daily_weather
         else now_utc
     )
@@ -1027,8 +1100,8 @@ def get_parcel_disease_screening(
 
     hourly_inputs = [
         HourlySprayInput(
-            observed_at=r.observed_at,
-            local_time_label=r.observed_at.astimezone(tz).strftime("%Y-%m-%d %H:%M"),
+            observed_at=_ensure_utc(r.observed_at),
+            local_time_label=_ensure_utc(r.observed_at).astimezone(tz).strftime("%Y-%m-%d %H:%M"),
             temp_c=r.temp_c,
             rh_pct=r.rh_pct,
             wind_10m_ms=r.wind_10m_ms,
@@ -1040,9 +1113,12 @@ def get_parcel_disease_screening(
     ]
     res = evaluate_disease_screening(hourly_inputs)
     is_stale = any(r.is_stale_cache for r in rows)
-    retrieved_at = max((r.retrieved_at for r in rows), default=now_utc)
+    retrieved_at = max((_ensure_utc(r.retrieved_at) for r in rows), default=now_utc)
     obs_at: datetime | ObservedTimeRange = (
-        ObservedTimeRange(start=rows[0].observed_at, end=rows[-1].observed_at)
+        ObservedTimeRange(
+            start=_ensure_utc(rows[0].observed_at),
+            end=_ensure_utc(rows[-1].observed_at),
+        )
         if rows
         else now_utc
     )
@@ -1097,3 +1173,157 @@ def get_parcel_disease_screening(
             advisory_boundary_note=DISEASE_SCREENING_DISCLAIMER,
         ),
     )
+
+
+def recompute_parcel_season_water_balance(
+    db: Session,
+    *,
+    parcel: Parcel,
+    farm: Farm,
+    season: Season,
+    taw_mm: float | None = None,
+    taw_source: str = "default_uncalibrated",
+    commit: bool = False,
+) -> int:
+    """Recompute persisted WaterBalance rows for a parcel season from stored weather_records."""
+    now_utc = datetime.now(UTC)
+    tz = _safe_zoneinfo(farm.timezone)
+    today_local = now_utc.astimezone(tz).date()
+
+    stored_daily = list(
+        db.execute(
+            select(WeatherRecord)
+            .where(
+                WeatherRecord.parcel_id == parcel.id,
+                WeatherRecord.granularity == WeatherGranularity.DAILY,
+            )
+            .order_by(WeatherRecord.local_date.asc(), WeatherRecord.retrieved_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+    # Clear existing persisted rows for this parcel+season so stale date spans never linger.
+    db.execute(
+        delete(WaterBalance).where(
+            WaterBalance.parcel_id == parcel.id,
+            WaterBalance.season_id == season.id,
+        )
+    )
+
+    if not stored_daily:
+        if commit:
+            db.commit()
+        else:
+            db.flush()
+        return 0
+
+    ordered_records = select_best_daily_series(stored_daily)
+    centroid_pt = parse_point_element(parcel.centroid)
+    lat = centroid_pt.lat if centroid_pt is not None else None
+    preset = (
+        db.get(CropPreset, season.crop_preset_id)
+        if season.crop_preset_id is not None
+        else None
+    )
+    preset_params = (
+        CropPresetParams(
+            slug=preset.slug,
+            name=preset.name,
+            base_temp_c=float(preset.base_temp_c),
+            upper_temp_c=float(preset.upper_temp_c),
+            kc_ini=float(preset.kc_ini),
+            kc_mid=float(preset.kc_mid),
+            kc_end=float(preset.kc_end),
+            stage_days_json={str(k): int(v) for k, v in (preset.stage_days_json or {}).items()},
+        )
+        if preset is not None
+        else None
+    )
+
+    daily_inputs = [
+        DailyWeatherInput(
+            local_date=rec.local_date,
+            tmin_c=rec.tmin_c,
+            tmax_c=rec.tmax_c,
+            rh_mean_pct=rec.rh_pct,
+            rh_min_pct=rec.rh_min_pct,
+            rh_max_pct=rec.rh_max_pct,
+            wind_2m_ms=rec.wind_2m_ms,
+            solar_rad_mj_m2=rec.solar_rad_mj_m2,
+            precip_mm=rec.precip_mm,
+            latitude_deg=lat,
+            elevation_m=rec.elevation_m if rec.elevation_m is not None else 0.0,
+            irrigation_mm=0.0,
+            provider=rec.provider,
+            data_kind=rec.data_kind.value,
+        )
+        for rec in ordered_records
+    ]
+
+    wb_res = compute_water_balance_series(
+        daily_inputs,
+        season.sowing_date,
+        preset_params,
+        taw_mm=taw_mm,
+        taw_source=taw_source,
+        as_of_date=today_local,
+        expected_harvest_date=season.expected_harvest_date,
+    )
+    gdd_res = compute_gdd_series(
+        daily_inputs,
+        sowing_date=season.sowing_date,
+        base_temp_c=preset_params.base_temp_c if preset_params else None,
+        upper_temp_c=preset_params.upper_temp_c if preset_params else None,
+        as_of_date=today_local,
+        expected_harvest_date=season.expected_harvest_date,
+    )
+    gdd_by_date = {g.local_date: g for g in gdd_res.rows}
+
+    if wb_res.status == "pre_sowing" or not wb_res.rows:
+        if commit:
+            db.commit()
+        else:
+            db.flush()
+        return 0
+
+    new_rows: list[WaterBalance] = []
+    for row in wb_res.rows:
+        g_row = gdd_by_date.get(row.balance_date)
+        new_rows.append(
+            WaterBalance(
+                parcel_id=parcel.id,
+                farm_id=parcel.farm_id,
+                season_id=season.id,
+                balance_date=row.balance_date,
+                weather_data_kind=WeatherDataKind(row.weather_data_kind),
+                weather_provider=row.weather_provider,
+                et0_mm=row.et0_mm,
+                kc=row.kc,
+                etc_mm=row.etc_mm,
+                crop_stage=row.crop_stage,
+                precip_mm=row.precip_mm,
+                effective_precip_mm=row.effective_precip_mm,
+                irrigation_mm=row.irrigation_mm,
+                daily_balance_mm=row.daily_balance_mm,
+                cumulative_deficit_mm=row.cumulative_deficit_mm,
+                gdd_daily=g_row.gdd_daily if g_row else None,
+                gdd_cumulative=g_row.gdd_cumulative if g_row else None,
+                status=(
+                    WaterBalanceStatus.COMPUTED
+                    if row.status == "computed"
+                    else WaterBalanceStatus.INSUFFICIENT_INPUTS
+                ),
+                missing_inputs=row.missing_inputs,
+                method_version=FAO56_WB_METHOD_VERSION,
+                assumptions_json=row.assumptions,
+                computed_at=now_utc,
+            )
+        )
+
+    db.add_all(new_rows)
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+    return len(new_rows)

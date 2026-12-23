@@ -46,11 +46,17 @@ def build_runner() -> tuple[JobRunner, object]:
 def _run_maintenance_safely(runner: JobRunner) -> None:
     try:
         pruned = runner.prune_provider_records()
-        if pruned.cache_rows_deleted > 0 or pruned.rate_windows_deleted > 0:
+        if (
+            pruned.cache_rows_deleted > 0
+            or pruned.rate_windows_deleted > 0
+            or pruned.hourly_weather_rows_deleted > 0
+        ):
             logger.info(
-                "Pruned expired provider records (cache_rows=%s, rate_windows=%s)",
+                "Pruned expired provider & hourly weather records "
+                "(cache_rows=%s, rate_windows=%s, hourly_weather_rows=%s)",
                 pruned.cache_rows_deleted,
                 pruned.rate_windows_deleted,
+                pruned.hourly_weather_rows_deleted,
             )
     except Exception as exc:  # noqa: BLE001
         logger.warning("Provider maintenance pruning skipped due to %s", type(exc).__name__)

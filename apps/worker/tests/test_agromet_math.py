@@ -21,9 +21,11 @@ from loamgrid_core.agromet.fao56 import (
     wind_10m_to_2m,
 )
 from loamgrid_core.agromet.gdd import compute_gdd_series
+from loamgrid_core.agromet.series import select_best_daily_series
 from loamgrid_core.agromet.spray_windows import (
     HourlySprayInput,
     classify_hourly_spray_windows,
+    compute_wet_bulb_stull_c,
 )
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "fao56_cabinda_and_gujarat.csv"
@@ -324,3 +326,287 @@ def test_disease_screening_is_always_provisional_with_disclaimer() -> None:
     assert insufficient.epistemic_badge == "PROVISIONAL"
     assert insufficient.risk_level == "insufficient_inputs"
     assert insufficient.missing_inputs == ["hourly_weather_72h"]
+
+
+def test_fao56_polar_winter_rso_zero_rh_clamping_and_invalid_record_rejection() -> None:
+    # 1. Polar winter where R_a = 0 and R_so = 0 -> must not raise ZeroDivisionError
+    polar = compute_daily_et0(
+        tmin_c=-18.0,
+        tmax_c=-12.0,
+        rh_mean_pct=82.0,
+        rh_min_pct=None,
+        rh_max_pct=None,
+        wind_2m_ms=3.0,
+        solar_rad_mj_m2=0.0,
+        latitude_deg=75.0,
+        elevation_m=50.0,
+        day_of_year=355,
+    )
+    assert polar.status == "computed"
+    assert polar.et0_mm is not None and polar.et0_mm >= 0.0
+
+    # 2. Minor sensor/model rounding drift on RH clamped cleanly into [0.0, 100.0]
+    clamped = compute_daily_et0(
+        tmin_c=15.0,
+        tmax_c=25.0,
+        rh_mean_pct=None,
+        rh_min_pct=-0.3,
+        rh_max_pct=100.4,
+        wind_2m_ms=2.0,
+        solar_rad_mj_m2=18.0,
+        latitude_deg=22.3,
+        elevation_m=138.0,
+        day_of_year=120,
+    )
+    assert clamped.status == "computed"
+    assert any("clamped to [0.0, 100.0]%" in a for a in clamped.assumptions)
+
+    # 3. Invalid records (tmax < tmin, negative wind, negative radiation) -> insufficient_inputs
+    bad_temp = compute_daily_et0(
+        tmin_c=28.0,
+        tmax_c=22.0,
+        rh_mean_pct=50.0,
+        rh_min_pct=None,
+        rh_max_pct=None,
+        wind_2m_ms=2.0,
+        solar_rad_mj_m2=15.0,
+        latitude_deg=22.3,
+        elevation_m=138.0,
+        day_of_year=120,
+    )
+    assert bad_temp.status == "insufficient_inputs"
+    assert bad_temp.et0_mm is None
+    assert "invalid_temp_range:tmax_lt_tmin" in bad_temp.missing_inputs
+
+    bad_wind_rad = compute_daily_et0(
+        tmin_c=12.0,
+        tmax_c=22.0,
+        rh_mean_pct=50.0,
+        rh_min_pct=None,
+        rh_max_pct=None,
+        wind_2m_ms=-1.2,
+        solar_rad_mj_m2=-0.5,
+        latitude_deg=22.3,
+        elevation_m=138.0,
+        day_of_year=120,
+    )
+    assert bad_wind_rad.status == "insufficient_inputs"
+    assert "invalid_wind_2m_ms:negative" in bad_wind_rad.missing_inputs
+    assert "invalid_solar_rad_mj_m2:negative" in bad_wind_rad.missing_inputs
+
+
+def test_water_balance_taw_calibration_hook_and_pre_sowing() -> None:
+    wheat_preset = CropPresetParams(
+        slug="winter_wheat",
+        name="Winter Wheat",
+        base_temp_c=4.0,
+        upper_temp_c=30.0,
+        kc_ini=0.40,
+        kc_mid=1.15,
+        kc_end=0.25,
+        stage_days_json={"ini": 30, "dev": 140, "mid": 40, "late": 30},
+    )
+    sowing = date(2026, 11, 1)
+    daily = [
+        DailyWeatherInput(
+            local_date=sowing,
+            tmin_c=12.0,
+            tmax_c=28.0,
+            rh_mean_pct=50.0,
+            rh_min_pct=None,
+            rh_max_pct=None,
+            wind_2m_ms=2.0,
+            solar_rad_mj_m2=18.0,
+            precip_mm=0.0,
+            latitude_deg=22.3,
+            elevation_m=138.0,
+        )
+    ]
+
+    calibrated = compute_water_balance_series(
+        daily,
+        sowing,
+        wheat_preset,
+        taw_mm=145.0,
+        taw_source="soilgrids_v2",
+        as_of_date=sowing,
+    )
+    assert calibrated.status == "computed"
+    assert any("TAW = 145 mm (source: soilgrids_v2)" in a for a in calibrated.assumptions)
+
+    # Future sowing_date -> calm pre_sowing status
+    pre = compute_water_balance_series(
+        daily,
+        date(2027, 2, 1),
+        wheat_preset,
+        as_of_date=date(2026, 12, 23),
+    )
+    assert pre.status == "pre_sowing"
+    assert pre.missing_days == 0
+    assert pre.missing_inputs == []
+    assert pre.rows == []
+
+
+def test_gdd_exact_calendar_missing_days_and_future_pre_sowing() -> None:
+    sowing = date(2026, 12, 1)
+    farm_today = date(2026, 12, 6)  # 6 calendar days: Dec 1..6
+    # Provide only Dec 1, Dec 2, Dec 5 -> Dec 3, Dec 4, Dec 6 completely absent from weather_records!
+    sparse = [
+        DailyWeatherInput(
+            local_date=d,
+            tmin_c=10.0,
+            tmax_c=26.0,
+            rh_mean_pct=60.0,
+            rh_min_pct=None,
+            rh_max_pct=None,
+            wind_2m_ms=2.0,
+            solar_rad_mj_m2=15.0,
+            precip_mm=0.0,
+            latitude_deg=22.3,
+            elevation_m=138.0,
+        )
+        for d in (date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 5))
+    ]
+    res = compute_gdd_series(
+        sparse,
+        sowing_date=sowing,
+        base_temp_c=8.0,
+        upper_temp_c=30.0,
+        as_of_date=farm_today,
+    )
+    assert res.status == "computed"
+    assert res.observed_days == 3
+    assert res.missing_days == 3
+    assert len(res.rows) == 6
+    assert res.total_gdd == pytest.approx(30.0, abs=0.01)
+
+    # Capped at expected_harvest_date when expected_harvest_date < farm_today
+    harvested = compute_gdd_series(
+        sparse,
+        sowing_date=sowing,
+        base_temp_c=8.0,
+        upper_temp_c=30.0,
+        as_of_date=farm_today,
+        expected_harvest_date=date(2026, 12, 4),
+    )
+    assert harvested.observed_days == 2
+    assert harvested.missing_days == 2  # Dec 3 and Dec 4
+    assert len(harvested.rows) == 4
+
+    # Future sowing_date -> pre_sowing
+    pre = compute_gdd_series(
+        sparse,
+        sowing_date=date(2027, 1, 15),
+        base_temp_c=8.0,
+        upper_temp_c=30.0,
+        as_of_date=farm_today,
+    )
+    assert pre.status == "pre_sowing"
+    assert pre.observed_days == 0
+    assert pre.missing_days == 0
+    assert pre.missing_inputs == []
+    assert any("pre-sowing" in a or "sowing_date" in a for a in pre.assumptions)
+
+
+def test_spray_window_stull_bounds_and_exact_edges() -> None:
+    # 1. Stull direct bounds validation
+    with pytest.raises(ValueError, match="rh_pct"):
+        compute_wet_bulb_stull_c(20.0, 4.9)
+    with pytest.raises(ValueError, match="rh_pct"):
+        compute_wet_bulb_stull_c(20.0, 100.1)
+    with pytest.raises(ValueError, match="temp_c"):
+        compute_wet_bulb_stull_c(-20.1, 60.0)
+    with pytest.raises(ValueError, match="temp_c"):
+        compute_wet_bulb_stull_c(50.1, 60.0)
+
+    # RH = 5% and 100% are valid endpoints
+    assert isinstance(compute_wet_bulb_stull_c(20.0, 5.0), float)
+    assert isinstance(compute_wet_bulb_stull_c(20.0, 100.0), float)
+
+    # 2. Boundary checks: wind 15.0 vs 15.1 km/h, gust 20.0 vs 28.1 km/h, delta-T ~ 2.0 vs 8.0 vs > 10.0, out-of-range
+    t0 = datetime(2026, 5, 1, 6, 0, tzinfo=UTC)
+    hourly = [
+        # wind = 15.0 km/h (4.167 m/s), gust = 20.0 km/h (5.556 m/s), T=22, RH=60 -> GO
+        HourlySprayInput(t0, "06:00", 22.0, 60.0, 15.0 / 3.6, 20.0 / 3.6, 0.0, 0.0),
+        # wind = 15.1 km/h (4.195 m/s) -> CAUTION
+        HourlySprayInput(t0 + timedelta(hours=1), "07:00", 22.0, 60.0, 15.1 / 3.6, 20.0 / 3.6, 0.0, 0.0),
+        # gust = 28.1 km/h -> AVOID
+        HourlySprayInput(t0 + timedelta(hours=2), "08:00", 22.0, 60.0, 3.0, 28.1 / 3.6, 0.0, 0.0),
+        # delta_t ~ 1.9 C (T=20, RH=84 -> Tw=18.08 -> delta_t=1.92) -> CAUTION
+        HourlySprayInput(t0 + timedelta(hours=3), "09:00", 20.0, 84.0, 2.0, 3.0, 0.0, 0.0),
+        # delta_t ~ 2.05 C (T=20, RH=83 -> Tw=17.95 -> delta_t=2.05) -> GO
+        HourlySprayInput(t0 + timedelta(hours=4), "10:00", 20.0, 83.0, 2.0, 3.0, 0.0, 0.0),
+        # delta_t ~ 7.98 C (T=25, RH=45 -> Tw=17.02 -> delta_t=7.98) -> GO
+        HourlySprayInput(t0 + timedelta(hours=5), "11:00", 25.0, 45.0, 2.0, 3.0, 0.0, 0.0),
+        # delta_t > 10.0 C (T=30, RH=33 -> Tw=19.22 -> delta_t=10.78) -> AVOID
+        HourlySprayInput(t0 + timedelta(hours=6), "12:00", 30.0, 33.0, 2.0, 3.0, 0.0, 0.0),
+        # RH = 4% (< 5%) -> UNAVAILABLE
+        HourlySprayInput(t0 + timedelta(hours=7), "13:00", 25.0, 4.0, 2.0, 3.0, 0.0, 0.0),
+        # Missing wind -> UNAVAILABLE
+        HourlySprayInput(t0 + timedelta(hours=8), "14:00", 22.0, 60.0, None, None, 0.0, 0.0),
+    ]
+    res = classify_hourly_spray_windows(hourly)
+    assert any("Stull (2011)" in a for a in res.assumptions)
+    assert res.hours[0].status == "go"
+    assert res.hours[0].wind_10m_kmh == 15.0
+    assert res.hours[1].status == "caution"
+    assert res.hours[1].wind_10m_kmh == 15.1
+    assert res.hours[2].status == "avoid"
+    assert "wind_gust_exceeds_28_kmh" in res.hours[2].reasons
+    assert res.hours[3].status == "caution"
+    assert "delta_t_below_2c_slow_drying" in res.hours[3].reasons
+    assert res.hours[4].status == "go"
+    assert res.hours[5].status == "go"
+    assert res.hours[6].status == "avoid"
+    assert res.hours[7].status == "unavailable"
+    assert res.hours[7].reasons == ["stull_wet_bulb_out_of_valid_range"]
+    assert res.hours[8].status == "unavailable"
+
+
+def test_select_best_daily_series_precedence() -> None:
+    from dataclasses import dataclass
+
+    @dataclass
+    class _StubRec:
+        local_date: date
+        provider: str
+        data_kind: str
+        retrieved_at: datetime
+        tmin_c: float | None = 10.0
+        tmax_c: float | None = 25.0
+        rh_pct: float | None = 60.0
+        rh_min_pct: float | None = None
+        rh_max_pct: float | None = None
+        wind_2m_ms: float | None = 2.0
+        solar_rad_mj_m2: float | None = 16.0
+        precip_mm: float | None = 1.5
+
+    d1 = date(2026, 12, 10)
+    d2 = date(2026, 12, 11)
+    d3 = date(2026, 12, 12)
+    t_old = datetime(2026, 12, 12, 1, 0, tzinfo=UTC)
+    t_new = datetime(2026, 12, 12, 6, 0, tzinfo=UTC)
+
+    records = [
+        # d1: forecast vs reanalysis (open_meteo) vs reanalysis (nasa_power) vs observed -> observed wins
+        _StubRec(d1, "open_meteo", "forecast", t_new, precip_mm=5.0),
+        _StubRec(d1, "nasa_power", "reanalysis", t_new, precip_mm=4.0),
+        _StubRec(d1, "open_meteo", "reanalysis", t_old, precip_mm=3.0),
+        _StubRec(d1, "manual", "observed", t_old, precip_mm=2.0),
+        # d2: partial open_meteo reanalysis (missing solar+tmin) vs complete nasa_power reanalysis -> nasa_power wins
+        _StubRec(d2, "open_meteo", "reanalysis", t_new, tmin_c=None, solar_rad_mj_m2=None, precip_mm=1.0),
+        _StubRec(d2, "nasa_power", "reanalysis", t_old, precip_mm=2.5),
+        # d3: both complete -> open_meteo beats nasa_power, newer retrieved_at wins ties
+        _StubRec(d3, "nasa_power", "reanalysis", t_new, precip_mm=9.0),
+        _StubRec(d3, "open_meteo", "reanalysis", t_old, precip_mm=1.0),
+        _StubRec(d3, "open_meteo", "reanalysis", t_new, precip_mm=3.0),
+    ]
+
+    merged = select_best_daily_series(records)
+    assert [r.local_date for r in merged] == [d1, d2, d3]
+    assert merged[0].data_kind == "observed"
+    assert merged[0].precip_mm == 2.0
+    assert merged[1].provider == "nasa_power"
+    assert merged[1].precip_mm == 2.5
+    assert merged[2].provider == "open_meteo"
+    assert merged[2].precip_mm == 3.0
