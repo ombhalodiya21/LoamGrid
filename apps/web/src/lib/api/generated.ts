@@ -1726,7 +1726,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "computed" | "insufficient_inputs" | "unavailable";
+            status: "computed" | "insufficient_inputs" | "unavailable" | "pre_sowing";
             /** Total Gdd */
             total_gdd?: number | null;
             /** Upper Temp C */
@@ -2963,7 +2963,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "computed" | "insufficient_inputs" | "unavailable";
+            status: "computed" | "insufficient_inputs" | "unavailable" | "pre_sowing";
             /** Total Effective Precip Mm */
             total_effective_precip_mm?: number | null;
             /** Total Et0 Mm */
@@ -6011,6 +6011,7 @@ export interface operations {
             query?: {
                 days?: number;
                 data_kind?: components["schemas"]["WeatherDataKind"] | null;
+                include_all_sources?: boolean;
             };
             header?: never;
             path: {

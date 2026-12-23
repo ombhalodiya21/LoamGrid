@@ -28,6 +28,7 @@ from loamgrid_core.agromet.gdd import (
     GddSeriesResult,
     compute_gdd_series,
 )
+from loamgrid_core.agromet.series import DailyRecordLike, select_best_daily_series
 from loamgrid_core.agromet.spray_windows import (
     SPRAY_METHOD_VERSION,
     SPRAY_WINDOW_THRESHOLDS,
@@ -51,6 +52,7 @@ __all__ = [
     "SPRAY_WINDOW_THRESHOLDS",
     "CropPresetParams",
     "DailyGddRow",
+    "DailyRecordLike",
     "DailyWaterBalanceRow",
     "DailyWeatherInput",
     "DiseaseScreeningResult",
@@ -69,5 +71,6 @@ __all__ = [
     "compute_water_balance_series",
     "compute_wet_bulb_stull_c",
     "evaluate_disease_screening",
+    "select_best_daily_series",
     "wind_10m_to_2m",
 ]

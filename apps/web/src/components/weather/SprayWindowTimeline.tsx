@@ -71,6 +71,21 @@ function formatDeltaT(deltaTc: number | null | undefined, units: UnitPreference)
   return `${deltaTc.toFixed(1)} °C`;
 }
 
+function formatHourInZone(isoTimestamp: string, timeZone: string): string {
+  const parsed = Date.parse(isoTimestamp);
+  if (Number.isNaN(parsed)) return isoTimestamp.slice(11, 16);
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date(parsed));
+  } catch {
+    return isoTimestamp.slice(11, 16);
+  }
+}
+
 export function SprayWindowTimeline({
   response,
   isLoading,
@@ -119,7 +134,7 @@ export function SprayWindowTimeline({
   return (
     <section
       aria-label={t("title")}
-      className="overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface)"
+      className="min-w-0 max-w-full overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface)"
     >
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-(--lg-border) px-3.5 py-3">
         <div className="min-w-0">
@@ -171,7 +186,7 @@ export function SprayWindowTimeline({
         </Popover>
       </div>
 
-      <div className="p-3.5">
+      <div className="min-w-0 max-w-full p-3.5">
         <DataPanel
           status={panelStatus}
           staleUpdatedAt={response?.provenance.retrieved_at}
@@ -184,7 +199,7 @@ export function SprayWindowTimeline({
           minHeightClassName="min-h-[110px]"
         >
           {response && hours.length > 0 ? (
-            <div className="space-y-3">
+            <div className="min-w-0 max-w-full space-y-3">
               <div className="tabular-data flex flex-wrap items-center justify-between gap-2 text-xs text-(--lg-ink-secondary)">
                 <span>
                   {t("hourCountSummary", {
@@ -199,13 +214,16 @@ export function SprayWindowTimeline({
               <div
                 role="listbox"
                 aria-label={t("title")}
-                className="flex gap-1.5 overflow-x-auto pb-1.5"
+                className="flex w-full min-w-0 max-w-full gap-1.5 overflow-x-auto pb-1.5"
               >
                 {hours.map((hour) => {
                   const cfg = STATUS_STYLE[hour.status];
                   const Icon = cfg.Icon;
                   const isSelected = selectedHour?.observed_at === hour.observed_at;
-                  const shortHour = hour.local_time_label.slice(11, 16) || hour.observed_at.slice(11, 16);
+                  const shortHour =
+                    hour.local_time_label.length >= 16
+                      ? hour.local_time_label.slice(11, 16)
+                      : formatHourInZone(hour.observed_at, response.data.timezone);
 
                   return (
                     <button

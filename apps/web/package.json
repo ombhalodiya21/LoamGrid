@@ -15,6 +15,7 @@
     "test:e2e:farms": "playwright test e2e/farms-invite-flow.spec.ts",
     "test:e2e:parcels": "playwright test e2e/parcels-map-flow.spec.ts",
     "test:e2e:enrichment": "playwright test e2e/enrichment-flow.spec.ts",
+    "test:e2e:weather": "playwright test e2e/weather-flow.spec.ts",
     "generate:api": "openapi-typescript ../../packages/contracts/openapi.json -o src/lib/api/generated.ts"
   },
   "dependencies": {

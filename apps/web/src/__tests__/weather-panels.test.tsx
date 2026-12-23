@@ -395,4 +395,63 @@ describe("Phase 8 Daylight Weather Panels", () => {
     );
     expect(screen.getByText(/Upstream provider temporarily unavailable/i)).toBeInTheDocument();
   });
+
+  it("renders calm pre_sowing state on WaterBalancePanel and GddPhenologyCard without errors", () => {
+    const preSowingWb: WaterBalanceResponse = {
+      data: {
+        parcel_id: PARCEL_ID,
+        season_id: "11111111-1111-4111-8111-111111111111",
+        season_year: 2027,
+        crop_name: "Winter Wheat",
+        sowing_date: "2027-01-15",
+        status: "pre_sowing",
+        is_stale_cache: false,
+        current_crop_stage: "pre_sowing",
+        missing_inputs: [],
+        days: [],
+      },
+      provenance: makeProvenance({ data_kind: "reanalysis" }),
+    };
+
+    const preSowingGdd: GddResponse = {
+      data: {
+        parcel_id: PARCEL_ID,
+        season_id: "11111111-1111-4111-8111-111111111111",
+        crop_name: "Winter Wheat",
+        sowing_date: "2027-01-15",
+        status: "pre_sowing",
+        is_stale_cache: false,
+        total_gdd: null,
+        base_temp_c: 4.0,
+        upper_temp_c: 30.0,
+        current_crop_stage: "pre_sowing",
+        observed_days: 0,
+        missing_days: 0,
+        missing_inputs: [],
+        days: [],
+      },
+      provenance: makeProvenance({ data_kind: "reanalysis", method_version: "gdd-capped-v1.0" }),
+    };
+
+    renderIntl(
+      <div>
+        <WaterBalancePanel
+          response={preSowingWb}
+          isLoading={false}
+          error={null}
+          preferredUnits="metric"
+        />
+        <GddPhenologyCard
+          response={preSowingGdd}
+          isLoading={false}
+          error={null}
+          preferredUnits="metric"
+        />
+      </div>,
+    );
+
+    expect(screen.getAllByText(/Planned season — pre-sowing/i)).toHaveLength(2);
+    expect(screen.getAllByText(/2027-01-15/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("INSUFFICIENT INPUTS")).not.toBeInTheDocument();
+  });
 });

@@ -3,7 +3,7 @@
 "use client";
 
 import * as React from "react";
-import { FileWarning } from "lucide-react";
+import { Calendar, FileWarning } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { WaterBalanceResponse } from "@/lib/api/client";
 import { normalizeProvenance } from "@/lib/api/provenance";
@@ -122,7 +122,7 @@ export function WaterBalancePanel({
   return (
     <section
       aria-label={t("title")}
-      className="overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface)"
+      className="min-w-0 max-w-full overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface)"
     >
       <div className="flex items-start justify-between gap-2 border-b border-(--lg-border) px-3.5 py-3">
         <div className="min-w-0">
@@ -138,7 +138,7 @@ export function WaterBalancePanel({
         ) : null}
       </div>
 
-      <div className="p-3.5">
+      <div className="min-w-0 max-w-full p-3.5">
         <DataPanel
           status={panelStatus}
           staleUpdatedAt={response?.provenance.retrieved_at}
@@ -150,7 +150,19 @@ export function WaterBalancePanel({
           onRefresh={onRetry}
           minHeightClassName="min-h-[140px]"
         >
-          {data?.status === "insufficient_inputs" ? (
+          {data?.status === "pre_sowing" ? (
+            <div className="space-y-2 rounded-[10px] border border-(--lg-border) bg-(--lg-canvas) p-3.5 text-xs text-(--lg-ink-secondary)">
+              <div className="flex items-center gap-2 font-semibold text-(--lg-ink-primary)">
+                <Calendar className="h-4 w-4 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t("preSowingTitle")}</span>
+              </div>
+              <p className="leading-relaxed">
+                {t("preSowingBody", {
+                  date: data.sowing_date ?? "—",
+                })}
+              </p>
+            </div>
+          ) : data?.status === "insufficient_inputs" ? (
             <div className="space-y-3 rounded-[10px] border border-(--lg-badge-insufficient-border) bg-(--lg-badge-insufficient-bg) p-3.5 text-xs text-(--lg-badge-insufficient-text)">
               <div className="flex items-start gap-2 font-semibold">
                 <FileWarning className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />

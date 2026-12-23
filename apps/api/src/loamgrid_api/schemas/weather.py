@@ -115,7 +115,7 @@ class WaterBalanceData(BaseModel):
     season_year: int | None = None
     crop_name: str | None = None
     sowing_date: date | None = None
-    status: Literal["computed", "insufficient_inputs", "unavailable"]
+    status: Literal["computed", "insufficient_inputs", "unavailable", "pre_sowing"]
     is_stale_cache: bool = False
     total_et0_mm: float | None = None
     total_etc_mm: float | None = None
@@ -148,7 +148,7 @@ class GddData(BaseModel):
     season_id: uuid.UUID | None = None
     crop_name: str | None = None
     sowing_date: date | None = None
-    status: Literal["computed", "insufficient_inputs", "unavailable"]
+    status: Literal["computed", "insufficient_inputs", "unavailable", "pre_sowing"]
     is_stale_cache: bool = False
     total_gdd: float | None = None
     base_temp_c: float | None = None

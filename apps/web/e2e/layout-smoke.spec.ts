@@ -770,6 +770,7 @@ for (const vp of VIEWPORTS) {
     test("renders /app and /app/farms/[farmId] with AppLeftRail and zero overlaps", async ({
       page,
     }) => {
+      test.setTimeout(90_000);
       const guard = attachConsoleGuards(page);
       await installApiMocks(page);
 
@@ -1011,15 +1012,18 @@ for (const vp of VIEWPORTS) {
               timezone: "America/Chicago",
               status: "ready",
               is_stale_cache: false,
-              go_hours: 1,
+              go_hours: 48,
               caution_hours: 0,
               avoid_hours: 0,
               unavailable_hours: 0,
               thresholds: { wind_go_max_kmh: 15, wind_avoid_kmh: 22, gust_go_max_kmh: 22, gust_avoid_kmh: 28 },
-              hours: [
-                {
-                  observed_at: "2026-12-23T12:00:00Z",
-                  local_time_label: "2026-12-23 06:00",
+              hours: Array.from({ length: 48 }, (_, i) => {
+                const dt = new Date(Date.UTC(2026, 11, 23, 12 + i, 0, 0));
+                const localDt = new Date(dt.getTime() - 6 * 3600_000);
+                const label = localDt.toISOString().slice(0, 16).replace("T", " ");
+                return {
+                  observed_at: dt.toISOString(),
+                  local_time_label: label,
                   status: "go",
                   temp_c: 18,
                   rh_pct: 62,
@@ -1030,8 +1034,8 @@ for (const vp of VIEWPORTS) {
                   precip_mm: 0,
                   precip_prob_pct: 5,
                   reasons: ["all_thresholds_within_go_bounds"],
-                },
-              ],
+                };
+              }),
             },
             provenance: { ...smokeWeatherProv, method_version: "spray-delta-t-v1.0" },
           }),

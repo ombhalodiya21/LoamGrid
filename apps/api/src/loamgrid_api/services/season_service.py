@@ -19,6 +19,7 @@ from loamgrid_api.schemas.parcels import (
     UpdateSeasonRequest,
 )
 from loamgrid_api.services.audit import record_audit_event
+from loamgrid_api.services.weather_service import recompute_parcel_season_water_balance
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.parcels import CropPreset, Parcel, Season, SeasonStatus
@@ -140,6 +141,13 @@ def create_season(
             "crop_name": season.crop_name,
         },
     )
+    recompute_parcel_season_water_balance(
+        db,
+        parcel=parcel,
+        farm=farm,
+        season=season,
+        commit=False,
+    )
     db.commit()
     db.refresh(season)
     return _to_season_summary(season, preset)
@@ -243,6 +251,19 @@ def update_season(
             ip_address=ip_address,
             detail={"updated_fields": updated_fields},
         )
+        if any(
+            field in updated_fields
+            for field in ("sowing_date", "expected_harvest_date", "crop_preset_id")
+        ):
+            parcel = db.get(Parcel, locked.parcel_id)
+            if parcel is not None:
+                recompute_parcel_season_water_balance(
+                    db,
+                    parcel=parcel,
+                    farm=farm,
+                    season=locked,
+                    commit=False,
+                )
         db.commit()
         db.refresh(locked)
 
