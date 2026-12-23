@@ -955,6 +955,173 @@ for (const vp of VIEWPORTS) {
           }),
         });
       });
+
+      const smokeWeatherProv = {
+        data_kind: "forecast",
+        epistemic_badge: "ESTIMATED",
+        source_name: "Open-Meteo Forecast",
+        source_identifier: "open-meteo-smoke",
+        source_citation: "Weather data by Open-Meteo.com (https://open-meteo.com/), CC BY 4.0.",
+        retrieved_at: "2026-12-23T06:00:00Z",
+        observed_at: { start: "2026-12-23T00:00:00Z", end: "2026-12-25T00:00:00Z" },
+        method_name: "FAO-56 & Stull Delta-T",
+        method_version: "fao56-pm-v1.0",
+        spatial_resolution_m: 11000,
+        resampling_method: "nearest_grid_cell",
+        uncertainty: {
+          metric: "missing_days",
+          value: 0,
+          unit: "days",
+          valid_pixel_fraction: null,
+          missing_days: 0,
+          notes: "Smoke fixture",
+        },
+        assumptions: ["Smoke test fixture"],
+        missing_inputs: [],
+        advisory_boundary_note: "Decision-support estimate only.",
+      };
+
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/weather*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              timezone: "America/Chicago",
+              elevation_m: 280,
+              is_stale_cache: false,
+              latest_job_status: "succeeded",
+              latest_job_error_code: null,
+              forecast_days: [],
+              reanalysis_days: [],
+              observed_days: [],
+            },
+            provenance: smokeWeatherProv,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/spray-windows*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              timezone: "America/Chicago",
+              status: "ready",
+              is_stale_cache: false,
+              go_hours: 1,
+              caution_hours: 0,
+              avoid_hours: 0,
+              unavailable_hours: 0,
+              thresholds: { wind_go_max_kmh: 15, wind_avoid_kmh: 22, gust_go_max_kmh: 22, gust_avoid_kmh: 28 },
+              hours: [
+                {
+                  observed_at: "2026-12-23T12:00:00Z",
+                  local_time_label: "2026-12-23 06:00",
+                  status: "go",
+                  temp_c: 18,
+                  rh_pct: 62,
+                  wet_bulb_c: 13.5,
+                  delta_t_c: 4.5,
+                  wind_10m_kmh: 9,
+                  wind_gust_10m_kmh: 14,
+                  precip_mm: 0,
+                  precip_prob_pct: 5,
+                  reasons: ["all_thresholds_within_go_bounds"],
+                },
+              ],
+            },
+            provenance: { ...smokeWeatherProv, method_version: "spray-delta-t-v1.0" },
+          }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/water-balance*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              season_id: null,
+              season_year: null,
+              crop_name: null,
+              sowing_date: null,
+              status: "insufficient_inputs",
+              is_stale_cache: false,
+              total_et0_mm: 14.2,
+              total_etc_mm: null,
+              total_precip_mm: null,
+              total_effective_precip_mm: null,
+              latest_cumulative_deficit_mm: null,
+              current_crop_stage: null,
+              missing_inputs: ["season.sowing_date", "season.crop_preset"],
+              days: [],
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              epistemic_badge: "INSUFFICIENT_INPUTS",
+              missing_inputs: ["season.sowing_date", "season.crop_preset"],
+            },
+          }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/gdd*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              season_id: null,
+              crop_name: null,
+              sowing_date: null,
+              status: "insufficient_inputs",
+              is_stale_cache: false,
+              total_gdd: null,
+              base_temp_c: null,
+              upper_temp_c: null,
+              current_crop_stage: null,
+              observed_days: 0,
+              missing_days: 0,
+              missing_inputs: ["season.sowing_date"],
+              days: [],
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              epistemic_badge: "INSUFFICIENT_INPUTS",
+              method_version: "gdd-capped-v1.0",
+              missing_inputs: ["season.sowing_date"],
+            },
+          }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/disease-screening*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              risk_level: "low",
+              matched_hours: 0,
+              evaluated_hours: 24,
+              precip_48h_mm: 0,
+              thresholds_used: { fungal_rh_min_pct: 85 },
+              rules: [],
+              disclaimer:
+                "Uncalibrated regional weather screening rule — indicates conditions worth scouting, not a validated disease forecast or diagnosis.",
+              is_stale_cache: false,
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              epistemic_badge: "PROVISIONAL",
+              method_version: "disease-screen-v1.0",
+            },
+          }),
+        });
+      });
       await page.route("https://tiles.openfreemap.org/**", async (route) => {
         await route.fulfill({
           status: 200,
@@ -1016,6 +1183,11 @@ for (const vp of VIEWPORTS) {
       await page.goto(`/app/parcels/${smokeParcelId}`, { waitUntil: "load" });
       await expect(
         page.getByRole("heading", { name: "Smoke North Block" }).filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      const weatherTab = page.getByRole("tab", { name: "Weather" }).filter({ visible: true }).first();
+      await weatherTab.click();
+      await expect(
+        page.getByText("Hourly Spray & Workability Window").filter({ visible: true }).first(),
       ).toBeVisible({ timeout: 15_000 });
       await assertZeroHorizontalOverflow(page, `/app/parcels/[id] @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/parcels/[id] @ ${vp.name}`);

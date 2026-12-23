@@ -61,3 +61,32 @@ export interface ProvenanceEnvelope {
 }
 
 export type AsyncJobStatus = "queued" | "running" | "succeeded" | "failed" | "dead_letter";
+
+export type GeneratedProvenanceEnvelope = components["schemas"]["ProvenanceEnvelope"];
+
+export function normalizeProvenance(raw: GeneratedProvenanceEnvelope): ProvenanceEnvelope {
+  return {
+    data_kind: raw.data_kind,
+    epistemic_badge: raw.epistemic_badge,
+    source_name: raw.source_name,
+    source_identifier: raw.source_identifier,
+    source_citation: raw.source_citation,
+    retrieved_at: raw.retrieved_at,
+    observed_at: raw.observed_at,
+    method_name: raw.method_name,
+    method_version: raw.method_version,
+    spatial_resolution_m: raw.spatial_resolution_m ?? null,
+    resampling_method: raw.resampling_method ?? null,
+    uncertainty: {
+      metric: raw.uncertainty.metric ?? null,
+      value: raw.uncertainty.value ?? null,
+      unit: raw.uncertainty.unit ?? null,
+      valid_pixel_fraction: raw.uncertainty.valid_pixel_fraction ?? null,
+      missing_days: raw.uncertainty.missing_days ?? null,
+      notes: raw.uncertainty.notes ?? null,
+    },
+    assumptions: raw.assumptions ?? [],
+    missing_inputs: raw.missing_inputs ?? [],
+    advisory_boundary_note: raw.advisory_boundary_note,
+  };
+}

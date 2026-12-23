@@ -7,6 +7,7 @@ from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
+import httpx
 import pytest
 from geoalchemy2 import Geometry
 from sqlalchemy import create_engine, event
@@ -29,7 +30,13 @@ from loamgrid_core.models.infra import (
     ProviderRateWindow,
 )
 from loamgrid_core.models.parcels import CropPreset, Parcel, ParcelStatus, Season
+from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 from loamgrid_core.security import hash_password
+from loamgrid_worker.handlers.enrichment_stubs import (
+    handle_enrichment_satellite_discovery,
+    handle_enrichment_soil_baseline,
+)
+from loamgrid_worker.handlers.weather_sync import handle_enrichment_weather_sync
 from loamgrid_worker.runner import JobRunner, WorkerContext
 
 
@@ -61,6 +68,8 @@ def _compile_textclause_sqlite(
 ) -> str:
     if element.text == "'{}'::jsonb":
         return "'{}'"
+    if element.text == "'[]'::jsonb":
+        return "'[]'"
     return str(compiler.visit_textclause(element, **kw))  # type: ignore[attr-defined]
 
 
@@ -102,6 +111,8 @@ def worker_db() -> Generator[tuple[sessionmaker[Session], Settings], None, None]
         CropPreset.__table__,
         Parcel.__table__,
         Season.__table__,
+        WeatherRecord.__table__,
+        WaterBalance.__table__,
     ):
         table.create(engine)
 
@@ -164,6 +175,41 @@ def test_worker_drains_all_three_enrichment_jobs_to_succeeded(
     farm_id, parcel_id = _seed_parcel(session_factory)
     dispatcher = JobDispatcher()
 
+    now_utc = datetime.now(UTC)
+    today = now_utc.date()
+    mock_transport = httpx.MockTransport(
+        lambda _req: httpx.Response(
+            200,
+            json={
+                "elevation": 280.0,
+                "daily": {
+                    "time": [(today + timedelta(days=i)).isoformat() for i in range(-1, 2)],
+                    "temperature_2m_max": [24.0, 25.0, 26.0],
+                    "temperature_2m_min": [12.0, 13.0, 14.0],
+                    "temperature_2m_mean": [18.0, 19.0, 20.0],
+                    "relative_humidity_2m_mean": [60.0, 62.0, 64.0],
+                    "relative_humidity_2m_max": [80.0, 82.0, 84.0],
+                    "relative_humidity_2m_min": [40.0, 42.0, 44.0],
+                    "precipitation_sum": [0.0, 1.5, 0.0],
+                    "precipitation_probability_max": [5.0, 30.0, 10.0],
+                    "wind_speed_10m_max": [4.0, 4.5, 3.8],
+                    "wind_speed_10m_mean": [2.5, 2.8, 2.2],
+                    "shortwave_radiation_sum": [18.0, 17.5, 19.0],
+                },
+                "hourly": {
+                    "time": [(now_utc + timedelta(hours=h)).strftime("%Y-%m-%dT%H:00") for h in range(4)],
+                    "temperature_2m": [20.0, 21.0, 22.0, 21.0],
+                    "relative_humidity_2m": [60.0, 58.0, 56.0, 59.0],
+                    "precipitation": [0.0, 0.0, 0.0, 0.0],
+                    "precipitation_probability": [5.0, 5.0, 10.0, 10.0],
+                    "wind_speed_10m": [2.5, 2.6, 2.4, 2.2],
+                    "wind_gusts_10m": [4.0, 4.1, 3.8, 3.6],
+                    "shortwave_radiation": [350.0, 420.0, 480.0, 400.0],
+                },
+            },
+        )
+    )
+
     with session_factory() as db:
         for job_type, provider in (
             ("enrichment.weather_sync", "open_meteo"),
@@ -185,6 +231,13 @@ def test_worker_drains_all_three_enrichment_jobs_to_succeeded(
     runner = JobRunner(
         session_factory=session_factory,
         context=WorkerContext(settings=settings, storage_adapter=MagicMock()),
+        handlers={
+            "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
+                j, c, open_meteo_transport=mock_transport
+            ),
+            "enrichment.soil_baseline": handle_enrichment_soil_baseline,
+            "enrichment.satellite_discovery": handle_enrichment_satellite_discovery,
+        },
     )
     processed = runner.drain(max_jobs=10)
     assert processed == 3
@@ -199,9 +252,8 @@ def test_worker_drains_all_three_enrichment_jobs_to_succeeded(
         assert by_type["enrichment.weather_sync"].result is not None
         assert (
             by_type["enrichment.weather_sync"].result["pipeline_phase"]
-            == "phase_07_orchestration_ready"
+            == "phase_08_weather_sync"
         )
-        assert by_type["enrichment.weather_sync"].result["next_engine_phase"] == "phase_08"
         assert by_type["enrichment.soil_baseline"].result is not None
         assert by_type["enrichment.soil_baseline"].result["next_engine_phase"] == "phase_09"
         assert by_type["enrichment.satellite_discovery"].result is not None
@@ -252,9 +304,25 @@ def test_open_soilgrids_circuit_defers_soil_job_to_dead_letter_without_blocking_
         soil_id = soil_job.id
         weather_id = weather_job.id
 
+    mock_om_transport = httpx.MockTransport(
+        lambda _req: httpx.Response(
+            200,
+            json={
+                "elevation": 280.0,
+                "daily": {"time": []},
+                "hourly": {"time": []},
+            },
+        )
+    )
     runner = JobRunner(
         session_factory=session_factory,
         context=WorkerContext(settings=settings, storage_adapter=MagicMock()),
+        handlers={
+            "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
+                j, c, open_meteo_transport=mock_om_transport
+            ),
+            "enrichment.soil_baseline": handle_enrichment_soil_baseline,
+        },
     )
     assert runner.drain(max_jobs=10) == 2
 
@@ -304,9 +372,25 @@ def test_archived_parcel_marks_job_failed_without_retries(
         db.commit()
         job_id = job.id
 
+    mock_om_transport = httpx.MockTransport(
+        lambda _req: httpx.Response(
+            200,
+            json={
+                "elevation": 280.0,
+                "daily": {"time": []},
+                "hourly": {"time": []},
+            },
+        )
+    )
     runner = JobRunner(
         session_factory=session_factory,
         context=WorkerContext(settings=settings, storage_adapter=MagicMock()),
+        handlers={
+            "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
+                j, c, open_meteo_transport=mock_om_transport
+            ),
+            "enrichment.soil_baseline": handle_enrichment_soil_baseline,
+        },
     )
     assert runner.drain(max_jobs=5) == 1
 
@@ -350,9 +434,25 @@ def test_invalid_job_payload_fails_permanently_without_retries(
         missing_id = bad_missing.id
         extra_id = bad_extra.id
 
+    mock_om_transport = httpx.MockTransport(
+        lambda _req: httpx.Response(
+            200,
+            json={
+                "elevation": 280.0,
+                "daily": {"time": []},
+                "hourly": {"time": []},
+            },
+        )
+    )
     runner = JobRunner(
         session_factory=session_factory,
         context=WorkerContext(settings=settings, storage_adapter=MagicMock()),
+        handlers={
+            "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
+                j, c, open_meteo_transport=mock_om_transport
+            ),
+            "enrichment.soil_baseline": handle_enrichment_soil_baseline,
+        },
     )
     assert runner.drain(max_jobs=10) == 2
 

@@ -42,6 +42,13 @@ from loamgrid_core.models.parcels import (
     Season,
     SeasonStatus,
 )
+from loamgrid_core.models.weather import (
+    WaterBalance,
+    WaterBalanceStatus,
+    WeatherDataKind,
+    WeatherGranularity,
+    WeatherRecord,
+)
 
 __all__ = [
     "NAMING_CONVENTION",
@@ -76,4 +83,9 @@ __all__ = [
     "TimestampMixin",
     "UUIDPrimaryKeyMixin",
     "User",
+    "WaterBalance",
+    "WaterBalanceStatus",
+    "WeatherDataKind",
+    "WeatherGranularity",
+    "WeatherRecord",
 ]

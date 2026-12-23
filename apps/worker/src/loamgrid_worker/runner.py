@@ -29,10 +29,10 @@ from loamgrid_core.providers.maintenance import (
 from loamgrid_worker.handlers.enrichment_stubs import (
     handle_enrichment_satellite_discovery,
     handle_enrichment_soil_baseline,
-    handle_enrichment_weather_sync,
 )
 from loamgrid_worker.handlers.registry import validate_job_payload
 from loamgrid_worker.handlers.system import handle_noop_health
+from loamgrid_worker.handlers.weather_sync import handle_enrichment_weather_sync
 
 logger = logging.getLogger(__name__)
 

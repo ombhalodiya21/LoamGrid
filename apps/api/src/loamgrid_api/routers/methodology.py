@@ -111,19 +111,36 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
     ),
     MethodologyFormula(
         id="fao56_pm",
-        name="FAO-56 Penman-Monteith Water Balance",
+        name="FAO-56 Penman-Monteith Reference ET0",
         category="agronomy_water",
-        formula="ETc = Kc * ET0; Dr,i = Dr,i-1 - (P_eff + I) + ETc + DP",
-        method_version="fao56-wb-v1.0.0",
+        formula="ET0 = (0.408*Delta*(Rn - G) + gamma*(900/(T+273))*u2*(es - ea)) / (Delta + gamma*(1 + 0.34*u2))",
+        method_version="fao56-pm-v1.0",
         data_kind=DataKind.REANALYSIS,
         native_resolution_m=None,
         resampling_note="Meteorological inputs aligned to parcel centroid grid cell.",
         assumptions=[
-            "Requires explicit sowing_date, crop_preset Kc stage curve, and soil AWC.",
+            "Daily soil heat flux density G assumed 0 MJ/m2/day (FAO-56 Eq. 42).",
+            "10 m wind speed adjusted to 2 m via FAO-56 Eq. 47.",
+        ],
+        limitations=[
+            "Gridded weather cells (~11 km Open-Meteo / ~50 km NASA POWER) may differ from local field gauges.",
+        ],
+    ),
+    MethodologyFormula(
+        id="fao56_water_balance",
+        name="FAO-56 Penman-Monteith Water Balance",
+        category="agronomy_water",
+        formula="ETc = Kc * ET0; Dr,i = Dr,i-1 - (P_eff + I) + ETc",
+        method_version="fao56-water-balance-v1.0",
+        data_kind=DataKind.REANALYSIS,
+        native_resolution_m=None,
+        resampling_note="Meteorological inputs aligned to parcel centroid grid cell.",
+        assumptions=[
+            "Requires explicit sowing_date and crop_preset Kc stage curve; uncalibrated default TAW = 100 mm.",
             "Missing mandatory inputs trigger INSUFFICIENT_INPUTS without silent zero substitution.",
         ],
         limitations=[
-            "Single/dual crop coefficient balance is an agronomic model estimate, not a soil-probe measurement.",
+            "Single crop coefficient balance is an agronomic model estimate, not a soil-probe measurement.",
         ],
     ),
     MethodologyFormula(
@@ -131,15 +148,52 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
         name="Growing Degree Days (GDD)",
         category="agronomy_phenology",
         formula="GDD_daily = max(0, ((min(Tmax, Tupper) + max(Tmin, Tbase)) / 2) - Tbase)",
-        method_version="gdd-v1.0.0",
+        method_version="gdd-capped-v1.0",
         data_kind=DataKind.REANALYSIS,
         native_resolution_m=None,
         resampling_note=None,
         assumptions=[
-            "Requires crop-specific Tbase (and optional Tupper cap) plus sowing_date.",
+            "Requires crop-specific Tbase, Tupper cap, and sowing_date.",
+            "Missing daily temperature records are counted in missing_days without zero-fill.",
         ],
         limitations=[
             "Thermal time alone does not capture photoperiod, drought stress, or cultivar microclimate effects.",
+        ],
+    ),
+    MethodologyFormula(
+        id="spray_windows",
+        name="Hourly Spray & Workability Classifier (Stull Wet-Bulb Delta-T)",
+        category="agronomy_operations",
+        formula="Delta-T = T - Tw(T, RH); Go: wind <= 15 km/h, gusts <= 22 km/h, 2 <= Delta-T <= 8 C",
+        method_version="spray-delta-t-v1.0",
+        data_kind=DataKind.FORECAST,
+        native_resolution_m=11000.0,
+        resampling_note="Hourly Open-Meteo NWP forecast cell at parcel centroid.",
+        assumptions=[
+            "Wet-bulb temperature approximated via Stull (2011) empirical arctangent equation.",
+            (
+                "Avoid thresholds: wind > 22 km/h, gusts > 28 km/h, precip >= 0.2 mm or "
+                "prob > 35%, Delta-T < 1 C or > 10 C."
+            ),
+        ],
+        limitations=[
+            "Verify microclimate wind gusts, thermal inversions, and chemical label constraints on-site.",
+        ],
+    ),
+    MethodologyFormula(
+        id="disease_screening",
+        name="Regional Weather-Favorability Disease Screening (PROVISIONAL)",
+        category="agronomy_scouting",
+        formula="Foliar humidity hours (RH >= 85%, 15-28 C) & 48h rain-splash (>= 10 mm, 12-26 C)",
+        method_version="disease-screen-v1.0",
+        data_kind=DataKind.FORECAST,
+        native_resolution_m=11000.0,
+        resampling_note="Hourly Open-Meteo 72h weather window at parcel centroid.",
+        assumptions=[
+            "Uncalibrated regional weather screening rule always tagged PROVISIONAL.",
+        ],
+        limitations=[
+            "Indicates weather conditions worth scouting only; never a validated disease forecast or diagnosis.",
         ],
     ),
     MethodologyFormula(

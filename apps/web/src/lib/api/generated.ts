@@ -542,6 +542,23 @@ export interface paths {
         patch: operations["update_parcel_api_v1_parcels__parcel_id__patch"];
         trace?: never;
     };
+    "/api/v1/parcels/{parcel_id}/disease-screening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluate uncalibrated PROVISIONAL regional disease weather-favorability screening */
+        get: operations["get_parcel_disease_screening_api_v1_parcels__parcel_id__disease_screening_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parcels/{parcel_id}/enrichment/refresh": {
         parameters: {
             query?: never;
@@ -553,6 +570,23 @@ export interface paths {
         put?: never;
         /** Enqueue or deduplicate parcel enrichment jobs (weather, soil, satellite) */
         post: operations["refresh_parcel_enrichment_api_v1_parcels__parcel_id__enrichment_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/gdd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get cumulative capped Growing Degree Days (GDD) with explicit missing-day tracking */
+        get: operations["get_parcel_gdd_api_v1_parcels__parcel_id__gdd_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -588,6 +622,57 @@ export interface paths {
         put?: never;
         /** Create a crop season for a parcel */
         post: operations["create_parcel_season_api_v1_parcels__parcel_id__seasons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/spray-windows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluate hourly spray & field-workability windows with Delta-T and wind/rain rules */
+        get: operations["get_parcel_spray_windows_api_v1_parcels__parcel_id__spray_windows_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/water-balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get daily FAO-56 Penman-Monteith water balance and root-zone deficit */
+        get: operations["get_parcel_water_balance_api_v1_parcels__parcel_id__water_balance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/weather": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get daily parcel weather separated by data_kind (forecast, reanalysis, observed) */
+        get: operations["get_parcel_weather_api_v1_parcels__parcel_id__weather_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1227,6 +1312,57 @@ export interface components {
             /** Workspace Id */
             workspace_id: string;
         };
+        /** DiseaseRuleItem */
+        DiseaseRuleItem: {
+            /** Label */
+            label: string;
+            /** Observed Value */
+            observed_value?: number | null;
+            /** Rule Id */
+            rule_id: string;
+            /** Threshold Summary */
+            threshold_summary: string;
+            /** Triggered */
+            triggered: boolean;
+        };
+        /** DiseaseScreeningData */
+        DiseaseScreeningData: {
+            /** Disclaimer */
+            disclaimer: string;
+            /**
+             * Evaluated Hours
+             * @default 0
+             */
+            evaluated_hours: number;
+            /**
+             * Is Stale Cache
+             * @default false
+             */
+            is_stale_cache: boolean;
+            /**
+             * Matched Hours
+             * @default 0
+             */
+            matched_hours: number;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Precip 48H Mm */
+            precip_48h_mm?: number | null;
+            /**
+             * Risk Level
+             * @enum {string}
+             */
+            risk_level: "low" | "moderate" | "elevated" | "insufficient_inputs";
+            /** Rules */
+            rules?: components["schemas"]["DiseaseRuleItem"][];
+            /** Thresholds Used */
+            thresholds_used?: {
+                [key: string]: number;
+            };
+        };
         /**
          * EnrichmentSummaryItem
          * @description Per-provider outcome summary when parcel enrichment is triggered.
@@ -1549,6 +1685,73 @@ export interface components {
              * Format: email
              */
             email: string;
+        };
+        /** GddData */
+        GddData: {
+            /** Base Temp C */
+            base_temp_c?: number | null;
+            /** Crop Name */
+            crop_name?: string | null;
+            /** Current Crop Stage */
+            current_crop_stage?: string | null;
+            /** Days */
+            days?: components["schemas"]["GddDayItem"][];
+            /**
+             * Is Stale Cache
+             * @default false
+             */
+            is_stale_cache: boolean;
+            /**
+             * Missing Days
+             * @default 0
+             */
+            missing_days: number;
+            /** Missing Inputs */
+            missing_inputs?: string[];
+            /**
+             * Observed Days
+             * @default 0
+             */
+            observed_days: number;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Season Id */
+            season_id?: string | null;
+            /** Sowing Date */
+            sowing_date?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "computed" | "insufficient_inputs" | "unavailable";
+            /** Total Gdd */
+            total_gdd?: number | null;
+            /** Upper Temp C */
+            upper_temp_c?: number | null;
+        };
+        /** GddDayItem */
+        GddDayItem: {
+            /** Gdd Cumulative */
+            gdd_cumulative?: number | null;
+            /** Gdd Daily */
+            gdd_daily?: number | null;
+            /**
+             * Is Missing
+             * @default false
+             */
+            is_missing: boolean;
+            /**
+             * Local Date
+             * Format: date
+             */
+            local_date: string;
+            /** Tmax C */
+            tmax_c?: number | null;
+            /** Tmin C */
+            tmin_c?: number | null;
         };
         /** GenericMessageResponse */
         GenericMessageResponse: {
@@ -2088,6 +2291,32 @@ export interface components {
              */
             updated_at: string;
         };
+        /** ParcelWeatherData */
+        ParcelWeatherData: {
+            /** Elevation M */
+            elevation_m?: number | null;
+            /** Forecast Days */
+            forecast_days?: components["schemas"]["WeatherDailyItem"][];
+            /**
+             * Is Stale Cache
+             * @default false
+             */
+            is_stale_cache: boolean;
+            /** Latest Job Error Code */
+            latest_job_error_code?: string | null;
+            latest_job_status?: components["schemas"]["JobStatus"] | null;
+            /** Observed Days */
+            observed_days?: components["schemas"]["WeatherDailyItem"][];
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Reanalysis Days */
+            reanalysis_days?: components["schemas"]["WeatherDailyItem"][];
+            /** Timezone */
+            timezone: string;
+        };
         /**
          * PreferredUnits
          * @description Supported user measurement unit systems.
@@ -2158,6 +2387,31 @@ export interface components {
         /** ProvenancedResponse[DemoWeatherSummaryData] */
         ProvenancedResponse_DemoWeatherSummaryData_: {
             data: components["schemas"]["DemoWeatherSummaryData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[DiseaseScreeningData] */
+        ProvenancedResponse_DiseaseScreeningData_: {
+            data: components["schemas"]["DiseaseScreeningData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[GddData] */
+        ProvenancedResponse_GddData_: {
+            data: components["schemas"]["GddData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[ParcelWeatherData] */
+        ProvenancedResponse_ParcelWeatherData_: {
+            data: components["schemas"]["ParcelWeatherData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[SprayWindowsData] */
+        ProvenancedResponse_SprayWindowsData_: {
+            data: components["schemas"]["SprayWindowsData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[WaterBalanceData] */
+        ProvenancedResponse_WaterBalanceData_: {
+            data: components["schemas"]["WaterBalanceData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
         /** ProvenancedResponse[str] */
@@ -2380,6 +2634,85 @@ export interface components {
             /** Variety */
             variety: string | null;
         };
+        /** SprayWindowHourItem */
+        SprayWindowHourItem: {
+            /** Delta T C */
+            delta_t_c?: number | null;
+            /** Local Time Label */
+            local_time_label: string;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /** Precip Mm */
+            precip_mm?: number | null;
+            /** Precip Prob Pct */
+            precip_prob_pct?: number | null;
+            /** Reasons */
+            reasons?: string[];
+            /** Rh Pct */
+            rh_pct?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "go" | "caution" | "avoid" | "unavailable";
+            /** Temp C */
+            temp_c?: number | null;
+            /** Wet Bulb C */
+            wet_bulb_c?: number | null;
+            /** Wind 10M Kmh */
+            wind_10m_kmh?: number | null;
+            /** Wind Gust 10M Kmh */
+            wind_gust_10m_kmh?: number | null;
+        };
+        /** SprayWindowsData */
+        SprayWindowsData: {
+            /**
+             * Avoid Hours
+             * @default 0
+             */
+            avoid_hours: number;
+            /**
+             * Caution Hours
+             * @default 0
+             */
+            caution_hours: number;
+            /**
+             * Go Hours
+             * @default 0
+             */
+            go_hours: number;
+            /** Hours */
+            hours?: components["schemas"]["SprayWindowHourItem"][];
+            /**
+             * Is Stale Cache
+             * @default false
+             */
+            is_stale_cache: boolean;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "unavailable";
+            /** Thresholds */
+            thresholds?: {
+                [key: string]: number;
+            };
+            /** Timezone */
+            timezone: string;
+            /**
+             * Unavailable Hours
+             * @default 0
+             */
+            unavailable_hours: number;
+        };
         /**
          * StorageHealth
          * @description Non-secret storage health check output.
@@ -2598,6 +2931,142 @@ export interface components {
              */
             status: "verified";
         };
+        /** WaterBalanceData */
+        WaterBalanceData: {
+            /** Crop Name */
+            crop_name?: string | null;
+            /** Current Crop Stage */
+            current_crop_stage?: string | null;
+            /** Days */
+            days?: components["schemas"]["WaterBalanceDayItem"][];
+            /**
+             * Is Stale Cache
+             * @default false
+             */
+            is_stale_cache: boolean;
+            /** Latest Cumulative Deficit Mm */
+            latest_cumulative_deficit_mm?: number | null;
+            /** Missing Inputs */
+            missing_inputs?: string[];
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Season Id */
+            season_id?: string | null;
+            /** Season Year */
+            season_year?: number | null;
+            /** Sowing Date */
+            sowing_date?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "computed" | "insufficient_inputs" | "unavailable";
+            /** Total Effective Precip Mm */
+            total_effective_precip_mm?: number | null;
+            /** Total Et0 Mm */
+            total_et0_mm?: number | null;
+            /** Total Etc Mm */
+            total_etc_mm?: number | null;
+            /** Total Precip Mm */
+            total_precip_mm?: number | null;
+        };
+        /** WaterBalanceDayItem */
+        WaterBalanceDayItem: {
+            /**
+             * Balance Date
+             * Format: date
+             */
+            balance_date: string;
+            /** Crop Stage */
+            crop_stage?: string | null;
+            /** Cumulative Deficit Mm */
+            cumulative_deficit_mm?: number | null;
+            /** Daily Balance Mm */
+            daily_balance_mm?: number | null;
+            /** Effective Precip Mm */
+            effective_precip_mm?: number | null;
+            /** Et0 Mm */
+            et0_mm?: number | null;
+            /** Etc Mm */
+            etc_mm?: number | null;
+            /**
+             * Irrigation Mm
+             * @default 0
+             */
+            irrigation_mm: number;
+            /** Kc */
+            kc?: number | null;
+            /** Missing Inputs */
+            missing_inputs?: string[];
+            /** Precip Mm */
+            precip_mm?: number | null;
+            status: components["schemas"]["WaterBalanceStatus"];
+            weather_data_kind: components["schemas"]["WeatherDataKind"];
+            /** Weather Provider */
+            weather_provider: string;
+        };
+        /**
+         * WaterBalanceStatus
+         * @description Computation status for a daily FAO-56 water balance row.
+         * @enum {string}
+         */
+        WaterBalanceStatus: "computed" | "insufficient_inputs";
+        /** WeatherDailyItem */
+        WeatherDailyItem: {
+            data_kind: components["schemas"]["WeatherDataKind"];
+            /** Elevation M */
+            elevation_m?: number | null;
+            /**
+             * Is Stale Cache
+             * @default false
+             */
+            is_stale_cache: boolean;
+            /**
+             * Local Date
+             * Format: date
+             */
+            local_date: string;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /** Precip Mm */
+            precip_mm?: number | null;
+            /** Precip Prob Pct */
+            precip_prob_pct?: number | null;
+            /** Provider */
+            provider: string;
+            /** Rh Max Pct */
+            rh_max_pct?: number | null;
+            /** Rh Min Pct */
+            rh_min_pct?: number | null;
+            /** Rh Pct */
+            rh_pct?: number | null;
+            /** Solar Rad Mj M2 */
+            solar_rad_mj_m2?: number | null;
+            /** Temp C */
+            temp_c?: number | null;
+            /** Tmax C */
+            tmax_c?: number | null;
+            /** Tmin C */
+            tmin_c?: number | null;
+            /** Wind 10M Ms */
+            wind_10m_ms?: number | null;
+            /** Wind 2M Ms */
+            wind_2m_ms?: number | null;
+            /** Wind Gust 10M Ms */
+            wind_gust_10m_ms?: number | null;
+        };
+        /**
+         * WeatherDataKind
+         * @description Meteorological record origin classification (strictly separated).
+         * @enum {string}
+         */
+        WeatherDataKind: "observed" | "forecast" | "reanalysis";
         /** WorkerQueueStats */
         WorkerQueueStats: {
             /** Dead Letter */
@@ -5047,6 +5516,64 @@ export interface operations {
             };
         };
     };
+    get_parcel_disease_screening_api_v1_parcels__parcel_id__disease_screening_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_DiseaseScreeningData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     refresh_parcel_enrichment_api_v1_parcels__parcel_id__enrichment_refresh_post: {
         parameters: {
             query?: never;
@@ -5109,6 +5636,66 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_parcel_gdd_api_v1_parcels__parcel_id__gdd_get: {
+        parameters: {
+            query?: {
+                season_id?: string | null;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_GddData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5259,6 +5846,187 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SeasonSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_parcel_spray_windows_api_v1_parcels__parcel_id__spray_windows_get: {
+        parameters: {
+            query?: {
+                hours?: number;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_SprayWindowsData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_parcel_water_balance_api_v1_parcels__parcel_id__water_balance_get: {
+        parameters: {
+            query?: {
+                season_id?: string | null;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_WaterBalanceData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_parcel_weather_api_v1_parcels__parcel_id__weather_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                data_kind?: components["schemas"]["WeatherDataKind"] | null;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ParcelWeatherData_"];
                 };
             };
             /** @description Unauthorized */

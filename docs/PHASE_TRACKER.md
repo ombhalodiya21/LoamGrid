@@ -82,12 +82,13 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 
 ### Phase 8: Agro-Weather (Open-Meteo + NASA POWER), Spray Windows & FAO-56 Water Balance / GDD
 - **Deliverables:**
-  - [ ] Open-Meteo 7-day hourly forecast & NASA POWER daily reanalysis sync cached in `provider_cache` (`weather_records`)
-  - [ ] Hourly spray & workability window classifier (`wind_speed_ms`, `precip_mm`, `delta_t_c`)
-  - [ ] Daily $ET_0$, $ET_c = K_c \times ET_0$, effective rain, irrigation event integration, root-zone depletion, and cumulative GDD (`water_balances`)
-  - [ ] Strict `INSUFFICIENT_INPUTS` gate naming missing fields (`season.sowing_date`, `crop_preset.kc_curve`, `soil.available_water_capacity_mm_per_m`)
-- **Exit Gate:**
-  - [ ] Provider cache hit/miss and deterministic FAO-56 textbook fixtures pass within tolerance with zero silent zeros on missing inputs; Open-Meteo CC BY 4.0 & NASA POWER citations render on every weather panel.
+  - [x] Alembic migration `0006_weather_and_water_balance` (`weather_records`, `water_balances`, `weather_data_kind`, `weather_granularity`, `water_balance_status`)
+  - [x] Pure-Python `loamgrid_core.agromet` engines (`fao56.py`, `gdd.py`, `spray_windows.py`, `disease_screening.py`) using Python stdlib `math` only
+  - [x] Open-Meteo Forecast + Archive (`reanalysis` 30-day TTL) and NASA POWER (`-999` sentinel sanitized) connectors built on `BaseProviderClient` replacing `enrichment.weather_sync` stub
+  - [x] BOLA-scoped `/weather`, `/spray-windows`, `/water-balance`, `/gdd`, and `/disease-screening` APIs with canonical `ProvenanceEnvelope`, synced `/api/v1/methodology`, and OpenAPI/TS contracts
+  - [x] Daylight `Weather & Water` inspector tab (`SprayWindowTimeline`, `WaterBalancePanel` with `LoamGridChart` `connectNulls: false`, `GddPhenologyCard`, `DiseaseScreeningCard`) honoring Metric/Imperial units and `INSUFFICIENT_INPUTS` / `UNAVAILABLE` / `PROVISIONAL` states
+- **Exit Gate (Verified):**
+  - [x] Deterministic FAO-56 textbook & Gujarat winter wheat CSV fixtures, worker `MockTransport` + NASA POWER `-999` fallback tests, API BOLA/provenance tests, Vitest (88 passed), 4-viewport Playwright smoke (36 passed), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift and zero heavy raster deps in `apps/api` or `loamgrid_core`.
 
 ### Phase 9: ISRIC SoilGrids v2.0 Baseline vs. Laboratory Soil Assays
 - **Deliverables:**
