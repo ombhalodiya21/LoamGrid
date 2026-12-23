@@ -103,7 +103,32 @@ export function ParcelEnrichmentPanel({
     if (!job) return te("statusNotQueued");
     if (job.status === "queued") return te("statusQueued");
     if (job.status === "running") return te("statusRunning");
-    if (job.status === "succeeded") return te(def.readyKey);
+    if (job.status === "succeeded") {
+      if (
+        def.jobType === "enrichment.weather_sync" &&
+        job.result &&
+        typeof job.result === "object"
+      ) {
+        const res = job.result as Record<string, unknown>;
+        const dailyCount =
+          typeof res.daily_records_upserted === "number" ? res.daily_records_upserted : null;
+        const hourlyCount =
+          typeof res.hourly_records_upserted === "number" ? res.hourly_records_upserted : 0;
+        const wbDays =
+          typeof res.water_balance_days === "number" ? res.water_balance_days : 0;
+        if (res.is_stale_cache === true && dailyCount !== null) {
+          return te("statusWeatherSyncedStale", { daily: dailyCount });
+        }
+        if (dailyCount !== null) {
+          return te("statusWeatherSynced", {
+            daily: dailyCount,
+            hourly: hourlyCount,
+            wbDays,
+          });
+        }
+      }
+      return te(def.readyKey);
+    }
     const code = job.error_code ?? "unknown";
     if (code === "provider_unavailable" || code === "provider_rate_limited") {
       return te("statusProviderUnavailable", { code });

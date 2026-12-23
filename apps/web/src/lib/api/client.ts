@@ -72,6 +72,21 @@ export type ParcelEnrichmentRefreshRequest = components["schemas"]["ParcelEnrich
 export type ParcelEnrichmentRefreshResponse = components["schemas"]["ParcelEnrichmentRefreshResponse"];
 export type ProviderCircuitStatusItem = components["schemas"]["ProviderCircuitStatusItem"];
 export type ProviderStatusListResponse = components["schemas"]["ProviderStatusListResponse"];
+export type WeatherDailyItem = components["schemas"]["WeatherDailyItem"];
+export type ParcelWeatherData = components["schemas"]["ParcelWeatherData"];
+export type ParcelWeatherResponse = components["schemas"]["ProvenancedResponse_ParcelWeatherData_"];
+export type SprayWindowHourItem = components["schemas"]["SprayWindowHourItem"];
+export type SprayWindowsData = components["schemas"]["SprayWindowsData"];
+export type SprayWindowsResponse = components["schemas"]["ProvenancedResponse_SprayWindowsData_"];
+export type WaterBalanceDayItem = components["schemas"]["WaterBalanceDayItem"];
+export type WaterBalanceData = components["schemas"]["WaterBalanceData"];
+export type WaterBalanceResponse = components["schemas"]["ProvenancedResponse_WaterBalanceData_"];
+export type GddDayItem = components["schemas"]["GddDayItem"];
+export type GddData = components["schemas"]["GddData"];
+export type GddResponse = components["schemas"]["ProvenancedResponse_GddData_"];
+export type DiseaseRuleItem = components["schemas"]["DiseaseRuleItem"];
+export type DiseaseScreeningData = components["schemas"]["DiseaseScreeningData"];
+export type DiseaseScreeningResponse = components["schemas"]["ProvenancedResponse_DiseaseScreeningData_"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

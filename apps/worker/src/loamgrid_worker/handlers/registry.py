@@ -31,6 +31,9 @@ class ParcelEnrichmentPayload(BaseModel):
 class WeatherSyncPayload(ParcelEnrichmentPayload):
     """Typed payload for enrichment.weather_sync."""
 
+    lookback_days: int = Field(default=30, ge=1, le=180)
+    include_nasa_fallback: bool = True
+
 
 class SoilBaselinePayload(ParcelEnrichmentPayload):
     """Typed payload for enrichment.soil_baseline."""

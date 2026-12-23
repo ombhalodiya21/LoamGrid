@@ -37,3 +37,66 @@ export function formatRelativeAge(isoTimestamp: string, nowMs: number): string {
   const diffDays = Math.round(diffHours / 24);
   return `${diffDays}d ago`;
 }
+
+export type UnitPreference = "metric" | "imperial";
+
+export function convertTempC(tempC: number, units: UnitPreference = "metric"): number {
+  return units === "imperial" ? (tempC * 9) / 5 + 32 : tempC;
+}
+
+export function formatTemp(
+  tempC: number | null | undefined,
+  units: UnitPreference = "metric",
+  decimals = 1,
+): string {
+  if (tempC === null || tempC === undefined || Number.isNaN(tempC)) return "—";
+  if (units === "imperial") {
+    return `${convertTempC(tempC, "imperial").toFixed(decimals)} °F`;
+  }
+  return `${tempC.toFixed(decimals)} °C`;
+}
+
+export function convertDepthMm(mm: number, units: UnitPreference = "metric"): number {
+  return units === "imperial" ? mm / 25.4 : mm;
+}
+
+export function formatDepthMm(
+  mm: number | null | undefined,
+  units: UnitPreference = "metric",
+): string {
+  if (mm === null || mm === undefined || Number.isNaN(mm)) return "—";
+  if (units === "imperial") {
+    return `${(mm / 25.4).toFixed(2)} in`;
+  }
+  return `${mm.toFixed(1)} mm`;
+}
+
+export function convertWindKmh(kmh: number, units: UnitPreference = "metric"): number {
+  return units === "imperial" ? kmh / 1.609344 : kmh;
+}
+
+export function formatWindSpeed(
+  kmh: number | null | undefined,
+  units: UnitPreference = "metric",
+): string {
+  if (kmh === null || kmh === undefined || Number.isNaN(kmh)) return "—";
+  if (units === "imperial") {
+    return `${(kmh / 1.609344).toFixed(1)} mph`;
+  }
+  return `${kmh.toFixed(1)} km/h`;
+}
+
+export function convertGddC(gddC: number, units: UnitPreference = "metric"): number {
+  return units === "imperial" ? gddC * 1.8 : gddC;
+}
+
+export function formatGdd(
+  gddC: number | null | undefined,
+  units: UnitPreference = "metric",
+): string {
+  if (gddC === null || gddC === undefined || Number.isNaN(gddC)) return "—";
+  if (units === "imperial") {
+    return `${Math.round(gddC * 1.8).toLocaleString("en-US")} °F-d`;
+  }
+  return `${Math.round(gddC).toLocaleString("en-US")} °C-d`;
+}

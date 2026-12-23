@@ -37,6 +37,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ProvenancePopover } from "@/components/epistemic/ProvenancePopover";
 import { FarmProviderStatusStrip } from "./FarmProviderStatusStrip";
 import { ParcelEnrichmentPanel } from "./ParcelEnrichmentPanel";
+import { ParcelWeatherTab } from "@/components/weather/ParcelWeatherTab";
 
 export interface ParcelInspectorDrawerProps {
   parcel: ParcelSummary;
@@ -234,10 +235,19 @@ export function ParcelInspectorDrawer({
         ) : null}
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="overview">{tp("tabOverview")}</TabsTrigger>
-            <TabsTrigger value="seasons">{tp("tabSeasons")}</TabsTrigger>
-            <TabsTrigger value="readiness">{tp("tabReadiness")}</TabsTrigger>
+          <TabsList className="grid w-full grid-cols-4">
+            <TabsTrigger value="overview" className="px-1.5 text-[11px]">
+              {tp("tabOverview")}
+            </TabsTrigger>
+            <TabsTrigger value="seasons" className="px-1.5 text-[11px]">
+              {tp("tabSeasons")}
+            </TabsTrigger>
+            <TabsTrigger value="weather" className="px-1.5 text-[11px]">
+              {tp("tabWeather")}
+            </TabsTrigger>
+            <TabsTrigger value="readiness" className="px-1.5 text-[11px]">
+              {tp("tabReadiness")}
+            </TabsTrigger>
           </TabsList>
 
           {/* OVERVIEW TAB */}
@@ -402,6 +412,17 @@ export function ParcelInspectorDrawer({
                 ))}
               </div>
             )}
+          </TabsContent>
+
+          {/* WEATHER & WATER TAB */}
+          <TabsContent value="weather" className="space-y-3">
+            <ParcelWeatherTab
+              parcel={parcel}
+              activeYearSeason={activeYearSeason}
+              preferredUnits={preferredUnits}
+              canTriggerAnalysis={resolvedCanTriggerAnalysis}
+              onJumpToSeasons={() => setActiveTab("seasons")}
+            />
           </TabsContent>
 
           {/* ENRICHMENT & READINESS TAB */}

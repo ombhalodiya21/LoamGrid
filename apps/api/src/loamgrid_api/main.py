@@ -25,6 +25,7 @@ from loamgrid_api.routers.methodology import router as methodology_router
 from loamgrid_api.routers.parcels import router as parcels_router
 from loamgrid_api.routers.providers import router as providers_router
 from loamgrid_api.routers.seasons import router as seasons_router
+from loamgrid_api.routers.weather import router as weather_router
 from loamgrid_core.adapters.email import create_email_adapter
 from loamgrid_core.adapters.jobs import create_job_dispatcher
 from loamgrid_core.adapters.raster import create_raster_delivery_adapter
@@ -137,6 +138,7 @@ def create_app(
     fastapi_app.include_router(invitations_router)
     fastapi_app.include_router(jobs_router)
     fastapi_app.include_router(providers_router)
+    fastapi_app.include_router(weather_router)
     fastapi_app.include_router(demo_router)
 
     return fastapi_app

@@ -1475,6 +1475,117 @@
         "title": "DemoWorkspaceResponse",
         "type": "object"
       },
+      "DiseaseRuleItem": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "observed_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Value"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "threshold_summary": {
+            "title": "Threshold Summary",
+            "type": "string"
+          },
+          "triggered": {
+            "title": "Triggered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rule_id",
+          "label",
+          "triggered",
+          "threshold_summary"
+        ],
+        "title": "DiseaseRuleItem",
+        "type": "object"
+      },
+      "DiseaseScreeningData": {
+        "additionalProperties": false,
+        "properties": {
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "evaluated_hours": {
+            "default": 0,
+            "title": "Evaluated Hours",
+            "type": "integer"
+          },
+          "is_stale_cache": {
+            "default": false,
+            "title": "Is Stale Cache",
+            "type": "boolean"
+          },
+          "matched_hours": {
+            "default": 0,
+            "title": "Matched Hours",
+            "type": "integer"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "precip_48h_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip 48H Mm"
+          },
+          "risk_level": {
+            "enum": [
+              "low",
+              "moderate",
+              "elevated",
+              "insufficient_inputs"
+            ],
+            "title": "Risk Level",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/DiseaseRuleItem"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "thresholds_used": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Thresholds Used",
+            "type": "object"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "risk_level",
+          "disclaimer"
+        ],
+        "title": "DiseaseScreeningData",
+        "type": "object"
+      },
       "EnrichmentSummaryItem": {
         "additionalProperties": false,
         "description": "Per-provider outcome summary when parcel enrichment is triggered.",
@@ -2169,6 +2280,203 @@
           "email"
         ],
         "title": "ForgotPasswordRequest",
+        "type": "object"
+      },
+      "GddData": {
+        "additionalProperties": false,
+        "properties": {
+          "base_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Temp C"
+          },
+          "crop_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name"
+          },
+          "current_crop_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Crop Stage"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/GddDayItem"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "is_stale_cache": {
+            "default": false,
+            "title": "Is Stale Cache",
+            "type": "boolean"
+          },
+          "missing_days": {
+            "default": 0,
+            "title": "Missing Days",
+            "type": "integer"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "observed_days": {
+            "default": 0,
+            "title": "Observed Days",
+            "type": "integer"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "sowing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sowing Date"
+          },
+          "status": {
+            "enum": [
+              "computed",
+              "insufficient_inputs",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total_gdd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Gdd"
+          },
+          "upper_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper Temp C"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "status"
+        ],
+        "title": "GddData",
+        "type": "object"
+      },
+      "GddDayItem": {
+        "additionalProperties": false,
+        "properties": {
+          "gdd_cumulative": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gdd Cumulative"
+          },
+          "gdd_daily": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gdd Daily"
+          },
+          "is_missing": {
+            "default": false,
+            "title": "Is Missing",
+            "type": "boolean"
+          },
+          "local_date": {
+            "format": "date",
+            "title": "Local Date",
+            "type": "string"
+          },
+          "tmax_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmax C"
+          },
+          "tmin_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmin C"
+          }
+        },
+        "required": [
+          "local_date"
+        ],
+        "title": "GddDayItem",
         "type": "object"
       },
       "GenericMessageResponse": {
@@ -3505,6 +3813,84 @@
         "title": "ParcelSummary",
         "type": "object"
       },
+      "ParcelWeatherData": {
+        "additionalProperties": false,
+        "properties": {
+          "elevation_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation M"
+          },
+          "forecast_days": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherDailyItem"
+            },
+            "title": "Forecast Days",
+            "type": "array"
+          },
+          "is_stale_cache": {
+            "default": false,
+            "title": "Is Stale Cache",
+            "type": "boolean"
+          },
+          "latest_job_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Job Error Code"
+          },
+          "latest_job_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_days": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherDailyItem"
+            },
+            "title": "Observed Days",
+            "type": "array"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "reanalysis_days": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherDailyItem"
+            },
+            "title": "Reanalysis Days",
+            "type": "array"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "timezone"
+        ],
+        "title": "ParcelWeatherData",
+        "type": "object"
+      },
       "PreferredUnits": {
         "description": "Supported user measurement unit systems.",
         "enum": [
@@ -3721,6 +4107,91 @@
           "provenance"
         ],
         "title": "ProvenancedResponse[DemoWeatherSummaryData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_DiseaseScreeningData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DiseaseScreeningData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[DiseaseScreeningData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_GddData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GddData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[GddData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_ParcelWeatherData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ParcelWeatherData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[ParcelWeatherData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_SprayWindowsData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SprayWindowsData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[SprayWindowsData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_WaterBalanceData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WaterBalanceData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[WaterBalanceData]",
         "type": "object"
       },
       "ProvenancedResponse_str_": {
@@ -4272,6 +4743,200 @@
           "updated_at"
         ],
         "title": "SeasonSummary",
+        "type": "object"
+      },
+      "SprayWindowHourItem": {
+        "additionalProperties": false,
+        "properties": {
+          "delta_t_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta T C"
+          },
+          "local_time_label": {
+            "title": "Local Time Label",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "precip_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Mm"
+          },
+          "precip_prob_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Prob Pct"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "rh_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rh Pct"
+          },
+          "status": {
+            "enum": [
+              "go",
+              "caution",
+              "avoid",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp C"
+          },
+          "wet_bulb_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wet Bulb C"
+          },
+          "wind_10m_kmh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind 10M Kmh"
+          },
+          "wind_gust_10m_kmh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Gust 10M Kmh"
+          }
+        },
+        "required": [
+          "observed_at",
+          "local_time_label",
+          "status"
+        ],
+        "title": "SprayWindowHourItem",
+        "type": "object"
+      },
+      "SprayWindowsData": {
+        "additionalProperties": false,
+        "properties": {
+          "avoid_hours": {
+            "default": 0,
+            "title": "Avoid Hours",
+            "type": "integer"
+          },
+          "caution_hours": {
+            "default": 0,
+            "title": "Caution Hours",
+            "type": "integer"
+          },
+          "go_hours": {
+            "default": 0,
+            "title": "Go Hours",
+            "type": "integer"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/SprayWindowHourItem"
+            },
+            "title": "Hours",
+            "type": "array"
+          },
+          "is_stale_cache": {
+            "default": false,
+            "title": "Is Stale Cache",
+            "type": "boolean"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Thresholds",
+            "type": "object"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "unavailable_hours": {
+            "default": 0,
+            "title": "Unavailable Hours",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "timezone",
+          "status"
+        ],
+        "title": "SprayWindowsData",
         "type": "object"
       },
       "StorageHealth": {
@@ -5011,6 +5676,487 @@
         ],
         "title": "VerifyEmailResponse",
         "type": "object"
+      },
+      "WaterBalanceData": {
+        "additionalProperties": false,
+        "properties": {
+          "crop_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name"
+          },
+          "current_crop_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Crop Stage"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/WaterBalanceDayItem"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "is_stale_cache": {
+            "default": false,
+            "title": "Is Stale Cache",
+            "type": "boolean"
+          },
+          "latest_cumulative_deficit_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Cumulative Deficit Mm"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "season_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Year"
+          },
+          "sowing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sowing Date"
+          },
+          "status": {
+            "enum": [
+              "computed",
+              "insufficient_inputs",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total_effective_precip_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Effective Precip Mm"
+          },
+          "total_et0_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Et0 Mm"
+          },
+          "total_etc_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Etc Mm"
+          },
+          "total_precip_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Precip Mm"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "status"
+        ],
+        "title": "WaterBalanceData",
+        "type": "object"
+      },
+      "WaterBalanceDayItem": {
+        "additionalProperties": false,
+        "properties": {
+          "balance_date": {
+            "format": "date",
+            "title": "Balance Date",
+            "type": "string"
+          },
+          "crop_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Stage"
+          },
+          "cumulative_deficit_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cumulative Deficit Mm"
+          },
+          "daily_balance_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Balance Mm"
+          },
+          "effective_precip_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Precip Mm"
+          },
+          "et0_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Et0 Mm"
+          },
+          "etc_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Etc Mm"
+          },
+          "irrigation_mm": {
+            "default": 0.0,
+            "title": "Irrigation Mm",
+            "type": "number"
+          },
+          "kc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kc"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "precip_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Mm"
+          },
+          "status": {
+            "$ref": "#/components/schemas/WaterBalanceStatus"
+          },
+          "weather_data_kind": {
+            "$ref": "#/components/schemas/WeatherDataKind"
+          },
+          "weather_provider": {
+            "title": "Weather Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "balance_date",
+          "weather_data_kind",
+          "weather_provider",
+          "status"
+        ],
+        "title": "WaterBalanceDayItem",
+        "type": "object"
+      },
+      "WaterBalanceStatus": {
+        "description": "Computation status for a daily FAO-56 water balance row.",
+        "enum": [
+          "computed",
+          "insufficient_inputs"
+        ],
+        "title": "WaterBalanceStatus",
+        "type": "string"
+      },
+      "WeatherDailyItem": {
+        "additionalProperties": false,
+        "properties": {
+          "data_kind": {
+            "$ref": "#/components/schemas/WeatherDataKind"
+          },
+          "elevation_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation M"
+          },
+          "is_stale_cache": {
+            "default": false,
+            "title": "Is Stale Cache",
+            "type": "boolean"
+          },
+          "local_date": {
+            "format": "date",
+            "title": "Local Date",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "precip_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Mm"
+          },
+          "precip_prob_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Prob Pct"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "rh_max_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rh Max Pct"
+          },
+          "rh_min_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rh Min Pct"
+          },
+          "rh_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rh Pct"
+          },
+          "solar_rad_mj_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Solar Rad Mj M2"
+          },
+          "temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp C"
+          },
+          "tmax_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmax C"
+          },
+          "tmin_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmin C"
+          },
+          "wind_10m_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind 10M Ms"
+          },
+          "wind_2m_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind 2M Ms"
+          },
+          "wind_gust_10m_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Gust 10M Ms"
+          }
+        },
+        "required": [
+          "local_date",
+          "observed_at",
+          "provider",
+          "data_kind"
+        ],
+        "title": "WeatherDailyItem",
+        "type": "object"
+      },
+      "WeatherDataKind": {
+        "description": "Meteorological record origin classification (strictly separated).",
+        "enum": [
+          "observed",
+          "forecast",
+          "reanalysis"
+        ],
+        "title": "WeatherDataKind",
+        "type": "string"
       },
       "WorkerQueueStats": {
         "additionalProperties": false,
@@ -8408,6 +9554,84 @@
         ]
       }
     },
+    "/api/v1/parcels/{parcel_id}/disease-screening": {
+      "get": {
+        "operationId": "get_parcel_disease_screening_api_v1_parcels__parcel_id__disease_screening_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_DiseaseScreeningData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Evaluate uncalibrated PROVISIONAL regional disease weather-favorability screening",
+        "tags": [
+          "weather"
+        ]
+      }
+    },
     "/api/v1/parcels/{parcel_id}/enrichment/refresh": {
       "post": {
         "operationId": "refresh_parcel_enrichment_api_v1_parcels__parcel_id__enrichment_refresh_post",
@@ -8503,6 +9727,101 @@
         "summary": "Enqueue or deduplicate parcel enrichment jobs (weather, soil, satellite)",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/gdd": {
+      "get": {
+        "operationId": "get_parcel_gdd_api_v1_parcels__parcel_id__gdd_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "season_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Season Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_GddData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get cumulative capped Growing Degree Days (GDD) with explicit missing-day tracking",
+        "tags": [
+          "weather"
         ]
       }
     },
@@ -8768,6 +10087,297 @@
         "summary": "Create a crop season for a parcel",
         "tags": [
           "seasons"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/spray-windows": {
+      "get": {
+        "operationId": "get_parcel_spray_windows_api_v1_parcels__parcel_id__spray_windows_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 48,
+              "maximum": 72,
+              "minimum": 12,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_SprayWindowsData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Evaluate hourly spray & field-workability windows with Delta-T and wind/rain rules",
+        "tags": [
+          "weather"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/water-balance": {
+      "get": {
+        "operationId": "get_parcel_water_balance_api_v1_parcels__parcel_id__water_balance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "season_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Season Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_WaterBalanceData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get daily FAO-56 Penman-Monteith water balance and root-zone deficit",
+        "tags": [
+          "weather"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/weather": {
+      "get": {
+        "operationId": "get_parcel_weather_api_v1_parcels__parcel_id__weather_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 14,
+              "maximum": 180,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "data_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WeatherDataKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Data Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_ParcelWeatherData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get daily parcel weather separated by data_kind (forecast, reanalysis, observed)",
+        "tags": [
+          "weather"
         ]
       }
     },
