@@ -107,11 +107,16 @@ def test_soilgrids_d_factor_conversions_all_8_properties_and_6_depths() -> None:
     assert topsoil["nitrogen"].unit == "g/kg"
     assert all(r.status == "available" for r in records)
 
-    # Check Q0.05 / Q0.5 / Q0.95 quantile conversions
+    # Check Q0.05 / Q0.5 / Q0.95 quantile conversions and dimensionless / 10.0 uncertainty scaling
     assert topsoil["phh2o"].q05_value == pytest.approx(6.9)
     assert topsoil["phh2o"].q50_value == pytest.approx(7.4)
     assert topsoil["phh2o"].q95_value == pytest.approx(7.9)
     assert topsoil["phh2o"].uncertainty_value == pytest.approx(0.3)
+    # Critical SoilGrids v2.0 check: bdod and nitrogen have d_factor=100,
+    # but uncertainty is ALWAYS divided by 10.0 (never 100.0).
+    assert topsoil["bdod"].uncertainty_value == pytest.approx(0.3)
+    assert topsoil["nitrogen"].uncertainty_value == pytest.approx(0.3)
+    assert all(r.uncertainty_value == pytest.approx(0.3) for r in records)
 
 
 def test_soilgrids_null_masked_pixels_emit_unavailable_masked_never_zero() -> None:
@@ -206,6 +211,39 @@ def test_lab_csv_parser_enforces_header_and_row_limits() -> None:
     assert any(e.code == "too_many_rows" for e in res_many.errors)
 
 
+def test_lab_csv_parser_blocks_formula_injection_while_allowing_negative_coords() -> None:
+    malicious_csv = (
+        "sample_code,sampled_at,longitude,latitude,depth_top_cm,depth_bottom_cm,"
+        "lab_name,lab_report_id,lab_method,notes,ph\n"
+        "=CMD,2026-03-10,-93.625,-34.603,0,15,Good Lab,R-1,H2O,Valid note,7.1\n"
+        "S-02,2026-03-10,-93.625,-34.603,0,15,+SUM(1;2),R-2,H2O,Note,7.1\n"
+        "S-03,2026-03-10,-93.625,-34.603,0,15,Lab,-1+1,H2O,Note,7.1\n"
+        "S-04,2026-03-10,-93.625,-34.603,0,15,Lab,R-4,@SUM(A1),Note,7.1\n"
+        "S-05,2026-03-10,-93.625,-34.603,0,15,Lab,R-5,H2O,\t=HYPERLINK(),7.1\n"
+        "S-06,2026-03-10,-93.625,-34.603,0,15,Lab,R-6,H2O, =1+1,7.1\n"
+    )
+    res = parse_lab_csv(malicious_csv, reference_date=date(2026, 4, 1))
+    assert res.valid_rows == []
+    err_cols = {(e.row_number, e.column, e.code) for e in res.errors}
+    assert (2, "sample_code", "formula_injection") in err_cols
+    assert (3, "lab_name", "formula_injection") in err_cols
+    assert (4, "lab_report_id", "formula_injection") in err_cols
+    assert (5, "lab_method", "formula_injection") in err_cols
+    assert (6, "notes", "formula_injection") in err_cols
+    assert (7, "notes", "formula_injection") in err_cols
+
+    # Negative coordinates (South/West hemispheres) and hyphenated internal codes remain valid
+    south_west_csv = (
+        "sample_code,sampled_at,longitude,latitude,depth_top_cm,depth_bottom_cm,lab_name,notes,ph\n"
+        "S-2026-01,2026-03-10,-93.625,-34.603,0,15,Pampa Soil Lab,Topsoil core 1,6.8\n"
+    )
+    ok_res = parse_lab_csv(south_west_csv, reference_date=date(2026, 4, 1))
+    assert ok_res.errors == []
+    assert len(ok_res.valid_rows) == 1
+    assert ok_res.valid_rows[0].longitude == pytest.approx(-93.625)
+    assert ok_res.valid_rows[0].latitude == pytest.approx(-34.603)
+
+
 def test_nutrient_balance_winter_wheat_and_soybean_and_insufficient_inputs() -> None:
     # Missing yield -> insufficient_inputs
     missing_res = compute_partial_nutrient_balance(
@@ -255,18 +293,22 @@ def test_nutrient_balance_winter_wheat_and_soybean_and_insufficient_inputs() -> 
     assert by_nut["K2O"].applied_kg_ha is None
     assert by_nut["K2O"].net_balance_kg_ha is None
 
-    # Soybean 3.0 t/ha: legume nitrogen-fixing disclosure required
+    # Soybean 3.0 t/ha with explicit 0.0 kg/ha across N, P2O5, K2O (never treated as missing!)
     soy_res = compute_partial_nutrient_balance(
         crop_slug="soybean",
         target_yield_t_ha=3.0,
         applied_n_kg_ha=0.0,
-        applied_p2o5_kg_ha=45.0,
-        applied_k2o_kg_ha=60.0,
+        applied_p2o5_kg_ha=0.0,
+        applied_k2o_kg_ha=0.0,
         area_ha=1.0,
     )
     assert soy_res.status == "computed"
     assert soy_res.nitrogen_fixing is True
+    assert soy_res.missing_inputs == []
     assert any("nitrogen-fixing legume" in a for a in soy_res.assumptions)
-    soy_n = next(line for line in soy_res.lines if line.nutrient == "N")
-    assert soy_n.crop_removal_kg_ha == pytest.approx(180.0)
-    assert soy_n.net_balance_kg_ha == pytest.approx(-180.0)
+    soy_by_nut = {line.nutrient: line for line in soy_res.lines}
+    assert soy_by_nut["N"].crop_removal_kg_ha == pytest.approx(180.0)
+    assert soy_by_nut["N"].applied_kg_ha == pytest.approx(0.0)
+    assert soy_by_nut["N"].net_balance_kg_ha == pytest.approx(-180.0)
+    assert soy_by_nut["P2O5"].net_balance_kg_ha == pytest.approx(-40.5)
+    assert soy_by_nut["K2O"].net_balance_kg_ha == pytest.approx(-63.0)

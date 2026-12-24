@@ -202,7 +202,7 @@ function SoilLabCsvImportContent({
                   <div className="font-semibold">
                     {t("errorSummary", { count: errors.length })}
                   </div>
-                  <div className="max-h-40 overflow-y-auto rounded-[6px] border border-(--lg-border) bg-(--lg-surface)">
+                  <div className="max-h-40 min-w-0 max-w-full overflow-x-auto overflow-y-auto rounded-[6px] border border-(--lg-border) bg-(--lg-surface)">
                     <table className="w-full text-left text-[11px] text-(--lg-ink-primary)">
                       <thead className="border-b border-(--lg-border) bg-(--lg-canvas)">
                         <tr>

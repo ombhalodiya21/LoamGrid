@@ -201,6 +201,8 @@ class DepthAlignedDeltaItem(BaseModel):
     analyte_code: SoilAnalyteCode
     property_label: str
     unit: str
+    comparison_unit: str
+    conversion_note: str
     sample_id: uuid.UUID
     sample_code: str
     sampled_at: date

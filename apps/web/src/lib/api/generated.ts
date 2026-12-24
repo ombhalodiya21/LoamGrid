@@ -1490,6 +1490,10 @@ export interface components {
         /** DepthAlignedDeltaItem */
         DepthAlignedDeltaItem: {
             analyte_code: components["schemas"]["SoilAnalyteCode"];
+            /** Comparison Unit */
+            comparison_unit: string;
+            /** Conversion Note */
+            conversion_note: string;
             /** Delta Measured Minus Estimated */
             delta_measured_minus_estimated?: number | null;
             /** Lab Measured Value */

@@ -250,7 +250,7 @@ export function NutrientBalanceCard({
               <InlineAlert variant="info">{t("legumeNotice")}</InlineAlert>
             ) : null}
 
-            <div className="overflow-x-auto rounded-[8px] border border-(--lg-border)">
+            <div className="min-w-0 max-w-full overflow-x-auto rounded-[8px] border border-(--lg-border)">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-(--lg-border) bg-(--lg-canvas) text-[11px] text-(--lg-ink-secondary)">
                   <tr>

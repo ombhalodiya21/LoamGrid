@@ -42,7 +42,11 @@ import {
   resolveParcelColorHex,
   type PreferredUnitSystem,
 } from "@/lib/map/units";
-import { PARCEL_LAYER_STYLE } from "@/lib/map/cartography";
+import {
+  PARCEL_LAYER_STYLE,
+  enforceMapLayerOrder,
+  getFirstOverlayLayerId,
+} from "@/lib/map/cartography";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -383,7 +387,7 @@ export function FarmLivingMap({
     ensureCompositeSatelliteLayers(
       map,
       data.basemap === "satellite",
-      map.getLayer("lg-parcels-casing") ? "lg-parcels-casing" : undefined,
+      getFirstOverlayLayerId(map),
     );
     const parcelFC = buildParcelsFeatureCollection(
       data.parcels,
@@ -749,6 +753,8 @@ export function FarmLivingMap({
         map.setLayoutProperty(layerId, "visibility", soilVisibility);
       }
     }
+
+    enforceMapLayerOrder(map);
   }, []);
 
   const stopTerraDraw = React.useCallback(() => {
@@ -880,6 +886,7 @@ export function FarmLivingMap({
       });
 
       drawRef.current = draw;
+      enforceMapLayerOrder(map);
       return draw;
     } catch {
       return null;
@@ -1102,9 +1109,10 @@ export function FarmLivingMap({
     ensureCompositeSatelliteLayers(
       map,
       basemap === "satellite",
-      map.getLayer("lg-parcels-casing") ? "lg-parcels-casing" : undefined,
+      getFirstOverlayLayerId(map),
     );
     setSatelliteBasemapVisibility(map, basemap === "satellite");
+    enforceMapLayerOrder(map);
   }, [basemap, mapReady]);
 
   // Keep MapLibre ScaleControl unit synced with user's Metric / Imperial preference
