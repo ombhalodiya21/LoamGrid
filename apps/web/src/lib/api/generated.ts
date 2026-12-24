@@ -628,6 +628,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parcels/{parcel_id}/soil/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare SoilGrids 250 m baseline against verified lab assays without blending */
+        get: operations["get_parcel_soil_comparison_api_v1_parcels__parcel_id__soil_comparison_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/soil/estimates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get ISRIC SoilGrids v2.0 250 m modeled soil baselines (ESTIMATED only) */
+        get: operations["get_parcel_soil_estimates_api_v1_parcels__parcel_id__soil_estimates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/soil/nutrient-balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compute partial crop-removal N/P2O5/K2O balance without silent zeros */
+        post: operations["compute_parcel_nutrient_balance_api_v1_parcels__parcel_id__soil_nutrient_balance_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/soil/samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List verified physical laboratory soil samples (MEASURED only) */
+        get: operations["list_parcel_soil_samples_api_v1_parcels__parcel_id__soil_samples_get"];
+        put?: never;
+        /** Create a geo-tagged laboratory soil sample with PostGIS proximity validation */
+        post: operations["create_parcel_soil_sample_api_v1_parcels__parcel_id__soil_samples_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/soil/samples/import-csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate (dry_run) or atomically import bulk laboratory soil samples from CSV */
+        post: operations["import_parcel_soil_lab_csv_api_v1_parcels__parcel_id__soil_samples_import_csv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parcels/{parcel_id}/spray-windows": {
         parameters: {
             query?: never;
@@ -712,6 +798,41 @@ export interface paths {
         head?: never;
         /** Update a crop season */
         patch: operations["update_season_api_v1_seasons__season_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/soil/lab-csv-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the canonical LoamGrid laboratory soil CSV import template */
+        get: operations["download_soil_lab_csv_template_api_v1_soil_lab_csv_template_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/soil/samples/{sample_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive a laboratory soil sample */
+        delete: operations["archive_soil_sample_api_v1_soil_samples__sample_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update a laboratory soil sample and its measured analytes */
+        patch: operations["update_soil_sample_api_v1_soil_samples__sample_id__patch"];
         trace?: never;
     };
 }
@@ -854,6 +975,21 @@ export interface components {
              */
             status: "archived";
         };
+        /** ArchiveSoilSampleResponse */
+        ArchiveSoilSampleResponse: {
+            /** Archived */
+            archived: boolean;
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** AuthTokenResponse */
         AuthTokenResponse: {
             /** Access Token */
@@ -960,6 +1096,34 @@ export interface components {
             /** Variety */
             variety?: string | null;
         };
+        /** CreateSoilSampleRequest */
+        CreateSoilSampleRequest: {
+            /** Depth Bottom Cm */
+            depth_bottom_cm: number;
+            /** Depth Top Cm */
+            depth_top_cm: number;
+            /** Lab Method */
+            lab_method?: string | null;
+            /** Lab Name */
+            lab_name?: string | null;
+            /** Lab Report Id */
+            lab_report_id?: string | null;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Notes */
+            notes?: string | null;
+            /** Results */
+            results: components["schemas"]["SoilLabResultInput"][];
+            /** Sample Code */
+            sample_code: string;
+            /**
+             * Sampled At
+             * Format: date
+             */
+            sampled_at: string;
+        };
         /**
          * CropPresetListResponse
          * @description List of available FAO-56 crop presets.
@@ -1006,6 +1170,17 @@ export interface components {
             upper_temp_c: number;
             /** Version */
             version: string;
+        };
+        /** CsvRowErrorItem */
+        CsvRowErrorItem: {
+            /** Code */
+            code: string;
+            /** Column */
+            column: string;
+            /** Message */
+            message: string;
+            /** Row Number */
+            row_number: number;
         };
         /**
          * DataKind
@@ -1311,6 +1486,40 @@ export interface components {
             seed_notice: string;
             /** Workspace Id */
             workspace_id: string;
+        };
+        /** DepthAlignedDeltaItem */
+        DepthAlignedDeltaItem: {
+            analyte_code: components["schemas"]["SoilAnalyteCode"];
+            /** Delta Measured Minus Estimated */
+            delta_measured_minus_estimated?: number | null;
+            /** Lab Measured Value */
+            lab_measured_value: number;
+            matched_soilgrids_depth_label: components["schemas"]["SoilDepthInterval"];
+            property_code: components["schemas"]["SoilPropertyCode"];
+            /** Property Label */
+            property_label: string;
+            /** Sample Code */
+            sample_code: string;
+            /** Sample Depth Label */
+            sample_depth_label: string;
+            /**
+             * Sample Id
+             * Format: uuid
+             */
+            sample_id: string;
+            /**
+             * Sampled At
+             * Format: date
+             */
+            sampled_at: string;
+            /** Soilgrids Mean Value */
+            soilgrids_mean_value?: number | null;
+            /** Soilgrids Q05 Value */
+            soilgrids_q05_value?: number | null;
+            /** Soilgrids Q95 Value */
+            soilgrids_q95_value?: number | null;
+            /** Unit */
+            unit: string;
         };
         /** DiseaseRuleItem */
         DiseaseRuleItem: {
@@ -1875,6 +2084,40 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** ImportLabCsvData */
+        ImportLabCsvData: {
+            /** All Or Nothing */
+            all_or_nothing: boolean;
+            /** Dry Run */
+            dry_run: boolean;
+            /** Errors */
+            errors?: components["schemas"]["CsvRowErrorItem"][];
+            /** Imported Count */
+            imported_count: number;
+            /** Imported Samples */
+            imported_samples?: components["schemas"]["SoilSampleItem"][];
+            /** Skipped Count */
+            skipped_count: number;
+            /** Total Rows */
+            total_rows: number;
+            /** Valid Count */
+            valid_count: number;
+        };
+        /** ImportLabCsvRequest */
+        ImportLabCsvRequest: {
+            /**
+             * All Or Nothing
+             * @default true
+             */
+            all_or_nothing: boolean;
+            /** Csv Text */
+            csv_text: string;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+        };
         /**
          * ImportParcelsRequest
          * @description Validated GeoJSON Feature or FeatureCollection import request.
@@ -2134,6 +2377,73 @@ export interface components {
             timestamp_utc: string;
             /** Version */
             version: string;
+        };
+        /** NutrientBalanceData */
+        NutrientBalanceData: {
+            /** Area Ha */
+            area_ha: number;
+            /** Crop Name */
+            crop_name?: string | null;
+            /** Crop Slug */
+            crop_slug?: string | null;
+            /** Harvested Part */
+            harvested_part?: string | null;
+            /** Lines */
+            lines?: components["schemas"]["NutrientBalanceLineItem"][];
+            /** Missing Inputs */
+            missing_inputs?: string[];
+            /**
+             * Nitrogen Fixing
+             * @default false
+             */
+            nitrogen_fixing: boolean;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "computed" | "insufficient_inputs";
+            /** Target Yield T Ha */
+            target_yield_t_ha?: number | null;
+        };
+        /** NutrientBalanceLineItem */
+        NutrientBalanceLineItem: {
+            /** Applied Kg Ha */
+            applied_kg_ha?: number | null;
+            /** Applied Parcel Kg */
+            applied_parcel_kg?: number | null;
+            /** Crop Removal Kg Ha */
+            crop_removal_kg_ha: number;
+            /** Crop Removal Parcel Kg */
+            crop_removal_parcel_kg: number;
+            /** Net Balance Kg Ha */
+            net_balance_kg_ha?: number | null;
+            /** Net Balance Parcel Kg */
+            net_balance_parcel_kg?: number | null;
+            /**
+             * Nutrient
+             * @enum {string}
+             */
+            nutrient: "N" | "P2O5" | "K2O";
+            /** Removal Coeff Kg Per Tonne */
+            removal_coeff_kg_per_tonne: number;
+        };
+        /** NutrientBalanceRequest */
+        NutrientBalanceRequest: {
+            /** Applied K2O Kg Ha */
+            applied_k2o_kg_ha?: number | null;
+            /** Applied N Kg Ha */
+            applied_n_kg_ha?: number | null;
+            /** Applied P2O5 Kg Ha */
+            applied_p2o5_kg_ha?: number | null;
+            /** Crop Slug */
+            crop_slug?: string | null;
+            /** Target Yield T Ha */
+            target_yield_t_ha?: number | null;
         };
         /** ObservedTimeRange */
         ObservedTimeRange: {
@@ -2399,9 +2709,34 @@ export interface components {
             data: components["schemas"]["GddData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
+        /** ProvenancedResponse[ImportLabCsvData] */
+        ProvenancedResponse_ImportLabCsvData_: {
+            data: components["schemas"]["ImportLabCsvData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[NutrientBalanceData] */
+        ProvenancedResponse_NutrientBalanceData_: {
+            data: components["schemas"]["NutrientBalanceData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
         /** ProvenancedResponse[ParcelWeatherData] */
         ProvenancedResponse_ParcelWeatherData_: {
             data: components["schemas"]["ParcelWeatherData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[SoilEstimatesData] */
+        ProvenancedResponse_SoilEstimatesData_: {
+            data: components["schemas"]["SoilEstimatesData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[SoilSampleItem] */
+        ProvenancedResponse_SoilSampleItem_: {
+            data: components["schemas"]["SoilSampleItem"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[SoilSampleListData] */
+        ProvenancedResponse_SoilSampleListData_: {
+            data: components["schemas"]["SoilSampleListData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
         /** ProvenancedResponse[SprayWindowsData] */
@@ -2634,6 +2969,219 @@ export interface components {
             /** Variety */
             variety: string | null;
         };
+        /**
+         * SoilAnalyteCode
+         * @description Canonical verified laboratory soil assay analytes.
+         * @enum {string}
+         */
+        SoilAnalyteCode: "ph" | "organic_carbon_pct" | "clay_pct" | "sand_pct" | "silt_pct" | "bulk_density_g_cm3" | "cec_cmol_kg" | "nitrogen_ppm" | "phosphorus_ppm" | "potassium_ppm" | "ec_ds_m";
+        /** SoilComparisonResponse */
+        SoilComparisonResponse: {
+            /** Depth Aligned Deltas */
+            depth_aligned_deltas?: components["schemas"]["DepthAlignedDeltaItem"][];
+            measured_lab_samples: components["schemas"]["ProvenancedResponse_SoilSampleListData_"];
+            modeled_baseline: components["schemas"]["ProvenancedResponse_SoilEstimatesData_"];
+        };
+        /**
+         * SoilDepthInterval
+         * @description Standard 6 ISRIC SoilGrids v2.0 depth intervals.
+         * @enum {string}
+         */
+        SoilDepthInterval: "0-5cm" | "5-15cm" | "15-30cm" | "30-60cm" | "60-100cm" | "100-200cm";
+        /** SoilEstimateDepthItem */
+        SoilEstimateDepthItem: {
+            /** Conversion Factor */
+            conversion_factor: number;
+            /** Depth Bottom Cm */
+            depth_bottom_cm: number;
+            depth_label: components["schemas"]["SoilDepthInterval"];
+            /** Depth Top Cm */
+            depth_top_cm: number;
+            /**
+             * Is Stale Cache
+             * @default false
+             */
+            is_stale_cache: boolean;
+            /** Mapped Unit */
+            mapped_unit: string;
+            /** Mean Value */
+            mean_value?: number | null;
+            /** Q05 Value */
+            q05_value?: number | null;
+            /** Q50 Value */
+            q50_value?: number | null;
+            /** Q95 Value */
+            q95_value?: number | null;
+            status: components["schemas"]["SoilEstimateStatus"];
+            /** Uncertainty Value */
+            uncertainty_value?: number | null;
+            /** Unit */
+            unit: string;
+        };
+        /** SoilEstimatePropertySeries */
+        SoilEstimatePropertySeries: {
+            /** Depths */
+            depths?: components["schemas"]["SoilEstimateDepthItem"][];
+            /** Label */
+            label: string;
+            /** Mapped Unit */
+            mapped_unit: string;
+            property_code: components["schemas"]["SoilPropertyCode"];
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * SoilEstimateStatus
+         * @description Availability status of a SoilGrids 250 m baseline estimate cell.
+         * @enum {string}
+         */
+        SoilEstimateStatus: "available" | "unavailable_masked";
+        /** SoilEstimatesData */
+        SoilEstimatesData: {
+            /** Inferred Topsoil Texture */
+            inferred_topsoil_texture?: string | null;
+            /**
+             * Is Stale Cache
+             * @default false
+             */
+            is_stale_cache: boolean;
+            /** Latest Job Error Code */
+            latest_job_error_code?: string | null;
+            latest_job_status?: components["schemas"]["JobStatus"] | null;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Properties */
+            properties?: components["schemas"]["SoilEstimatePropertySeries"][];
+            /**
+             * Provider
+             * @default soilgrids
+             */
+            provider: string;
+            /**
+             * Provider Version
+             * @default v2.0
+             */
+            provider_version: string;
+            /** Query Lat */
+            query_lat?: number | null;
+            /** Query Lon */
+            query_lon?: number | null;
+            /** Spatial Cell Key */
+            spatial_cell_key?: string | null;
+            /**
+             * Spatial Resolution M
+             * @default 250
+             */
+            spatial_resolution_m: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "unavailable" | "not_synced";
+        };
+        /** SoilLabResultInput */
+        SoilLabResultInput: {
+            analyte_code: components["schemas"]["SoilAnalyteCode"];
+            /** Analytical Method */
+            analytical_method?: string | null;
+            /** Measured Value */
+            measured_value: number;
+        };
+        /** SoilLabResultItem */
+        SoilLabResultItem: {
+            analyte_code: components["schemas"]["SoilAnalyteCode"];
+            /** Analytical Method */
+            analytical_method?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Measured Value */
+            measured_value: number;
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * SoilPropertyCode
+         * @description Canonical ISRIC SoilGrids v2.0 property identifiers.
+         * @enum {string}
+         */
+        SoilPropertyCode: "phh2o" | "soc" | "nitrogen" | "clay" | "sand" | "silt" | "bdod" | "cec";
+        /** SoilSampleItem */
+        SoilSampleItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Depth Bottom Cm */
+            depth_bottom_cm: number;
+            /** Depth Top Cm */
+            depth_top_cm: number;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lab Method */
+            lab_method?: string | null;
+            /** Lab Name */
+            lab_name?: string | null;
+            /** Lab Report Id */
+            lab_report_id?: string | null;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Results */
+            results?: components["schemas"]["SoilLabResultItem"][];
+            /** Sample Code */
+            sample_code: string;
+            /**
+             * Sampled At
+             * Format: date
+             */
+            sampled_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Within Parcel Boundary */
+            within_parcel_boundary: boolean;
+        };
+        /** SoilSampleListData */
+        SoilSampleListData: {
+            /** Items */
+            items?: components["schemas"]["SoilSampleItem"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Total */
+            total: number;
+        };
         /** SprayWindowHourItem */
         SprayWindowHourItem: {
             /** Delta T C */
@@ -2853,6 +3401,31 @@ export interface components {
             status?: components["schemas"]["SeasonStatus"] | null;
             /** Variety */
             variety?: string | null;
+        };
+        /** UpdateSoilSampleRequest */
+        UpdateSoilSampleRequest: {
+            /** Depth Bottom Cm */
+            depth_bottom_cm?: number | null;
+            /** Depth Top Cm */
+            depth_top_cm?: number | null;
+            /** Lab Method */
+            lab_method?: string | null;
+            /** Lab Name */
+            lab_name?: string | null;
+            /** Lab Report Id */
+            lab_report_id?: string | null;
+            /** Latitude */
+            latitude?: number | null;
+            /** Longitude */
+            longitude?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /** Results */
+            results?: components["schemas"]["SoilLabResultInput"][] | null;
+            /** Sample Code */
+            sample_code?: string | null;
+            /** Sampled At */
+            sampled_at?: string | null;
         };
         /** UserProfileResponse */
         UserProfileResponse: {
@@ -5886,6 +6459,378 @@ export interface operations {
             };
         };
     };
+    get_parcel_soil_comparison_api_v1_parcels__parcel_id__soil_comparison_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoilComparisonResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_parcel_soil_estimates_api_v1_parcels__parcel_id__soil_estimates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_SoilEstimatesData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compute_parcel_nutrient_balance_api_v1_parcels__parcel_id__soil_nutrient_balance_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NutrientBalanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_NutrientBalanceData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_parcel_soil_samples_api_v1_parcels__parcel_id__soil_samples_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_SoilSampleListData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_parcel_soil_sample_api_v1_parcels__parcel_id__soil_samples_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSoilSampleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_SoilSampleItem_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    import_parcel_soil_lab_csv_api_v1_parcels__parcel_id__soil_samples_import_csv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportLabCsvRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ImportLabCsvData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_parcel_spray_windows_api_v1_parcels__parcel_id__spray_windows_get: {
         parameters: {
             query?: {
@@ -6199,6 +7144,174 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    download_soil_lab_csv_template_api_v1_soil_lab_csv_template_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    archive_soil_sample_api_v1_soil_samples__sample_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sample_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSoilSampleResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_soil_sample_api_v1_soil_samples__sample_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sample_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSoilSampleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_SoilSampleItem_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -31,6 +31,7 @@ from loamgrid_core.models.farms import (
 )
 from loamgrid_core.models.infra import Job, ProviderCache, ProviderCircuit, ProviderRateWindow
 from loamgrid_core.models.parcels import CropPreset, FarmFeature, Parcel, Season
+from loamgrid_core.models.soil import SoilEstimate, SoilLabResult, SoilSample
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 
 
@@ -96,6 +97,9 @@ for _model_cls in (
     Season,
     WeatherRecord,
     WaterBalance,
+    SoilEstimate,
+    SoilSample,
+    SoilLabResult,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -310,6 +314,9 @@ def test_context() -> Generator[
         Season.__table__,
         WeatherRecord.__table__,
         WaterBalance.__table__,
+        SoilEstimate.__table__,
+        SoilSample.__table__,
+        SoilLabResult.__table__,
     ):
         table.create(engine)
 

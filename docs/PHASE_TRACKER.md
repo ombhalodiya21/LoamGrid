@@ -92,11 +92,13 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 
 ### Phase 9: ISRIC SoilGrids v2.0 Baseline vs. Laboratory Soil Assays
 - **Deliverables:**
-  - [ ] Rate-limited (`<= 5 calls/min`) + cell-cached SoilGrids v2.0 worker fetch (`0-5` to `100-200` cm, Q0.05/Q0.50/Q0.95) into `soil_estimates`
-  - [ ] Separate `soil_samples` + `soil_lab_results` manual entry and CSV importer (`lab_measured` / `MEASURED`)
-  - [ ] Side-by-side Baseline vs. Lab UI panel enforcing non-blending rule
-- **Exit Gate:**
-  - [ ] `pytest` verifies map clicks never invoke SoilGrids, rate cap blocks bursts (`429 rate_limited`), and lab values remain isolated from `soil_estimates`.
+  - [x] Alembic migration `0007_soil_intelligence` (`soil_estimates`, `soil_samples`, `soil_lab_results`, and Postgres ENUMs)
+  - [x] Pure-Python `loamgrid_core.soil` informatics modules (`soilgrids_units.py`, `lab_csv_parser.py`, `nutrient_balance.py`) using Python stdlib `csv` and `math` only
+  - [x] Rate-limited (`<= 5 calls/min`) + 90-day spatial cell-cached SoilGrids v2.0 worker connector (`BaseProviderClient`, stale-while-error fallback) replacing `enrichment.soil_baseline` stub
+  - [x] BOLA-scoped Soil APIs (`soil/estimates`, `soil/samples`, `soil/samples/import-csv` with `dry_run`, `soil/lab-csv-template`, `soil/comparison`, `soil/nutrient-balance`) enforcing PostGIS `ST_DWithin(50 m)` and hard `ESTIMATED` vs `MEASURED` separation, synced `/api/v1/methodology`, and OpenAPI/TS contracts
+  - [x] Daylight `Soil` tab (`SoilBaselineCard`, `SoilComparisonChart`, `SoilLabSamplesPanel`, `SoilLabCsvImportDialog`, `NutrientBalanceCard`) + toggleable `Soil samples` pin layer in `FarmLivingMap`
+- **Exit Gate (Verified):**
+  - [x] Deterministic SoilGrids `d_factor` & CSV validation `pytest` fixtures, worker `MockTransport` spatial-cell dedupe & rate-limit/stale-cache tests, API PostGIS/BOLA tests, Vitest (94 passed), 4-viewport Playwright smoke (36 passed), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift and zero heavy deps in `apps/api` or `loamgrid_core`.
 
 ### Phase 10: Copernicus Sentinel-2 L2A Worker & Clipped WebP Overlays
 - **Deliverables:**

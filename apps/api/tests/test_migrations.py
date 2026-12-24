@@ -23,12 +23,13 @@ def _alembic_config() -> Config:
     return cfg
 
 
-def test_migrations_0001_to_0006_offline_upgrade_and_downgrade_sql() -> None:
+def test_migrations_0001_to_0007_offline_upgrade_and_downgrade_sql() -> None:
     cfg = _alembic_config()
     script = ScriptDirectory.from_config(cfg)
     revisions = list(script.walk_revisions("base", "head"))
     revision_ids = [rev.revision for rev in revisions]
     assert revision_ids == [
+        "0007_soil_intelligence",
         "0006_weather_and_water_balance",
         "0005_enrichment_circuits",
         "0004_parcels_features_seasons",
@@ -59,6 +60,9 @@ def test_migrations_0001_to_0006_offline_upgrade_and_downgrade_sql() -> None:
         "provider_rate_windows",
         "weather_records",
         "water_balances",
+        "soil_estimates",
+        "soil_samples",
+        "soil_lab_results",
     ):
         assert f"CREATE TABLE {expected_table}" in upgrade_sql
 
@@ -66,6 +70,10 @@ def test_migrations_0001_to_0006_offline_upgrade_and_downgrade_sql() -> None:
     assert "CREATE TYPE weather_data_kind" in upgrade_sql
     assert "CREATE TYPE weather_granularity" in upgrade_sql
     assert "CREATE TYPE water_balance_status" in upgrade_sql
+    assert "CREATE TYPE soil_property_code" in upgrade_sql
+    assert "CREATE TYPE soil_depth_interval" in upgrade_sql
+    assert "CREATE TYPE soil_estimate_status" in upgrade_sql
+    assert "CREATE TYPE soil_analyte_code" in upgrade_sql
     assert "uq_jobs_active_dedupe_key" in upgrade_sql
     assert "ix_jobs_farm_created_desc" in upgrade_sql
     assert "ix_jobs_resource_created_desc" in upgrade_sql
@@ -73,6 +81,9 @@ def test_migrations_0001_to_0006_offline_upgrade_and_downgrade_sql() -> None:
     assert "INSERT INTO provider_circuits" in upgrade_sql
     assert "uq_weather_records_key" in upgrade_sql
     assert "uq_water_balances_parcel_season_date" in upgrade_sql
+    assert "uq_soil_estimates_parcel_prop_depth" in upgrade_sql
+    assert "uq_soil_samples_parcel_code_active" in upgrade_sql
+    assert "uq_soil_lab_results_sample_analyte" in upgrade_sql
 
     downgrade_0005_buf = io.StringIO()
     with contextlib.redirect_stdout(downgrade_0005_buf):
@@ -105,8 +116,24 @@ def test_migrations_0001_to_0006_offline_upgrade_and_downgrade_sql() -> None:
     assert "DROP TYPE weather_granularity" in downgrade_0006_sql
     assert "DROP TYPE weather_data_kind" in downgrade_0006_sql
 
+    downgrade_0007_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_0007_buf):
+        command.downgrade(
+            _alembic_config(),
+            "0007_soil_intelligence:0006_weather_and_water_balance",
+            sql=True,
+        )
+    downgrade_0007_sql = downgrade_0007_buf.getvalue()
 
-def test_migration_0006_live_round_trip_when_integration_enabled() -> None:
+    for expected_table in ("soil_lab_results", "soil_samples", "soil_estimates"):
+        assert f"DROP TABLE {expected_table}" in downgrade_0007_sql
+    assert "DROP TYPE soil_analyte_code" in downgrade_0007_sql
+    assert "DROP TYPE soil_estimate_status" in downgrade_0007_sql
+    assert "DROP TYPE soil_depth_interval" in downgrade_0007_sql
+    assert "DROP TYPE soil_property_code" in downgrade_0007_sql
+
+
+def test_migration_0007_live_round_trip_when_integration_enabled() -> None:
     if os.environ.get("LOAMGRID_RUN_INTEGRATION") != "1":
         pytest.skip("Set LOAMGRID_RUN_INTEGRATION=1 with live PostGIS to run live Alembic round-trip.")
 
@@ -121,19 +148,19 @@ def test_migration_0006_live_round_trip_when_integration_enabled() -> None:
     engine = create_db_engine(db_url)
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0006_weather_and_water_balance"
+        assert rev == "0007_soil_intelligence"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
 
-    command.downgrade(cfg, "0005_enrichment_circuits")
+    command.downgrade(cfg, "0006_weather_and_water_balance")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0005_enrichment_circuits"
+        assert rev == "0006_weather_and_water_balance"
 
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0006_weather_and_water_balance"
+        assert rev == "0007_soil_intelligence"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
     engine.dispose()

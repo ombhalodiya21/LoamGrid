@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import httpx
@@ -30,12 +32,13 @@ from loamgrid_core.models.infra import (
     ProviderRateWindow,
 )
 from loamgrid_core.models.parcels import CropPreset, Parcel, ParcelStatus, Season
+from loamgrid_core.models.soil import SoilEstimate
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 from loamgrid_core.security import hash_password
 from loamgrid_worker.handlers.enrichment_stubs import (
     handle_enrichment_satellite_discovery,
-    handle_enrichment_soil_baseline,
 )
+from loamgrid_worker.handlers.soil_baseline import handle_enrichment_soil_baseline
 from loamgrid_worker.handlers.weather_sync import handle_enrichment_weather_sync
 from loamgrid_worker.runner import JobRunner, WorkerContext
 
@@ -113,6 +116,7 @@ def worker_db() -> Generator[tuple[sessionmaker[Session], Settings], None, None]
         Season.__table__,
         WeatherRecord.__table__,
         WaterBalance.__table__,
+        SoilEstimate.__table__,
     ):
         table.create(engine)
 
@@ -228,6 +232,12 @@ def test_worker_drains_all_three_enrichment_jobs_to_succeeded(
             )
         db.commit()
 
+    soil_fixture = json.loads(
+        (Path(__file__).resolve().parent / "fixtures" / "soilgrids_v2_sample.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    soil_transport = httpx.MockTransport(lambda _req: httpx.Response(200, json=soil_fixture))
     runner = JobRunner(
         session_factory=session_factory,
         context=WorkerContext(settings=settings, storage_adapter=MagicMock()),
@@ -235,7 +245,9 @@ def test_worker_drains_all_three_enrichment_jobs_to_succeeded(
             "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
                 j, c, open_meteo_transport=mock_transport
             ),
-            "enrichment.soil_baseline": handle_enrichment_soil_baseline,
+            "enrichment.soil_baseline": lambda j, c: handle_enrichment_soil_baseline(
+                j, c, soilgrids_transport=soil_transport
+            ),
             "enrichment.satellite_discovery": handle_enrichment_satellite_discovery,
         },
     )
@@ -255,7 +267,11 @@ def test_worker_drains_all_three_enrichment_jobs_to_succeeded(
             == "phase_08_weather_sync"
         )
         assert by_type["enrichment.soil_baseline"].result is not None
-        assert by_type["enrichment.soil_baseline"].result["next_engine_phase"] == "phase_09"
+        assert (
+            by_type["enrichment.soil_baseline"].result["pipeline_phase"]
+            == "phase_09_soil_baseline"
+        )
+        assert by_type["enrichment.soil_baseline"].result["available_rows"] == 48
         assert by_type["enrichment.satellite_discovery"].result is not None
         assert by_type["enrichment.satellite_discovery"].result["next_engine_phase"] == "phase_10"
 

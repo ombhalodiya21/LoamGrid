@@ -38,6 +38,7 @@ import { ProvenancePopover } from "@/components/epistemic/ProvenancePopover";
 import { FarmProviderStatusStrip } from "./FarmProviderStatusStrip";
 import { ParcelEnrichmentPanel } from "./ParcelEnrichmentPanel";
 import { ParcelWeatherTab } from "@/components/weather/ParcelWeatherTab";
+import { ParcelSoilTab } from "@/components/soil/ParcelSoilTab";
 
 export interface ParcelInspectorDrawerProps {
   parcel: ParcelSummary;
@@ -46,6 +47,7 @@ export interface ParcelInspectorDrawerProps {
   seasonYear: number;
   preferredUnits: PreferredUnitSystem;
   canWriteParcels: boolean;
+  canWriteOperations?: boolean;
   canTriggerAnalysis?: boolean;
   userRole: FarmRole | null;
   onClose: () => void;
@@ -54,6 +56,7 @@ export interface ParcelInspectorDrawerProps {
   onOpenAddSeason: () => void;
   onOpenEditSeason: (season: SeasonSummary) => void;
   onRequestArchiveSeason: (season: SeasonSummary) => void;
+  onSoilSamplesChanged?: () => void;
   showDeepLinkMapButton?: boolean;
 }
 
@@ -150,9 +153,11 @@ function buildGeometryProvenanceEnvelope(parcel: ParcelSummary): ProvenanceEnvel
 export function ParcelInspectorDrawer({
   parcel,
   detail,
+  cropPresets,
   seasonYear,
   preferredUnits,
   canWriteParcels,
+  canWriteOperations,
   canTriggerAnalysis,
   userRole,
   onClose,
@@ -161,6 +166,7 @@ export function ParcelInspectorDrawer({
   onOpenAddSeason,
   onOpenEditSeason,
   onRequestArchiveSeason,
+  onSoilSamplesChanged,
   showDeepLinkMapButton = true,
 }: ParcelInspectorDrawerProps) {
   const tp = useTranslations("parcels");
@@ -172,6 +178,8 @@ export function ParcelInspectorDrawer({
     seasons.find((s) => s.season_year === seasonYear) ?? seasons[0] ?? null;
   const resolvedCanTriggerAnalysis =
     canTriggerAnalysis ?? getFarmPermissions(userRole).canTriggerAnalysis;
+  const resolvedCanWriteOperations =
+    canWriteOperations ?? getFarmPermissions(userRole).canWriteOperations;
   const geometryProvenance = React.useMemo(
     () => buildGeometryProvenanceEnvelope(parcel),
     [parcel],
@@ -235,17 +243,20 @@ export function ParcelInspectorDrawer({
         ) : null}
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="overview" className="px-1.5 text-[11px]">
+          <TabsList className="grid w-full grid-cols-5">
+            <TabsTrigger value="overview" className="px-1 text-[11px]">
               {tp("tabOverview")}
             </TabsTrigger>
-            <TabsTrigger value="seasons" className="px-1.5 text-[11px]">
+            <TabsTrigger value="seasons" className="px-1 text-[11px]">
               {tp("tabSeasons")}
             </TabsTrigger>
-            <TabsTrigger value="weather" className="px-1.5 text-[11px]">
+            <TabsTrigger value="weather" className="px-1 text-[11px]">
               {tp("tabWeather")}
             </TabsTrigger>
-            <TabsTrigger value="readiness" className="px-1.5 text-[11px]">
+            <TabsTrigger value="soil" className="px-1 text-[11px]">
+              {tp("tabSoil")}
+            </TabsTrigger>
+            <TabsTrigger value="readiness" className="px-1 text-[11px]">
               {tp("tabReadiness")}
             </TabsTrigger>
           </TabsList>
@@ -422,6 +433,19 @@ export function ParcelInspectorDrawer({
               preferredUnits={preferredUnits}
               canTriggerAnalysis={resolvedCanTriggerAnalysis}
               onJumpToSeasons={() => setActiveTab("seasons")}
+            />
+          </TabsContent>
+
+          {/* SOIL INTELLIGENCE TAB */}
+          <TabsContent value="soil" className="space-y-3">
+            <ParcelSoilTab
+              parcel={parcel}
+              cropPresets={cropPresets}
+              activeYearSeason={activeYearSeason}
+              preferredUnits={preferredUnits}
+              canTriggerAnalysis={resolvedCanTriggerAnalysis}
+              canWriteOperations={resolvedCanWriteOperations}
+              onSoilSamplesChanged={onSoilSamplesChanged}
             />
           </TabsContent>
 
