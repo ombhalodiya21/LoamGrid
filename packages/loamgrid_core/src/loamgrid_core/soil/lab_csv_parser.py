@@ -28,6 +28,23 @@ OPTIONAL_META_COLUMNS: tuple[str, ...] = (
     "notes",
 )
 
+TEXT_METADATA_COLUMNS: tuple[str, ...] = (
+    "sample_code",
+    *OPTIONAL_META_COLUMNS,
+)
+
+_FORMULA_TRIGGER_CHARS: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
+
+
+def has_csv_formula_injection(raw_value: str | None) -> bool:
+    """Return True if a text metadata value starts with a spreadsheet formula trigger."""
+    if not raw_value:
+        return False
+    if raw_value[0] in _FORMULA_TRIGGER_CHARS:
+        return True
+    stripped_spaces = raw_value.lstrip(" ")
+    return bool(stripped_spaces) and stripped_spaces[0] in _FORMULA_TRIGGER_CHARS
+
 
 @dataclass(frozen=True, slots=True)
 class AnalyteSpec:
@@ -286,6 +303,21 @@ def parse_lab_csv(
             break
 
         row_errors: list[CsvRowError] = []
+
+        for text_col in TEXT_METADATA_COLUMNS:
+            raw_text_val = raw_row.get(text_col)
+            if has_csv_formula_injection(raw_text_val):
+                row_errors.append(
+                    CsvRowError(
+                        row_number=row_idx,
+                        column=text_col,
+                        code="formula_injection",
+                        message=(
+                            f"{text_col} cannot start with spreadsheet formula trigger "
+                            "characters (=, +, -, @, tab, CR)."
+                        ),
+                    )
+                )
 
         sample_code = row.get("sample_code", "")
         if not sample_code:

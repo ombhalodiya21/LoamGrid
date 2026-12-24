@@ -7,6 +7,9 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 SOILGRIDS_METHOD_VERSION = "soilgrids-v2-parse-v1.0"
+# ISRIC SoilGrids v2.0 uncertainty is always (Q0.95 - Q0.05) / Q0.50 * 10 (dimensionless * 10),
+# regardless of the property's d_factor (e.g., bdod and nitrogen use d_factor=100 for values).
+SOILGRIDS_UNCERTAINTY_D_FACTOR = 10.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,7 +178,9 @@ def parse_soilgrids_v2_payload(payload: dict[str, Any]) -> list[ParsedSoilEstima
             raw_q50 = raw_vals.get("Q0.5") if "Q0.5" in raw_vals else raw_vals.get("Q0.50")
             q50_val = _convert_mapped(raw_q50, spec.d_factor)
             q95_val = _convert_mapped(raw_vals.get("Q0.95"), spec.d_factor)
-            unc_val = _convert_mapped(raw_vals.get("uncertainty"), spec.d_factor)
+            unc_val = _convert_mapped(
+                raw_vals.get("uncertainty"), SOILGRIDS_UNCERTAINTY_D_FACTOR
+            )
 
             if mean_val is None:
                 results.append(

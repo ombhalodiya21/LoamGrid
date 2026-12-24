@@ -63,6 +63,7 @@ from loamgrid_core.provenance import (
 from loamgrid_core.soil.lab_csv_parser import (
     ANALYTE_SPECS,
     LAB_CSV_METHOD_VERSION,
+    has_csv_formula_injection,
     parse_lab_csv,
 )
 from loamgrid_core.soil.nutrient_balance import (
@@ -217,6 +218,33 @@ def _check_sample_spatial_proximity(
             if d < min_dist:
                 min_dist = d
     return False, min_dist <= SAMPLE_PROXIMITY_METERS
+
+
+def _validate_sample_text_metadata(
+    *,
+    sample_code: str | None = None,
+    lab_name: str | None = None,
+    lab_report_id: str | None = None,
+    lab_method: str | None = None,
+    notes: str | None = None,
+) -> None:
+    for field_name, val in (
+        ("sample_code", sample_code),
+        ("lab_name", lab_name),
+        ("lab_report_id", lab_report_id),
+        ("lab_method", lab_method),
+        ("notes", notes),
+    ):
+        if has_csv_formula_injection(val):
+            raise AppError(
+                status_code=422,
+                code="invalid_input",
+                message=(
+                    f"{field_name} cannot start with spreadsheet formula trigger "
+                    "characters (=, +, -, @, tab, CR)."
+                ),
+                details={"field": field_name, "reason": "formula_injection"},
+            )
 
 
 def _validate_sample_inputs(
@@ -727,6 +755,13 @@ def create_soil_sample(
     ip_address: str,
 ) -> SoilSampleResponse:
     """Create a geo-tagged laboratory soil sample after PostGIS ST_DWithin validation."""
+    _validate_sample_text_metadata(
+        sample_code=payload.sample_code,
+        lab_name=payload.lab_name,
+        lab_report_id=payload.lab_report_id,
+        lab_method=payload.lab_method,
+        notes=payload.notes,
+    )
     _validate_sample_inputs(
         sampled_at=payload.sampled_at,
         depth_top_cm=payload.depth_top_cm,
@@ -881,6 +916,13 @@ def update_soil_sample(
             )
             for r in existing_results
         ]
+    )
+    _validate_sample_text_metadata(
+        sample_code=payload.sample_code,
+        lab_name=payload.lab_name,
+        lab_report_id=payload.lab_report_id,
+        lab_method=payload.lab_method,
+        notes=payload.notes,
     )
     _validate_sample_inputs(
         sampled_at=new_sampled_at,
@@ -1243,6 +1285,16 @@ def get_parcel_soil_comparison(
             lab_in_sg_unit = round(lab_row.measured_value * scale_to_sg_unit, 4)
             sg_mean = sg_item.mean_value if sg_item is not None else None
             delta = round(lab_in_sg_unit - sg_mean, 4) if sg_mean is not None else None
+            if sg_prop == SoilPropertyCode.SOC:
+                conversion_note = (
+                    "Lab organic_carbon_pct (%) scaled by * 10.0 to match SoilGrids soc (g/kg) "
+                    "(equivalently SoilGrids soc g/kg / 10.0 = %); raw tables remain unblended."
+                )
+            else:
+                conversion_note = (
+                    f"Direct 1:1 comparison in {spec.conventional_unit} without unit scaling; "
+                    "raw tables remain unblended."
+                )
 
             deltas.append(
                 DepthAlignedDeltaItem(
@@ -1250,6 +1302,8 @@ def get_parcel_soil_comparison(
                     analyte_code=lab_analyte,
                     property_label=spec.label,
                     unit=spec.conventional_unit,
+                    comparison_unit=spec.conventional_unit,
+                    conversion_note=conversion_note,
                     sample_id=sample.id,
                     sample_code=sample.sample_code,
                     sampled_at=sample.sampled_at,

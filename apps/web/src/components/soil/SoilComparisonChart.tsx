@@ -215,6 +215,11 @@ export function SoilComparisonChart({
                         </div>
                       </div>
                     </div>
+                    {delta.conversion_note ? (
+                      <div className="mt-2 border-t border-(--lg-border) pt-1.5 text-[10px] leading-relaxed text-(--lg-ink-muted)">
+                        {delta.conversion_note}
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}

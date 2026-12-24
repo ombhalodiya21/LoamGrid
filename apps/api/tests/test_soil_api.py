@@ -264,8 +264,15 @@ def test_soil_separation_proximity_csv_import_nutrient_balance_and_bola(
     assert comp["measured_lab_samples"]["provenance"]["epistemic_badge"] == "MEASURED"
     soc_delta = next(d for d in comp["depth_aligned_deltas"] if d["property_code"] == "soc")
     assert soc_delta["unit"] == "g/kg"
+    assert soc_delta["comparison_unit"] == "g/kg"
+    assert "organic_carbon_pct" in soc_delta["conversion_note"]
+    assert "10.0" in soc_delta["conversion_note"]
     assert soc_delta["lab_measured_value"] == 11.5  # 1.15% * 10 = 11.5 g/kg
     assert soc_delta["matched_soilgrids_depth_label"] == "5-15cm"
+
+    ph_delta = next(d for d in comp["depth_aligned_deltas"] if d["property_code"] == "phh2o")
+    assert ph_delta["comparison_unit"] == "pH"
+    assert "1:1" in ph_delta["conversion_note"]
 
     # 5. CSV template download
     tpl_resp = client.get("/api/v1/soil/lab-csv-template", headers=_headers(researcher_token))
@@ -415,3 +422,146 @@ def test_soil_separation_proximity_csv_import_nutrient_balance_and_bola(
     )
     assert del_resp.status_code == 200
     assert del_resp.json()["archived"] is True
+
+
+def test_soil_proximity_35m_vs_80m_dry_run_formula_guard_and_archived_code_reuse(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    client, session_factory, _email_adapter, settings = test_context
+    _, admin_token = _create_user(
+        session_factory, settings, email="soil-hardening@example.org", display_name="Auditor"
+    )
+
+    farm_id = client.post(
+        "/api/v1/farms",
+        headers=_headers(admin_token),
+        json={"name": "Spatial Audit Farm", "country_code": "IN", "timezone": "Asia/Kolkata"},
+    ).json()["id"]
+
+    parcel_id = client.post(
+        f"/api/v1/farms/{farm_id}/parcels",
+        headers=_headers(admin_token),
+        json={"name": "Boundary Test Block", "boundary": SAMPLE_POLYGON},
+    ).json()["id"]
+
+    # 1. Inside polygon -> 201 with within_parcel_boundary = True
+    inside_resp = client.post(
+        f"/api/v1/parcels/{parcel_id}/soil/samples",
+        headers=_headers(admin_token),
+        json={
+            "sample_code": "S-2026-01",
+            "longitude": 70.805,
+            "latitude": 22.305,
+            "sampled_at": "2026-03-10",
+            "depth_top_cm": 0,
+            "depth_bottom_cm": 15,
+            "results": [{"analyte_code": "ph", "measured_value": 7.2}],
+        },
+    )
+    assert inside_resp.status_code == 201
+    assert inside_resp.json()["data"]["within_parcel_boundary"] is True
+    first_id = inside_resp.json()["data"]["id"]
+
+    # 2. ~35 m north of northern edge (lat=22.310 + 0.000315 ~= +35.1 m) -> 201 within drift buffer
+    drift_resp = client.post(
+        f"/api/v1/parcels/{parcel_id}/soil/samples",
+        headers=_headers(admin_token),
+        json={
+            "sample_code": "S-35M-01",
+            "longitude": 70.805,
+            "latitude": 22.310315,
+            "sampled_at": "2026-03-10",
+            "depth_top_cm": 0,
+            "depth_bottom_cm": 15,
+            "results": [{"analyte_code": "ph", "measured_value": 7.3}],
+        },
+    )
+    assert drift_resp.status_code == 201
+    assert drift_resp.json()["data"]["within_parcel_boundary"] is False
+
+    # 3. ~80 m north of northern edge (lat=22.310 + 0.00072 ~= +80.2 m) -> 422 invalid_input
+    far_resp = client.post(
+        f"/api/v1/parcels/{parcel_id}/soil/samples",
+        headers=_headers(admin_token),
+        json={
+            "sample_code": "S-80M-01",
+            "longitude": 70.805,
+            "latitude": 22.31072,
+            "sampled_at": "2026-03-10",
+            "depth_top_cm": 0,
+            "depth_bottom_cm": 15,
+            "results": [{"analyte_code": "ph", "measured_value": 7.3}],
+        },
+    )
+    assert far_resp.status_code == 422
+    assert far_resp.json()["error"]["code"] == "invalid_input"
+    assert far_resp.json()["error"]["details"]["reason"] == "sample_point_outside_parcel"
+
+    # 4. Formula-injection attempt via POST /soil/samples -> 422 invalid_input
+    formula_post = client.post(
+        f"/api/v1/parcels/{parcel_id}/soil/samples",
+        headers=_headers(admin_token),
+        json={
+            "sample_code": "=CMD|'/C calc'!A0",
+            "longitude": 70.805,
+            "latitude": 22.305,
+            "sampled_at": "2026-03-10",
+            "depth_top_cm": 0,
+            "depth_bottom_cm": 15,
+            "results": [{"analyte_code": "ph", "measured_value": 7.2}],
+        },
+    )
+    assert formula_post.status_code == 422
+    assert formula_post.json()["error"]["details"]["reason"] == "formula_injection"
+
+    # 5. dry_run=True on valid CSV performs zero DB writes; all_or_nothing=True rolls back on 80m row
+    valid_csv = (
+        "sample_code,sampled_at,longitude,latitude,depth_top_cm,depth_bottom_cm,ph\n"
+        "DRY-01,2026-03-11,70.805,22.305,0,15,7.4\n"
+    )
+    dry_valid_resp = client.post(
+        f"/api/v1/parcels/{parcel_id}/soil/samples/import-csv",
+        headers=_headers(admin_token),
+        json={"csv_text": valid_csv, "dry_run": True, "all_or_nothing": True},
+    )
+    assert dry_valid_resp.status_code == 200
+    assert dry_valid_resp.json()["data"]["valid_count"] == 1
+    assert dry_valid_resp.json()["data"]["imported_count"] == 0
+
+    mixed_spatial_csv = (
+        "sample_code,sampled_at,longitude,latitude,depth_top_cm,depth_bottom_cm,ph\n"
+        "MIX-OK,2026-03-11,70.805,22.305,0,15,7.4\n"
+        "MIX-FAR,2026-03-11,70.805,22.31072,0,15,7.4\n"
+    )
+    mixed_resp = client.post(
+        f"/api/v1/parcels/{parcel_id}/soil/samples/import-csv",
+        headers=_headers(admin_token),
+        json={"csv_text": mixed_spatial_csv, "dry_run": False, "all_or_nothing": True},
+    )
+    assert mixed_resp.status_code == 200
+    assert mixed_resp.json()["data"]["imported_count"] == 0
+    assert any(
+        e["code"] == "sample_point_outside_parcel" and e["row_number"] == 3
+        for e in mixed_resp.json()["data"]["errors"]
+    )
+
+    # 6. Soft-archive S-2026-01 -> re-uploading S-2026-01 succeeds cleanly (partial unique index ignores archived)
+    archive_resp = client.delete(
+        f"/api/v1/soil/samples/{first_id}",
+        headers=_headers(admin_token),
+    )
+    assert archive_resp.status_code == 200
+    assert archive_resp.json()["archived"] is True
+
+    reupload_csv = (
+        "sample_code,sampled_at,longitude,latitude,depth_top_cm,depth_bottom_cm,ph\n"
+        "S-2026-01,2026-03-15,70.805,22.305,0,15,7.5\n"
+    )
+    reupload_resp = client.post(
+        f"/api/v1/parcels/{parcel_id}/soil/samples/import-csv",
+        headers=_headers(admin_token),
+        json={"csv_text": reupload_csv, "dry_run": False, "all_or_nothing": True},
+    )
+    assert reupload_resp.status_code == 200
+    assert reupload_resp.json()["data"]["imported_count"] == 1
+    assert reupload_resp.json()["data"]["errors"] == []

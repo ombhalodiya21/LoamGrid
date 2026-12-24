@@ -21,6 +21,11 @@ import { SoilLabSamplesPanel } from "@/components/soil/SoilLabSamplesPanel";
 import { SoilLabCsvImportDialog } from "@/components/soil/SoilLabCsvImportDialog";
 import { NutrientBalanceCard } from "@/components/soil/NutrientBalanceCard";
 import { apiClient } from "@/lib/api/client";
+import {
+  MAP_LAYER_ORDER,
+  enforceMapLayerOrder,
+  type MapLayerOrderingTarget,
+} from "@/lib/map/cartography";
 
 const PARCEL_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const FARM_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
@@ -289,6 +294,8 @@ const SAMPLE_COMPARISON: SoilComparisonResponse = {
       analyte_code: "ph",
       property_label: "Soil pH (H2O)",
       unit: "pH",
+      comparison_unit: "pH",
+      conversion_note: "Direct 1:1 comparison in pH without unit scaling; raw tables remain unblended.",
       sample_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       sample_code: "LAB-01",
       sampled_at: "2026-03-15",
@@ -564,5 +571,137 @@ describe("Soil Intelligence UI panels", () => {
     expect(await screen.findByText(/Nitrogen-fixing legume/i)).toBeInTheDocument();
     expect(screen.getByText("180.0 kg/ha")).toBeInTheDocument();
     expect(screen.getByText("-180.0 kg/ha")).toBeInTheDocument();
+  });
+
+  it("pre-fills Add lab sample coordinates from parcel.label_point rather than centroid on L-shaped parcels", async () => {
+    const user = userEvent.setup();
+    const lShapedParcel: ParcelSummary = {
+      ...SAMPLE_PARCEL,
+      centroid: { lon: 70.81234, lat: 22.31234 },
+      label_point: { longitude: 70.8025, latitude: 22.3025 },
+    };
+
+    renderWithIntl(
+      <SoilLabSamplesPanel
+        parcel={lShapedParcel}
+        samplesResponse={SAMPLE_LAB_LIST}
+        canWriteOperations={true}
+        onSamplesUpdated={vi.fn()}
+        onOpenCsvImport={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Add lab sample/i }));
+    const lonInput = (await screen.findByLabelText(/Longitude/i)) as HTMLInputElement;
+    const latInput = (await screen.findByLabelText(/Latitude/i)) as HTMLInputElement;
+    expect(lonInput.value).toBe("70.8025");
+    expect(latInput.value).toBe("22.3025");
+  });
+
+  it("converts Imperial NutrientBalanceCard inputs to SI on API POST and formats output in lb/ac and lb", async () => {
+    const user = userEvent.setup();
+    const nbImperialResponse: NutrientBalanceResponse = {
+      data: {
+        parcel_id: PARCEL_ID,
+        status: "computed",
+        crop_slug: "winter_wheat",
+        crop_name: "Winter Wheat",
+        harvested_part: "grain",
+        nitrogen_fixing: false,
+        target_yield_t_ha: 4.483,
+        area_ha: 4.2,
+        lines: [
+          {
+            nutrient: "N",
+            removal_coeff_kg_per_tonne: 21.0,
+            crop_removal_kg_ha: 94.15,
+            crop_removal_parcel_kg: 395.43,
+            applied_kg_ha: 112.09,
+            applied_parcel_kg: 470.78,
+            net_balance_kg_ha: 17.94,
+            net_balance_parcel_kg: 75.35,
+          },
+        ],
+        missing_inputs: [],
+      },
+      provenance: makeSoilProvenance({
+        epistemic_badge: "ESTIMATED",
+        source_citation: "IPNI & FAO Bulletin 16",
+      }),
+    };
+
+    const postSpy = vi
+      .spyOn(apiClient, "POST")
+      .mockResolvedValueOnce({ data: nbImperialResponse, response: new Response(null, { status: 200 }) } as never);
+
+    renderWithIntl(
+      <NutrientBalanceCard
+        parcel={SAMPLE_PARCEL}
+        cropPresets={SAMPLE_PRESETS}
+        activeYearSeason={null}
+        preferredUnits="imperial"
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText(/Crop preset/i), "winter_wheat");
+    await user.type(screen.getByLabelText(/Target yield \(tons\/ac\)/i), "2");
+    await user.type(screen.getByLabelText(/Applied N \(lb\/ac\)/i), "100");
+    await user.click(screen.getByRole("button", { name: /Calculate balance/i }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledTimes(1);
+    });
+    const callBody = postSpy.mock.calls[0]![1] as {
+      body: { target_yield_t_ha: number; applied_n_kg_ha: number };
+    };
+    expect(callBody.body.target_yield_t_ha).toBeCloseTo(4.4834, 3);
+    expect(callBody.body.applied_n_kg_ha).toBeCloseTo(112.085, 2);
+
+    expect(await screen.findByText(/100\.0 lb\/ac/)).toBeInTheDocument();
+    expect(screen.getByText(/\+16\.0 lb\/ac/)).toBeInTheDocument();
+    expect(screen.getByText(/\+166 lb/)).toBeInTheDocument();
+  });
+
+  it("locks deterministic MapLibre layer z-order constants with spectral slot above basemap", () => {
+    expect([...MAP_LAYER_ORDER]).toEqual([
+      "basemap",
+      "spectral-overlay-slot",
+      "parcel-fills",
+      "parcel-outlines",
+      "farm-features",
+      "soil-sample-pins",
+      "parcel-labels",
+      "terra-draw",
+    ]);
+
+    const layerOrder = [
+      "lg-satellite-bg",
+      "lg-satellite-raster",
+      "lg-parcels-labels-name",
+      "lg-soil-samples-pin",
+      "lg-features-point-ring",
+      "lg-parcels-border",
+      "lg-parcels-fill",
+      "td-polygon",
+    ];
+    const mockMap: MapLayerOrderingTarget = {
+      getStyle: () => ({ layers: layerOrder.map((id) => ({ id })) }),
+      getLayer: (id) => (layerOrder.includes(id) ? { id } : undefined),
+      moveLayer: (id) => {
+        const idx = layerOrder.indexOf(id);
+        if (idx !== -1) {
+          layerOrder.splice(idx, 1);
+          layerOrder.push(id);
+        }
+      },
+    };
+
+    enforceMapLayerOrder(mockMap);
+    expect(layerOrder.indexOf("lg-satellite-raster")).toBeLessThan(layerOrder.indexOf("lg-parcels-fill"));
+    expect(layerOrder.indexOf("lg-parcels-fill")).toBeLessThan(layerOrder.indexOf("lg-parcels-border"));
+    expect(layerOrder.indexOf("lg-parcels-border")).toBeLessThan(layerOrder.indexOf("lg-features-point-ring"));
+    expect(layerOrder.indexOf("lg-features-point-ring")).toBeLessThan(layerOrder.indexOf("lg-soil-samples-pin"));
+    expect(layerOrder.indexOf("lg-soil-samples-pin")).toBeLessThan(layerOrder.indexOf("lg-parcels-labels-name"));
+    expect(layerOrder.indexOf("lg-parcels-labels-name")).toBeLessThan(layerOrder.indexOf("td-polygon"));
   });
 });

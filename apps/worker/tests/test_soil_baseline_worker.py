@@ -209,6 +209,32 @@ def test_soil_baseline_worker_upserts_48_rows_and_deduplicates_spatial_cell(
         nonlocal call_count
         call_count += 1
         assert "rest.isric.org/soilgrids/v2.0/properties/query" in str(request.url)
+        # Single HTTP GET must bundle all 8 properties and all 6 depths
+        assert set(request.url.params.get_list("property")) == {
+            "phh2o",
+            "soc",
+            "nitrogen",
+            "clay",
+            "sand",
+            "silt",
+            "bdod",
+            "cec",
+        }
+        assert set(request.url.params.get_list("depth")) == {
+            "0-5cm",
+            "5-15cm",
+            "15-30cm",
+            "30-60cm",
+            "60-100cm",
+            "100-200cm",
+        }
+        assert set(request.url.params.get_list("value")) == {
+            "mean",
+            "Q0.05",
+            "Q0.5",
+            "Q0.95",
+            "uncertainty",
+        }
         return httpx.Response(200, json=fixture_payload)
 
     transport = httpx.MockTransport(_handler)

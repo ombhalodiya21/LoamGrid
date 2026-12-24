@@ -100,3 +100,83 @@ export const MAP_ZOOM_THRESHOLDS = {
   nameOnlyMaxZoom: 14,
   detailMinZoom: 14,
 } as const;
+
+/**
+ * Locked deterministic MapLibre layer z-order (bottom to top):
+ * basemap < spectral-overlay-slot (Phase 10) < parcel-fills < parcel-outlines
+ * < farm-features < soil-sample-pins < parcel-labels < terra-draw.
+ */
+export const MAP_LAYER_ORDER = [
+  "basemap",
+  "spectral-overlay-slot",
+  "parcel-fills",
+  "parcel-outlines",
+  "farm-features",
+  "soil-sample-pins",
+  "parcel-labels",
+  "terra-draw",
+] as const;
+
+export type MapLayerSlot = (typeof MAP_LAYER_ORDER)[number];
+
+export const MAP_LAYER_SLOT_IDS: Record<MapLayerSlot, readonly string[]> = {
+  basemap: ["lg-satellite-bg", "lg-satellite-raster"],
+  "spectral-overlay-slot": ["lg-spectral-overlay-raster"],
+  "parcel-fills": ["lg-parcels-fill"],
+  "parcel-outlines": [
+    "lg-parcels-casing",
+    "lg-parcels-border",
+    "lg-parcels-selected-halo",
+    "lg-parcels-selected-stroke",
+  ],
+  "farm-features": [
+    "lg-features-polygon-fill",
+    "lg-features-line-casing",
+    "lg-features-line",
+    "lg-features-point-ring",
+    "lg-features-point-dot",
+  ],
+  "soil-sample-pins": ["lg-soil-samples-pin", "lg-soil-samples-core"],
+  "parcel-labels": ["lg-parcels-labels-name", "lg-parcels-labels-detail"],
+  "terra-draw": [],
+};
+
+export interface MapLayerOrderingTarget {
+  getStyle: () => { layers?: Array<{ id: string }> } | undefined;
+  getLayer: (id: string) => unknown;
+  moveLayer: (id: string, beforeId?: string) => void;
+}
+
+/** Return the bottom-most existing overlay layer ID so basemap layers insert underneath it. */
+export function getFirstOverlayLayerId(map: Pick<MapLayerOrderingTarget, "getLayer">): string | undefined {
+  for (const slot of MAP_LAYER_ORDER) {
+    if (slot === "basemap") continue;
+    for (const id of MAP_LAYER_SLOT_IDS[slot]) {
+      if (map.getLayer(id)) {
+        return id;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Enforce deterministic MapLibre z-order across basemap toggles, data syncs, and Terra Draw. */
+export function enforceMapLayerOrder(map: MapLayerOrderingTarget): void {
+  for (const slot of MAP_LAYER_ORDER) {
+    if (slot === "basemap") continue;
+    if (slot === "terra-draw") {
+      const styleLayers = map.getStyle()?.layers ?? [];
+      for (const layer of styleLayers) {
+        if (layer.id.startsWith("td-") && map.getLayer(layer.id)) {
+          map.moveLayer(layer.id);
+        }
+      }
+      continue;
+    }
+    for (const id of MAP_LAYER_SLOT_IDS[slot]) {
+      if (map.getLayer(id)) {
+        map.moveLayer(id);
+      }
+    }
+  }
+}

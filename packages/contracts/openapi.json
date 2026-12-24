@@ -1643,6 +1643,14 @@
           "analyte_code": {
             "$ref": "#/components/schemas/SoilAnalyteCode"
           },
+          "comparison_unit": {
+            "title": "Comparison Unit",
+            "type": "string"
+          },
+          "conversion_note": {
+            "title": "Conversion Note",
+            "type": "string"
+          },
           "delta_measured_minus_estimated": {
             "anyOf": [
               {
@@ -1729,6 +1737,8 @@
           "analyte_code",
           "property_label",
           "unit",
+          "comparison_unit",
+          "conversion_note",
           "sample_id",
           "sample_code",
           "sampled_at",
