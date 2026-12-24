@@ -127,6 +127,26 @@ export function ParcelEnrichmentPanel({
           });
         }
       }
+      if (
+        def.jobType === "enrichment.soil_baseline" &&
+        job.result &&
+        typeof job.result === "object"
+      ) {
+        const res = job.result as Record<string, unknown>;
+        const availCount =
+          typeof res.available_rows === "number" ? res.available_rows : null;
+        const maskedCount =
+          typeof res.unavailable_masked_rows === "number" ? res.unavailable_masked_rows : 0;
+        if (res.is_stale_cache === true && availCount !== null) {
+          return te("statusSoilSyncedStale", { available: availCount });
+        }
+        if (availCount !== null) {
+          return te("statusSoilSynced", {
+            available: availCount,
+            masked: maskedCount,
+          });
+        }
+      }
       return te(def.readyKey);
     }
     const code = job.error_code ?? "unknown";

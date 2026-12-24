@@ -16,6 +16,7 @@ from loamgrid_api.errors import AppError
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm, FarmMembership
 from loamgrid_core.models.parcels import FarmFeature, Parcel, Season
+from loamgrid_core.models.soil import SoilSample
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +44,17 @@ class AuthorizedSeasonContext:
     """Verified crop season, parent parcel, farm, active membership, and user."""
 
     season: Season
+    parcel: Parcel
+    farm: Farm
+    membership: FarmMembership
+    user: User
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizedSoilSampleContext:
+    """Verified physical soil sample, parent parcel, farm, active membership, and user."""
+
+    sample: SoilSample
     parcel: Parcel
     farm: Farm
     membership: FarmMembership
@@ -116,6 +128,34 @@ def require_season_permission(
         farm, membership = authorize_farm_access(session, user.id, parcel.farm_id, permission)
         return AuthorizedSeasonContext(
             season=season,
+            parcel=parcel,
+            farm=farm,
+            membership=membership,
+            user=user,
+        )
+
+    return _dependency
+
+
+def require_soil_sample_permission(
+    permission: FarmPermission,
+) -> Callable[..., AuthorizedSoilSampleContext]:
+    """Resolve soil sample & parent parcel, verify non-archived, and enforce farm BOLA permission."""
+
+    def _dependency(
+        sample_id: uuid.UUID,
+        user: User = Depends(require_verified_user),
+        session: Session = Depends(get_db_session),
+    ) -> AuthorizedSoilSampleContext:
+        sample = session.get(SoilSample, sample_id)
+        if sample is None or sample.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Soil sample not found.")
+        parcel = session.get(Parcel, sample.parcel_id)
+        if parcel is None or parcel.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Parcel not found.")
+        farm, membership = authorize_farm_access(session, user.id, parcel.farm_id, permission)
+        return AuthorizedSoilSampleContext(
+            sample=sample,
             parcel=parcel,
             farm=farm,
             membership=membership,

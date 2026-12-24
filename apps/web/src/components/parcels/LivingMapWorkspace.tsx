@@ -22,6 +22,7 @@ import {
   type ParcelDetailResponse,
   type ParcelSummary,
   type SeasonSummary,
+  type SoilSampleItem,
 } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useFarms } from "@/lib/workspace/farm-context";
@@ -292,6 +293,10 @@ function LivingMapWorkspaceInner({
   const [selectedFeatureId, setSelectedFeatureId] = React.useState<string | null>(null);
   const [selectedParcelDetail, setSelectedParcelDetail] =
     React.useState<ParcelDetailResponse | null>(null);
+  const [soilSamplesState, setSoilSamplesState] = React.useState<{
+    parcelId: string;
+    items: SoilSampleItem[];
+  } | null>(null);
   const [focusRequestKey, setFocusRequestKey] = React.useState(0);
 
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(defaultSidebarCollapsed);
@@ -412,6 +417,19 @@ function LivingMapWorkspaceInner({
     [seasonYear],
   );
 
+  const loadSoilSamples = React.useCallback(async (parcelId: string) => {
+    try {
+      const res = await apiClient.GET("/api/v1/parcels/{parcel_id}/soil/samples", {
+        params: { path: { parcel_id: parcelId }, query: { limit: 100, offset: 0 } },
+      });
+      if (res.data?.data?.items) {
+        setSoilSamplesState({ parcelId, items: res.data.data.items });
+      }
+    } catch {
+      // Non-blocking background soil sample pin sync.
+    }
+  }, []);
+
   React.useEffect(() => {
     if (!selectedParcelId) return;
     let cancelled = false;
@@ -423,11 +441,30 @@ function LivingMapWorkspaceInner({
         if (!cancelled && res.data) {
           setSelectedParcelDetail(res.data);
         }
-      });
+      })
+      .catch(() => null);
+    void apiClient
+      .GET("/api/v1/parcels/{parcel_id}/soil/samples", {
+        params: { path: { parcel_id: selectedParcelId }, query: { limit: 100, offset: 0 } },
+      })
+      .then((res) => {
+        if (!cancelled && res.data?.data?.items) {
+          setSoilSamplesState({
+            parcelId: selectedParcelId,
+            items: res.data.data.items,
+          });
+        }
+      })
+      .catch(() => null);
     return () => {
       cancelled = true;
     };
   }, [selectedParcelId, seasonYear]);
+
+  const selectedParcelSoilSamples =
+    selectedParcelId && soilSamplesState?.parcelId === selectedParcelId
+      ? soilSamplesState.items
+      : [];
 
   const effectiveSelectedDetail =
     selectedParcelId && selectedParcelDetail?.parcel.id === selectedParcelId
@@ -719,6 +756,7 @@ function LivingMapWorkspaceInner({
                 farm={farm}
                 parcels={parcels}
                 features={features}
+                soilSamples={selectedParcelSoilSamples}
                 selectedParcelId={selectedParcelId}
                 selectedFeatureId={selectedFeatureId}
                 drawMode={drawMode}
@@ -767,8 +805,14 @@ function LivingMapWorkspaceInner({
                   seasonYear={seasonYear}
                   preferredUnits={preferredUnits}
                   canWriteParcels={permissions.canWriteParcels}
+                  canWriteOperations={permissions.canWriteOperations}
                   canTriggerAnalysis={permissions.canTriggerAnalysis}
                   userRole={farm.my_role}
+                  onSoilSamplesChanged={() => {
+                    if (selectedParcel) {
+                      void loadSoilSamples(selectedParcel.id);
+                    }
+                  }}
                   onClose={() => setSelectedParcelId(null)}
                   onStartEditBoundary={(pid) => {
                     setEditingParcelId(pid);
@@ -832,6 +876,7 @@ function LivingMapWorkspaceInner({
                     seasonYear={seasonYear}
                     preferredUnits={preferredUnits}
                     canWriteParcels={permissions.canWriteParcels}
+                    canWriteOperations={permissions.canWriteOperations}
                     canTriggerAnalysis={permissions.canTriggerAnalysis}
                     userRole={farm.my_role}
                     onClose={() => setSelectedParcelId(null)}
@@ -850,6 +895,11 @@ function LivingMapWorkspaceInner({
                       setSeasonDialogOpen(true);
                     }}
                     onRequestArchiveSeason={(season) => setArchivingSeason(season)}
+                    onSoilSamplesChanged={() => {
+                      if (selectedParcel) {
+                        void loadSoilSamples(selectedParcel.id);
+                      }
+                    }}
                     showDeepLinkMapButton={showDeepLinkMapButton}
                   />
                 ) : (

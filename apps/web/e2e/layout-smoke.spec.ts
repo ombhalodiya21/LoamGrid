@@ -1101,6 +1101,77 @@ for (const vp of VIEWPORTS) {
           }),
         });
       });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/soil/samples*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              items: [],
+              total: 0,
+              limit: 100,
+              offset: 0,
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              data_kind: "lab_measured",
+              epistemic_badge: "UNAVAILABLE",
+              spatial_resolution_m: null,
+              resampling_method: null,
+            },
+          }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/soil/comparison*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            modeled_baseline: {
+              data: {
+                parcel_id: smokeParcelId,
+                provider: "soilgrids",
+                provider_version: "v2.0",
+                spatial_cell_key: null,
+                query_lon: null,
+                query_lat: null,
+                spatial_resolution_m: 250,
+                status: "not_synced",
+                inferred_topsoil_texture: null,
+                is_stale_cache: false,
+                latest_job_status: null,
+                latest_job_error_code: null,
+                properties: [],
+              },
+              provenance: {
+                ...smokeWeatherProv,
+                data_kind: "global_model",
+                epistemic_badge: "UNAVAILABLE",
+                spatial_resolution_m: 250,
+                resampling_method: null,
+              },
+            },
+            measured_lab_samples: {
+              data: {
+                parcel_id: smokeParcelId,
+                items: [],
+                total: 0,
+                limit: 100,
+                offset: 0,
+              },
+              provenance: {
+                ...smokeWeatherProv,
+                data_kind: "lab_measured",
+                epistemic_badge: "UNAVAILABLE",
+                spatial_resolution_m: null,
+                resampling_method: null,
+              },
+            },
+            depth_aligned_deltas: [],
+          }),
+        });
+      });
       await page.route(`**/api/v1/parcels/${smokeParcelId}/disease-screening*`, async (route) => {
         await route.fulfill({
           status: 200,

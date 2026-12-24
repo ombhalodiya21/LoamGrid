@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { FarmFeatureSummary, FarmSummary, ParcelSummary } from "@/lib/api/client";
+import type { FarmFeatureSummary, FarmSummary, ParcelSummary, SoilSampleItem } from "@/lib/api/client";
 import {
   ensureCompositeSatelliteLayers,
   ensurePmtilesProtocol,
@@ -64,6 +64,7 @@ export interface FarmLivingMapProps {
   farm: FarmSummary;
   parcels: ParcelSummary[];
   features: FarmFeatureSummary[];
+  soilSamples?: SoilSampleItem[];
   selectedParcelId: string | null;
   selectedFeatureId: string | null;
   drawMode: MapDrawMode;
@@ -94,6 +95,7 @@ interface HoverTooltipState {
 const PARCEL_SOURCE_ID = "lg-parcels-source";
 const PARCEL_LABELS_SOURCE_ID = "lg-parcels-labels-source";
 const FEATURE_SOURCE_ID = "lg-features-source";
+const SOIL_SAMPLES_SOURCE_ID = "lg-soil-samples-source";
 
 function buildParcelsFeatureCollection(
   parcels: ParcelSummary[],
@@ -202,6 +204,27 @@ function buildFeaturesFeatureCollection(
   };
 }
 
+function buildSoilSamplesFeatureCollection(
+  samples: SoilSampleItem[],
+): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: "FeatureCollection",
+    features: samples.map((sample) => ({
+      type: "Feature",
+      id: sample.id,
+      properties: {
+        id: sample.id,
+        sampleCode: sample.sample_code,
+        depthLabel: `${sample.depth_top_cm}-${sample.depth_bottom_cm}cm`,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [sample.longitude, sample.latitude],
+      },
+    })),
+  };
+}
+
 function computeCollectionBounds(
   parcels: ParcelSummary[],
   features: FarmFeatureSummary[],
@@ -267,6 +290,7 @@ export function FarmLivingMap({
   farm,
   parcels,
   features,
+  soilSamples = [],
   selectedParcelId,
   selectedFeatureId,
   drawMode,
@@ -298,6 +322,7 @@ export function FarmLivingMap({
   const [showParcelsLayer, setShowParcelsLayer] = React.useState(true);
   const [showFeaturesLayer, setShowFeaturesLayer] = React.useState(true);
   const [showLabelsLayer, setShowLabelsLayer] = React.useState(true);
+  const [showSoilSamplesLayer, setShowSoilSamplesLayer] = React.useState(true);
   const [mapReady, setMapReady] = React.useState(false);
   const [webglUnavailable, setWebglUnavailable] = React.useState(false);
   const [contextLost, setContextLost] = React.useState(false);
@@ -315,6 +340,7 @@ export function FarmLivingMap({
   const latestDataRef = React.useRef({
     parcels,
     features,
+    soilSamples,
     preferredUnits,
     editingParcelId,
     selectedParcelId,
@@ -323,6 +349,7 @@ export function FarmLivingMap({
     showParcelsLayer,
     showFeaturesLayer,
     showLabelsLayer,
+    showSoilSamplesLayer,
     fallbackCropText: tm("tooltipCropFallback"),
   });
 
@@ -337,6 +364,7 @@ export function FarmLivingMap({
     latestDataRef.current = {
       parcels,
       features,
+      soilSamples,
       preferredUnits,
       editingParcelId,
       selectedParcelId,
@@ -345,6 +373,7 @@ export function FarmLivingMap({
       showParcelsLayer,
       showFeaturesLayer,
       showLabelsLayer,
+      showSoilSamplesLayer,
       fallbackCropText: tm("tooltipCropFallback"),
     };
   });
@@ -371,6 +400,7 @@ export function FarmLivingMap({
       data.fallbackCropText,
     );
     const featureFC = buildFeaturesFeatureCollection(data.features);
+    const soilSamplesFC = buildSoilSamplesFeatureCollection(data.soilSamples);
 
     const existingParcelSrc = map.getSource(PARCEL_SOURCE_ID) as
       | maplibregl.GeoJSONSource
@@ -407,6 +437,19 @@ export function FarmLivingMap({
       map.addSource(FEATURE_SOURCE_ID, {
         type: "geojson",
         data: featureFC,
+        promoteId: "id",
+      });
+    }
+
+    const existingSoilSrc = map.getSource(SOIL_SAMPLES_SOURCE_ID) as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (existingSoilSrc) {
+      existingSoilSrc.setData(soilSamplesFC);
+    } else {
+      map.addSource(SOIL_SAMPLES_SOURCE_ID, {
+        type: "geojson",
+        data: soilSamplesFC,
         promoteId: "id",
       });
     }
@@ -673,6 +716,37 @@ export function FarmLivingMap({
     ]) {
       if (map.getLayer(layerId)) {
         map.setLayoutProperty(layerId, "visibility", featureVisibility);
+      }
+    }
+
+    if (!map.getLayer("lg-soil-samples-pin")) {
+      map.addLayer({
+        id: "lg-soil-samples-pin",
+        type: "circle",
+        source: SOIL_SAMPLES_SOURCE_ID,
+        paint: {
+          "circle-radius": 10,
+          "circle-color": "#FFFFFF",
+          "circle-stroke-width": 2.5,
+          "circle-stroke-color": "#155734",
+        },
+      });
+    }
+    if (!map.getLayer("lg-soil-samples-core")) {
+      map.addLayer({
+        id: "lg-soil-samples-core",
+        type: "circle",
+        source: SOIL_SAMPLES_SOURCE_ID,
+        paint: {
+          "circle-radius": 3.5,
+          "circle-color": "#155734",
+        },
+      });
+    }
+    const soilVisibility = data.showSoilSamplesLayer ? "visible" : "none";
+    for (const layerId of ["lg-soil-samples-pin", "lg-soil-samples-core"]) {
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, "visibility", soilVisibility);
       }
     }
   }, []);
@@ -1046,12 +1120,14 @@ export function FarmLivingMap({
   }, [
     parcels,
     features,
+    soilSamples,
     selectedParcelId,
     selectedFeatureId,
     preferredUnits,
     showParcelsLayer,
     showFeaturesLayer,
     showLabelsLayer,
+    showSoilSamplesLayer,
     basemap,
     drawMode,
     editingParcelId,
@@ -1365,6 +1441,15 @@ export function FarmLivingMap({
                   checked={showLabelsLayer}
                   onChange={(e) => setShowLabelsLayer(e.target.checked)}
                   disabled={!showParcelsLayer}
+                  className="h-4 w-4 accent-(--lg-pine)"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center justify-between gap-2 py-1">
+                <span className="text-(--lg-ink-secondary)">{tm("layerSoilSamples")}</span>
+                <input
+                  type="checkbox"
+                  checked={showSoilSamplesLayer}
+                  onChange={(e) => setShowSoilSamplesLayer(e.target.checked)}
                   className="h-4 w-4 accent-(--lg-pine)"
                 />
               </label>

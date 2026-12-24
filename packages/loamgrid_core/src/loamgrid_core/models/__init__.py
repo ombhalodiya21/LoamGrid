@@ -42,6 +42,15 @@ from loamgrid_core.models.parcels import (
     Season,
     SeasonStatus,
 )
+from loamgrid_core.models.soil import (
+    SoilAnalyteCode,
+    SoilDepthInterval,
+    SoilEstimate,
+    SoilEstimateStatus,
+    SoilLabResult,
+    SoilPropertyCode,
+    SoilSample,
+)
 from loamgrid_core.models.weather import (
     WaterBalance,
     WaterBalanceStatus,
@@ -80,6 +89,13 @@ __all__ = [
     "Season",
     "SeasonStatus",
     "SoftDeleteMixin",
+    "SoilAnalyteCode",
+    "SoilDepthInterval",
+    "SoilEstimate",
+    "SoilEstimateStatus",
+    "SoilLabResult",
+    "SoilPropertyCode",
+    "SoilSample",
     "TimestampMixin",
     "UUIDPrimaryKeyMixin",
     "User",

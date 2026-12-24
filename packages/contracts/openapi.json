@@ -185,6 +185,32 @@
         "title": "ArchiveSeasonResponse",
         "type": "object"
       },
+      "ArchiveSoilSampleResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "archived_at": {
+            "format": "date-time",
+            "title": "Archived At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "archived",
+          "archived_at"
+        ],
+        "title": "ArchiveSoilSampleResponse",
+        "type": "object"
+      },
       "AuthTokenResponse": {
         "additionalProperties": false,
         "properties": {
@@ -478,6 +504,113 @@
         "title": "CreateSeasonRequest",
         "type": "object"
       },
+      "CreateSoilSampleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "depth_bottom_cm": {
+            "maximum": 300.0,
+            "minimum": 1.0,
+            "title": "Depth Bottom Cm",
+            "type": "integer"
+          },
+          "depth_top_cm": {
+            "maximum": 299.0,
+            "minimum": 0.0,
+            "title": "Depth Top Cm",
+            "type": "integer"
+          },
+          "lab_method": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Method"
+          },
+          "lab_name": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Name"
+          },
+          "lab_report_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Report Id"
+          },
+          "latitude": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude",
+            "type": "number"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SoilLabResultInput"
+            },
+            "minItems": 1,
+            "title": "Results",
+            "type": "array"
+          },
+          "sample_code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Sample Code",
+            "type": "string"
+          },
+          "sampled_at": {
+            "format": "date",
+            "title": "Sampled At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sample_code",
+          "longitude",
+          "latitude",
+          "sampled_at",
+          "depth_top_cm",
+          "depth_bottom_cm",
+          "results"
+        ],
+        "title": "CreateSoilSampleRequest",
+        "type": "object"
+      },
       "CropPresetListResponse": {
         "additionalProperties": false,
         "description": "List of available FAO-56 crop presets.",
@@ -578,6 +711,35 @@
           "region"
         ],
         "title": "CropPresetSummary",
+        "type": "object"
+      },
+      "CsvRowErrorItem": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "row_number": {
+            "title": "Row Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_number",
+          "column",
+          "code",
+          "message"
+        ],
+        "title": "CsvRowErrorItem",
         "type": "object"
       },
       "DataKind": {
@@ -1473,6 +1635,108 @@
           "parcels"
         ],
         "title": "DemoWorkspaceResponse",
+        "type": "object"
+      },
+      "DepthAlignedDeltaItem": {
+        "additionalProperties": false,
+        "properties": {
+          "analyte_code": {
+            "$ref": "#/components/schemas/SoilAnalyteCode"
+          },
+          "delta_measured_minus_estimated": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta Measured Minus Estimated"
+          },
+          "lab_measured_value": {
+            "title": "Lab Measured Value",
+            "type": "number"
+          },
+          "matched_soilgrids_depth_label": {
+            "$ref": "#/components/schemas/SoilDepthInterval"
+          },
+          "property_code": {
+            "$ref": "#/components/schemas/SoilPropertyCode"
+          },
+          "property_label": {
+            "title": "Property Label",
+            "type": "string"
+          },
+          "sample_code": {
+            "title": "Sample Code",
+            "type": "string"
+          },
+          "sample_depth_label": {
+            "title": "Sample Depth Label",
+            "type": "string"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "title": "Sample Id",
+            "type": "string"
+          },
+          "sampled_at": {
+            "format": "date",
+            "title": "Sampled At",
+            "type": "string"
+          },
+          "soilgrids_mean_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soilgrids Mean Value"
+          },
+          "soilgrids_q05_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soilgrids Q05 Value"
+          },
+          "soilgrids_q95_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soilgrids Q95 Value"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "property_code",
+          "analyte_code",
+          "property_label",
+          "unit",
+          "sample_id",
+          "sample_code",
+          "sampled_at",
+          "sample_depth_label",
+          "matched_soilgrids_depth_label",
+          "lab_measured_value"
+        ],
+        "title": "DepthAlignedDeltaItem",
         "type": "object"
       },
       "DiseaseRuleItem": {
@@ -2739,6 +3003,85 @@
         "title": "ImportFeatureError",
         "type": "object"
       },
+      "ImportLabCsvData": {
+        "additionalProperties": false,
+        "properties": {
+          "all_or_nothing": {
+            "title": "All Or Nothing",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/CsvRowErrorItem"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "imported_count": {
+            "title": "Imported Count",
+            "type": "integer"
+          },
+          "imported_samples": {
+            "items": {
+              "$ref": "#/components/schemas/SoilSampleItem"
+            },
+            "title": "Imported Samples",
+            "type": "array"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          },
+          "valid_count": {
+            "title": "Valid Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dry_run",
+          "all_or_nothing",
+          "total_rows",
+          "valid_count",
+          "imported_count",
+          "skipped_count"
+        ],
+        "title": "ImportLabCsvData",
+        "type": "object"
+      },
+      "ImportLabCsvRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "all_or_nothing": {
+            "default": true,
+            "title": "All Or Nothing",
+            "type": "boolean"
+          },
+          "csv_text": {
+            "maxLength": 2200000,
+            "minLength": 1,
+            "title": "Csv Text",
+            "type": "string"
+          },
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "csv_text"
+        ],
+        "title": "ImportLabCsvRequest",
+        "type": "object"
+      },
       "ImportParcelsRequest": {
         "additionalProperties": false,
         "description": "Validated GeoJSON Feature or FeatureCollection import request.",
@@ -3453,6 +3796,247 @@
         "title": "MethodologyResponse",
         "type": "object"
       },
+      "NutrientBalanceData": {
+        "additionalProperties": false,
+        "properties": {
+          "area_ha": {
+            "title": "Area Ha",
+            "type": "number"
+          },
+          "crop_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name"
+          },
+          "crop_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Slug"
+          },
+          "harvested_part": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Harvested Part"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/NutrientBalanceLineItem"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "nitrogen_fixing": {
+            "default": false,
+            "title": "Nitrogen Fixing",
+            "type": "boolean"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "computed",
+              "insufficient_inputs"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_yield_t_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Yield T Ha"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "status",
+          "area_ha"
+        ],
+        "title": "NutrientBalanceData",
+        "type": "object"
+      },
+      "NutrientBalanceLineItem": {
+        "additionalProperties": false,
+        "properties": {
+          "applied_kg_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Kg Ha"
+          },
+          "applied_parcel_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Parcel Kg"
+          },
+          "crop_removal_kg_ha": {
+            "title": "Crop Removal Kg Ha",
+            "type": "number"
+          },
+          "crop_removal_parcel_kg": {
+            "title": "Crop Removal Parcel Kg",
+            "type": "number"
+          },
+          "net_balance_kg_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Balance Kg Ha"
+          },
+          "net_balance_parcel_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Balance Parcel Kg"
+          },
+          "nutrient": {
+            "enum": [
+              "N",
+              "P2O5",
+              "K2O"
+            ],
+            "title": "Nutrient",
+            "type": "string"
+          },
+          "removal_coeff_kg_per_tonne": {
+            "title": "Removal Coeff Kg Per Tonne",
+            "type": "number"
+          }
+        },
+        "required": [
+          "nutrient",
+          "removal_coeff_kg_per_tonne",
+          "crop_removal_kg_ha",
+          "crop_removal_parcel_kg"
+        ],
+        "title": "NutrientBalanceLineItem",
+        "type": "object"
+      },
+      "NutrientBalanceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "applied_k2o_kg_ha": {
+            "anyOf": [
+              {
+                "maximum": 2000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied K2O Kg Ha"
+          },
+          "applied_n_kg_ha": {
+            "anyOf": [
+              {
+                "maximum": 2000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied N Kg Ha"
+          },
+          "applied_p2o5_kg_ha": {
+            "anyOf": [
+              {
+                "maximum": 2000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied P2O5 Kg Ha"
+          },
+          "crop_slug": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Slug"
+          },
+          "target_yield_t_ha": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 200.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Yield T Ha"
+          }
+        },
+        "title": "NutrientBalanceRequest",
+        "type": "object"
+      },
       "ObservedTimeRange": {
         "additionalProperties": false,
         "properties": {
@@ -4144,6 +4728,40 @@
         "title": "ProvenancedResponse[GddData]",
         "type": "object"
       },
+      "ProvenancedResponse_ImportLabCsvData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ImportLabCsvData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[ImportLabCsvData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_NutrientBalanceData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/NutrientBalanceData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[NutrientBalanceData]",
+        "type": "object"
+      },
       "ProvenancedResponse_ParcelWeatherData_": {
         "additionalProperties": false,
         "properties": {
@@ -4159,6 +4777,57 @@
           "provenance"
         ],
         "title": "ProvenancedResponse[ParcelWeatherData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_SoilEstimatesData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SoilEstimatesData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[SoilEstimatesData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_SoilSampleItem_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SoilSampleItem"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[SoilSampleItem]",
+        "type": "object"
+      },
+      "ProvenancedResponse_SoilSampleListData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SoilSampleListData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[SoilSampleListData]",
         "type": "object"
       },
       "ProvenancedResponse_SprayWindowsData_": {
@@ -4744,6 +5413,572 @@
           "updated_at"
         ],
         "title": "SeasonSummary",
+        "type": "object"
+      },
+      "SoilAnalyteCode": {
+        "description": "Canonical verified laboratory soil assay analytes.",
+        "enum": [
+          "ph",
+          "organic_carbon_pct",
+          "clay_pct",
+          "sand_pct",
+          "silt_pct",
+          "bulk_density_g_cm3",
+          "cec_cmol_kg",
+          "nitrogen_ppm",
+          "phosphorus_ppm",
+          "potassium_ppm",
+          "ec_ds_m"
+        ],
+        "title": "SoilAnalyteCode",
+        "type": "string"
+      },
+      "SoilComparisonResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "depth_aligned_deltas": {
+            "items": {
+              "$ref": "#/components/schemas/DepthAlignedDeltaItem"
+            },
+            "title": "Depth Aligned Deltas",
+            "type": "array"
+          },
+          "measured_lab_samples": {
+            "$ref": "#/components/schemas/ProvenancedResponse_SoilSampleListData_"
+          },
+          "modeled_baseline": {
+            "$ref": "#/components/schemas/ProvenancedResponse_SoilEstimatesData_"
+          }
+        },
+        "required": [
+          "modeled_baseline",
+          "measured_lab_samples"
+        ],
+        "title": "SoilComparisonResponse",
+        "type": "object"
+      },
+      "SoilDepthInterval": {
+        "description": "Standard 6 ISRIC SoilGrids v2.0 depth intervals.",
+        "enum": [
+          "0-5cm",
+          "5-15cm",
+          "15-30cm",
+          "30-60cm",
+          "60-100cm",
+          "100-200cm"
+        ],
+        "title": "SoilDepthInterval",
+        "type": "string"
+      },
+      "SoilEstimateDepthItem": {
+        "additionalProperties": false,
+        "properties": {
+          "conversion_factor": {
+            "title": "Conversion Factor",
+            "type": "number"
+          },
+          "depth_bottom_cm": {
+            "title": "Depth Bottom Cm",
+            "type": "integer"
+          },
+          "depth_label": {
+            "$ref": "#/components/schemas/SoilDepthInterval"
+          },
+          "depth_top_cm": {
+            "title": "Depth Top Cm",
+            "type": "integer"
+          },
+          "is_stale_cache": {
+            "default": false,
+            "title": "Is Stale Cache",
+            "type": "boolean"
+          },
+          "mapped_unit": {
+            "title": "Mapped Unit",
+            "type": "string"
+          },
+          "mean_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Value"
+          },
+          "q05_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q05 Value"
+          },
+          "q50_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q50 Value"
+          },
+          "q95_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q95 Value"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SoilEstimateStatus"
+          },
+          "uncertainty_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncertainty Value"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "depth_label",
+          "depth_top_cm",
+          "depth_bottom_cm",
+          "unit",
+          "mapped_unit",
+          "conversion_factor",
+          "status"
+        ],
+        "title": "SoilEstimateDepthItem",
+        "type": "object"
+      },
+      "SoilEstimatePropertySeries": {
+        "additionalProperties": false,
+        "properties": {
+          "depths": {
+            "items": {
+              "$ref": "#/components/schemas/SoilEstimateDepthItem"
+            },
+            "title": "Depths",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mapped_unit": {
+            "title": "Mapped Unit",
+            "type": "string"
+          },
+          "property_code": {
+            "$ref": "#/components/schemas/SoilPropertyCode"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "property_code",
+          "label",
+          "unit",
+          "mapped_unit"
+        ],
+        "title": "SoilEstimatePropertySeries",
+        "type": "object"
+      },
+      "SoilEstimateStatus": {
+        "description": "Availability status of a SoilGrids 250 m baseline estimate cell.",
+        "enum": [
+          "available",
+          "unavailable_masked"
+        ],
+        "title": "SoilEstimateStatus",
+        "type": "string"
+      },
+      "SoilEstimatesData": {
+        "additionalProperties": false,
+        "properties": {
+          "inferred_topsoil_texture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inferred Topsoil Texture"
+          },
+          "is_stale_cache": {
+            "default": false,
+            "title": "Is Stale Cache",
+            "type": "boolean"
+          },
+          "latest_job_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Job Error Code"
+          },
+          "latest_job_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/SoilEstimatePropertySeries"
+            },
+            "title": "Properties",
+            "type": "array"
+          },
+          "provider": {
+            "default": "soilgrids",
+            "title": "Provider",
+            "type": "string"
+          },
+          "provider_version": {
+            "default": "v2.0",
+            "title": "Provider Version",
+            "type": "string"
+          },
+          "query_lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Lat"
+          },
+          "query_lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Lon"
+          },
+          "spatial_cell_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spatial Cell Key"
+          },
+          "spatial_resolution_m": {
+            "default": 250,
+            "title": "Spatial Resolution M",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "unavailable",
+              "not_synced"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "status"
+        ],
+        "title": "SoilEstimatesData",
+        "type": "object"
+      },
+      "SoilLabResultInput": {
+        "additionalProperties": false,
+        "properties": {
+          "analyte_code": {
+            "$ref": "#/components/schemas/SoilAnalyteCode"
+          },
+          "analytical_method": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analytical Method"
+          },
+          "measured_value": {
+            "title": "Measured Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "analyte_code",
+          "measured_value"
+        ],
+        "title": "SoilLabResultInput",
+        "type": "object"
+      },
+      "SoilLabResultItem": {
+        "additionalProperties": false,
+        "properties": {
+          "analyte_code": {
+            "$ref": "#/components/schemas/SoilAnalyteCode"
+          },
+          "analytical_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analytical Method"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "measured_value": {
+            "title": "Measured Value",
+            "type": "number"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "analyte_code",
+          "measured_value",
+          "unit"
+        ],
+        "title": "SoilLabResultItem",
+        "type": "object"
+      },
+      "SoilPropertyCode": {
+        "description": "Canonical ISRIC SoilGrids v2.0 property identifiers.",
+        "enum": [
+          "phh2o",
+          "soc",
+          "nitrogen",
+          "clay",
+          "sand",
+          "silt",
+          "bdod",
+          "cec"
+        ],
+        "title": "SoilPropertyCode",
+        "type": "string"
+      },
+      "SoilSampleItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "depth_bottom_cm": {
+            "title": "Depth Bottom Cm",
+            "type": "integer"
+          },
+          "depth_top_cm": {
+            "title": "Depth Top Cm",
+            "type": "integer"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lab_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Method"
+          },
+          "lab_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Name"
+          },
+          "lab_report_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Report Id"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SoilLabResultItem"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "sample_code": {
+            "title": "Sample Code",
+            "type": "string"
+          },
+          "sampled_at": {
+            "format": "date",
+            "title": "Sampled At",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "within_parcel_boundary": {
+            "title": "Within Parcel Boundary",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "parcel_id",
+          "farm_id",
+          "sample_code",
+          "longitude",
+          "latitude",
+          "sampled_at",
+          "depth_top_cm",
+          "depth_bottom_cm",
+          "within_parcel_boundary",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SoilSampleItem",
+        "type": "object"
+      },
+      "SoilSampleListData": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SoilSampleItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "SoilSampleListData",
         "type": "object"
       },
       "SprayWindowHourItem": {
@@ -5484,6 +6719,153 @@
           }
         },
         "title": "UpdateSeasonRequest",
+        "type": "object"
+      },
+      "UpdateSoilSampleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "depth_bottom_cm": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth Bottom Cm"
+          },
+          "depth_top_cm": {
+            "anyOf": [
+              {
+                "maximum": 299.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth Top Cm"
+          },
+          "lab_method": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Method"
+          },
+          "lab_name": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Name"
+          },
+          "lab_report_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Report Id"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "results": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SoilLabResultInput"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Results"
+          },
+          "sample_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Code"
+          },
+          "sampled_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sampled At"
+          }
+        },
+        "title": "UpdateSoilSampleRequest",
         "type": "object"
       },
       "UserProfileResponse": {
@@ -10092,6 +11474,535 @@
         ]
       }
     },
+    "/api/v1/parcels/{parcel_id}/soil/comparison": {
+      "get": {
+        "operationId": "get_parcel_soil_comparison_api_v1_parcels__parcel_id__soil_comparison_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoilComparisonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Compare SoilGrids 250 m baseline against verified lab assays without blending",
+        "tags": [
+          "soil"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/soil/estimates": {
+      "get": {
+        "operationId": "get_parcel_soil_estimates_api_v1_parcels__parcel_id__soil_estimates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_SoilEstimatesData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get ISRIC SoilGrids v2.0 250 m modeled soil baselines (ESTIMATED only)",
+        "tags": [
+          "soil"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/soil/nutrient-balance": {
+      "post": {
+        "operationId": "compute_parcel_nutrient_balance_api_v1_parcels__parcel_id__soil_nutrient_balance_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NutrientBalanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_NutrientBalanceData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Compute partial crop-removal N/P2O5/K2O balance without silent zeros",
+        "tags": [
+          "soil"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/soil/samples": {
+      "get": {
+        "operationId": "list_parcel_soil_samples_api_v1_parcels__parcel_id__soil_samples_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_SoilSampleListData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List verified physical laboratory soil samples (MEASURED only)",
+        "tags": [
+          "soil"
+        ]
+      },
+      "post": {
+        "operationId": "create_parcel_soil_sample_api_v1_parcels__parcel_id__soil_samples_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSoilSampleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_SoilSampleItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create a geo-tagged laboratory soil sample with PostGIS proximity validation",
+        "tags": [
+          "soil"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/soil/samples/import-csv": {
+      "post": {
+        "operationId": "import_parcel_soil_lab_csv_api_v1_parcels__parcel_id__soil_samples_import_csv_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportLabCsvRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_ImportLabCsvData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Validate (dry_run) or atomically import bulk laboratory soil samples from CSV",
+        "tags": [
+          "soil"
+        ]
+      }
+    },
     "/api/v1/parcels/{parcel_id}/spray-windows": {
       "get": {
         "operationId": "get_parcel_spray_windows_api_v1_parcels__parcel_id__spray_windows_get",
@@ -10590,6 +12501,225 @@
         "summary": "Update a crop season",
         "tags": [
           "seasons"
+        ]
+      }
+    },
+    "/api/v1/soil/lab-csv-template": {
+      "get": {
+        "operationId": "download_soil_lab_csv_template_api_v1_soil_lab_csv_template_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download the canonical LoamGrid laboratory soil CSV import template",
+        "tags": [
+          "soil"
+        ]
+      }
+    },
+    "/api/v1/soil/samples/{sample_id}": {
+      "delete": {
+        "operationId": "archive_soil_sample_api_v1_soil_samples__sample_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sample_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Sample Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveSoilSampleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Soft-archive a laboratory soil sample",
+        "tags": [
+          "soil"
+        ]
+      },
+      "patch": {
+        "operationId": "update_soil_sample_api_v1_soil_samples__sample_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sample_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Sample Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSoilSampleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_SoilSampleItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update a laboratory soil sample and its measured analytes",
+        "tags": [
+          "soil"
         ]
       }
     }
