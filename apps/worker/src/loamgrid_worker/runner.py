@@ -26,10 +26,10 @@ from loamgrid_core.providers.maintenance import (
     ProviderMaintenanceResult,
     prune_expired_provider_records,
 )
-from loamgrid_worker.handlers.enrichment_stubs import (
+from loamgrid_worker.handlers.registry import validate_job_payload
+from loamgrid_worker.handlers.satellite_discovery import (
     handle_enrichment_satellite_discovery,
 )
-from loamgrid_worker.handlers.registry import validate_job_payload
 from loamgrid_worker.handlers.soil_baseline import handle_enrichment_soil_baseline
 from loamgrid_worker.handlers.system import handle_noop_health
 from loamgrid_worker.handlers.weather_sync import handle_enrichment_weather_sync

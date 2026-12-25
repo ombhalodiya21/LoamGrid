@@ -28,8 +28,8 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
         native_resolution_m=10.0,
         resampling_note="Native 10 m NIR (B08) and Red (B04) Sentinel-2 L2A bands; no spatial upsampling required.",
         assumptions=[
-            "SCL classes 0, 1, 3, 8, 9, 10, 11 excluded prior to parcel aggregation.",
-            "Scenes below valid_pixel_fraction threshold (0.60) are marked UNAVAILABLE without interpolation.",
+            "SCL classes 0, 1, 3, 8, 9, 10, 11 excluded prior to parcel aggregation (scl-mask-v1.0).",
+            "Scenes below valid_pixel_fraction threshold (0.50) are marked UNAVAILABLE without interpolation.",
         ],
         limitations=[
             "Saturates in dense high-LAI canopies and reflects chlorophyll/structure, not direct soil fertility.",
@@ -84,7 +84,10 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
             "red-edge companions remain 20 m native."
         ),
         assumptions=[
-            "Surface reflectance scaled to [0, 1] prior to atmospheric/soil adjustment coefficients.",
+            (
+                "Surface reflectance scaled via STAC raster:bands or PB 04.00+ "
+                "(-1000 DN offset / 10000) and clipped to [0, 1]."
+            ),
         ],
         limitations=[
             "Sensitive to surface reflectance scaling and residual cloud haze not flagged by SCL.",
@@ -107,6 +110,45 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
         ],
         limitations=[
             "Small narrow parcels (< 20 m width) experience mixed-pixel boundary effects.",
+        ],
+    ),
+    MethodologyFormula(
+        id="scl_cloud_mask",
+        name="Sentinel-2 Scene Classification Layer (SCL) Cloud Mask",
+        category="remote_sensing",
+        formula="valid_pixel_fraction = count(SCL not in {0, 1, 3, 8, 9, 10, 11}) / total_parcel_pixels",
+        method_version="scl-mask-v1.0",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        native_resolution_m=20.0,
+        resampling_note="20 m SCL class codes resampled strictly with nearest-neighbor (never bilinear).",
+        assumptions=[
+            (
+                "Excludes No Data (0), Saturated/Defective (1), Cloud Shadows (3), "
+                "Cloud Medium/High (8, 9), Thin Cirrus (10), and Snow/Ice (11)."
+            ),
+            "Scenes below 0.50 valid_pixel_fraction gate to UNAVAILABLE with zero raster uploads.",
+        ],
+        limitations=[
+            "Sub-pixel haze or unflagged thin cloud edges in L2A SCL may occasionally pass.",
+        ],
+    ),
+    MethodologyFormula(
+        id="spectral_change_screening",
+        name="Consecutive-Pass Spectral Change Screening",
+        category="remote_sensing",
+        formula="Delta = mean(t_curr) - mean(t_prev); NDMI <= -0.08, NDVI <= -0.10, NDRE <= -0.08 within 45 days",
+        method_version="spectral-change-screen-v1.0",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        native_resolution_m=20.0,
+        resampling_note="Evaluated strictly across consecutive SCL-ready passes; cloud-blocked scenes are skipped.",
+        assumptions=[
+            "Uncalibrated screening rules tagged PROVISIONAL with both pass STAC IDs and valid_pixel_fraction.",
+        ],
+        limitations=[
+            (
+                "Signals a field worth inspecting (irrigation, harvest, pests); "
+                "never a diagnostic or treatment prescription."
+            ),
         ],
     ),
     MethodologyFormula(

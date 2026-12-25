@@ -42,6 +42,14 @@ from loamgrid_core.models.parcels import (
     Season,
     SeasonStatus,
 )
+from loamgrid_core.models.satellite import (
+    IndexSummary,
+    RasterAsset,
+    RasterAssetKind,
+    SatelliteScene,
+    SatelliteSceneStatus,
+    SpectralIndexCode,
+)
 from loamgrid_core.models.soil import (
     SoilAnalyteCode,
     SoilDepthInterval,
@@ -77,6 +85,7 @@ __all__ = [
     "FarmRole",
     "FeatureGeometryType",
     "IrrigationMethod",
+    "IndexSummary",
     "Job",
     "JobStatus",
     "MembershipStatus",
@@ -86,6 +95,10 @@ __all__ = [
     "ProviderCache",
     "ProviderCircuit",
     "ProviderRateWindow",
+    "RasterAsset",
+    "RasterAssetKind",
+    "SatelliteScene",
+    "SatelliteSceneStatus",
     "Season",
     "SeasonStatus",
     "SoftDeleteMixin",
@@ -96,6 +109,7 @@ __all__ = [
     "SoilLabResult",
     "SoilPropertyCode",
     "SoilSample",
+    "SpectralIndexCode",
     "TimestampMixin",
     "UUIDPrimaryKeyMixin",
     "User",

@@ -19,7 +19,9 @@ import type {
   FarmRole,
   ParcelDetailResponse,
   ParcelSummary,
+  SatelliteSceneDetailResponse,
   SeasonSummary,
+  SpectralIndexCode,
 } from "@/lib/api/client";
 import type { ProvenanceEnvelope } from "@/lib/api/provenance";
 import {
@@ -37,6 +39,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ProvenancePopover } from "@/components/epistemic/ProvenancePopover";
 import { FarmProviderStatusStrip } from "./FarmProviderStatusStrip";
 import { ParcelEnrichmentPanel } from "./ParcelEnrichmentPanel";
+import { ParcelSatelliteTab } from "@/components/satellite/ParcelSatelliteTab";
 import { ParcelWeatherTab } from "@/components/weather/ParcelWeatherTab";
 import { ParcelSoilTab } from "@/components/soil/ParcelSoilTab";
 
@@ -57,6 +60,12 @@ export interface ParcelInspectorDrawerProps {
   onOpenEditSeason: (season: SeasonSummary) => void;
   onRequestArchiveSeason: (season: SeasonSummary) => void;
   onSoilSamplesChanged?: () => void;
+  selectedSceneId?: string | null;
+  activeSpectralIndex?: SpectralIndexCode;
+  selectedSceneDetail?: SatelliteSceneDetailResponse | null;
+  onSelectSatelliteScene?: (sceneId: string) => void;
+  onChangeSpectralIndex?: (indexCode: SpectralIndexCode) => void;
+  onSatelliteScenesLoaded?: (items: import("@/lib/api/client").SatelliteSceneItem[]) => void;
   showDeepLinkMapButton?: boolean;
 }
 
@@ -167,11 +176,25 @@ export function ParcelInspectorDrawer({
   onOpenEditSeason,
   onRequestArchiveSeason,
   onSoilSamplesChanged,
+  selectedSceneId: controlledSceneId,
+  activeSpectralIndex: controlledIndex,
+  selectedSceneDetail,
+  onSelectSatelliteScene,
+  onChangeSpectralIndex,
+  onSatelliteScenesLoaded,
   showDeepLinkMapButton = true,
 }: ParcelInspectorDrawerProps) {
   const tp = useTranslations("parcels");
   const ts = useTranslations("seasons");
   const [activeTab, setActiveTab] = React.useState("overview");
+  const [localSceneId, setLocalSceneId] = React.useState<string | null>(null);
+  const [localSpectralIndex, setLocalSpectralIndex] = React.useState<SpectralIndexCode>("ndvi");
+
+  const effectiveSceneId =
+    controlledSceneId !== undefined ? controlledSceneId : localSceneId;
+  const effectiveIndex = controlledIndex ?? localSpectralIndex;
+  const handleSelectScene = onSelectSatelliteScene ?? setLocalSceneId;
+  const handleChangeIndex = onChangeSpectralIndex ?? setLocalSpectralIndex;
 
   const seasons: SeasonSummary[] = detail?.seasons ?? [];
   const activeYearSeason =
@@ -243,20 +266,23 @@ export function ParcelInspectorDrawer({
         ) : null}
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-5">
-            <TabsTrigger value="overview" className="px-1 text-[11px]">
+          <TabsList className="flex w-full overflow-x-auto">
+            <TabsTrigger value="overview" className="flex-1 px-1.5 text-[11px]">
               {tp("tabOverview")}
             </TabsTrigger>
-            <TabsTrigger value="seasons" className="px-1 text-[11px]">
+            <TabsTrigger value="seasons" className="flex-1 px-1.5 text-[11px]">
               {tp("tabSeasons")}
             </TabsTrigger>
-            <TabsTrigger value="weather" className="px-1 text-[11px]">
+            <TabsTrigger value="satellite" className="flex-1 px-1.5 text-[11px]">
+              {tp("tabSatellite")}
+            </TabsTrigger>
+            <TabsTrigger value="weather" className="flex-1 px-1.5 text-[11px]">
               {tp("tabWeather")}
             </TabsTrigger>
-            <TabsTrigger value="soil" className="px-1 text-[11px]">
+            <TabsTrigger value="soil" className="flex-1 px-1.5 text-[11px]">
               {tp("tabSoil")}
             </TabsTrigger>
-            <TabsTrigger value="readiness" className="px-1 text-[11px]">
+            <TabsTrigger value="readiness" className="flex-1 px-1.5 text-[11px]">
               {tp("tabReadiness")}
             </TabsTrigger>
           </TabsList>
@@ -423,6 +449,20 @@ export function ParcelInspectorDrawer({
                 ))}
               </div>
             )}
+          </TabsContent>
+
+          {/* SATELLITE & CLOUD TAB */}
+          <TabsContent value="satellite" className="space-y-3">
+            <ParcelSatelliteTab
+              parcel={parcel}
+              canTriggerAnalysis={resolvedCanTriggerAnalysis}
+              selectedSceneId={effectiveSceneId}
+              activeIndex={effectiveIndex}
+              onSelectScene={handleSelectScene}
+              onChangeIndex={handleChangeIndex}
+              selectedSceneDetail={selectedSceneDetail}
+              onScenesLoaded={onSatelliteScenesLoaded}
+            />
           </TabsContent>
 
           {/* WEATHER & WATER TAB */}

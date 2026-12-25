@@ -42,6 +42,9 @@ class SoilBaselinePayload(ParcelEnrichmentPayload):
 class SatelliteDiscoveryPayload(ParcelEnrichmentPayload):
     """Typed payload for enrichment.satellite_discovery."""
 
+    lookback_days: int = Field(default=45, ge=1, le=180)
+    max_scenes: int = Field(default=6, ge=1, le=20)
+
 
 JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "system.noop_health": NoopHealthPayload,

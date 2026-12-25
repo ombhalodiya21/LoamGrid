@@ -102,11 +102,13 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 
 ### Phase 10: Copernicus Sentinel-2 L2A Worker & Clipped WebP Overlays
 - **Deliverables:**
-  - [ ] Worker STAC search (Planetary Computer), versioned SCL cloud/shadow/snow masking, `valid_pixel_fraction` gating (`satellite_scenes`, `index_summaries`)
-  - [ ] Computation of `NDVI`, `NDMI` `(B08-B11)/(B08+B11)`, `EVI`, `NDRE`, and open-water `NDWI`
-  - [ ] Parcel-clipped RGBA WebP generation (`raster_assets`) uploaded via `StorageAdapter` + timeline scrubber (`[` / `]`)
-- **Exit Gate:**
-  - [ ] `pytest` confirms cloud-contaminated scenes return `UNAVAILABLE`, `NDMI` vs `NDWI` separation, and native `20 m` resolution disclosure; FastAPI stays free of `rasterio`.
+  - [x] Alembic migration `0008_satellite_remote_sensing` (`satellite_scenes`, `raster_assets`, `index_summaries`) + pure-Python spectral change screening (`loamgrid_core.satellite.anomalies`)
+  - [x] Worker-only raster pipeline (`apps/worker/src/loamgrid_worker/raster/`) with PB 04.00+ `-1000` radiometric offset, versioned SCL cloud/shadow/snow masking (`scl-mask-v1.0`), `valid_pixel_fraction` gating, NDVI/NDMI/EVI/NDRE zonal stats, masked Float32 COG, and `EPSG:3857`-aligned RGBA WebP overlays
+  - [x] Planetary Computer STAC + 30-min cached SAS connector (`BaseProviderClient`) replacing `enrichment.satellite_discovery` stub with farm `max_storage_mb` quota guard
+  - [x] BOLA-scoped `/satellite/scenes`, `/satellite/scenes/{id}`, `/satellite/timeseries`, `/satellite/anomalies` APIs, `RasterDeliveryAdapter` (`webp_overlay` & `titiler`), live `storage_mb_used` in `QuotaService`, synced `/api/v1/methodology`, and OpenAPI/TS contracts
+  - [x] MapLibre `spectral-overlay-slot` overlay (below parcel borders, surviving `Map | Satellite` basemap switches), `SpectralOverlayControls`, `SceneTimelineStrip` (`[`/`]`), `SpectralTrendChart` (`connectNulls: false`), `SatelliteAlertsCard`, and `ParcelSatelliteTab`
+- **Exit Gate (Verified):**
+  - [x] Deterministic synthetic GeoTIFF PB 04.00+ & SCL gating `pytest`, worker STAC `MockTransport` `pytest`, API BOLA/delivery/quota `pytest`, Vitest (`102 passed`), 4-viewport Playwright smoke (`36 passed`), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift and zero heavy raster deps in `apps/api` or `loamgrid_core`.
 
 ### Phase 11: IoT Telemetry, Virtual Simulator & WebSocket Live Stream
 - **Deliverables:**

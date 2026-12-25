@@ -147,6 +147,26 @@ export function ParcelEnrichmentPanel({
           });
         }
       }
+      if (
+        def.jobType === "enrichment.satellite_discovery" &&
+        job.result &&
+        typeof job.result === "object"
+      ) {
+        const res = job.result as Record<string, unknown>;
+        const discovered =
+          typeof res.scenes_discovered === "number" ? res.scenes_discovered : null;
+        const ready = typeof res.scenes_ready === "number" ? res.scenes_ready : 0;
+        const cloudy =
+          typeof res.scenes_unavailable_cloudy === "number"
+            ? res.scenes_unavailable_cloudy
+            : 0;
+        if (res.storage_quota_reached === true && discovered !== null) {
+          return te("statusSatelliteSyncedQuota", { discovered, ready });
+        }
+        if (discovered !== null) {
+          return te("statusSatelliteSynced", { discovered, ready, cloudy });
+        }
+      }
       return te(def.readyKey);
     }
     const code = job.error_code ?? "unknown";

@@ -112,6 +112,21 @@ export type NutrientBalanceRequest = components["schemas"]["NutrientBalanceReque
 export type NutrientBalanceLineItem = components["schemas"]["NutrientBalanceLineItem"];
 export type NutrientBalanceData = components["schemas"]["NutrientBalanceData"];
 export type NutrientBalanceResponse = components["schemas"]["ProvenancedResponse_NutrientBalanceData_"];
+export type SatelliteSceneStatus = components["schemas"]["SatelliteSceneStatus"];
+export type SpectralIndexCode = components["schemas"]["SpectralIndexCode"];
+export type IndexSummaryItem = components["schemas"]["IndexSummaryItem"];
+export type RasterDeliveryDescriptor = components["schemas"]["RasterDeliveryDescriptor"];
+export type SatelliteSceneItem = components["schemas"]["SatelliteSceneItem"];
+export type SatelliteSceneListData = components["schemas"]["SatelliteSceneListData"];
+export type SatelliteSceneListResponse = components["schemas"]["ProvenancedResponse_SatelliteSceneListData_"];
+export type SatelliteSceneDetailData = components["schemas"]["SatelliteSceneDetailData"];
+export type SatelliteSceneDetailResponse = components["schemas"]["ProvenancedResponse_SatelliteSceneDetailData_"];
+export type SpectralTimeseriesPoint = components["schemas"]["SpectralTimeseriesPoint"];
+export type SpectralTimeseriesData = components["schemas"]["SpectralTimeseriesData"];
+export type SpectralTimeseriesResponse = components["schemas"]["ProvenancedResponse_SpectralTimeseriesData_"];
+export type SpectralAnomalyItem = components["schemas"]["SpectralAnomalyItem"];
+export type SpectralAnomaliesData = components["schemas"]["SpectralAnomaliesData"];
+export type SpectralAnomaliesResponse = components["schemas"]["ProvenancedResponse_SpectralAnomaliesData_"];
 
 export class ApiRequestError extends Error {
   readonly status: number;
