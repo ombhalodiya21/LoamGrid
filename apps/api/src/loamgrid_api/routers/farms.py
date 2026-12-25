@@ -15,6 +15,7 @@ from loamgrid_api.dependencies.farms import (
 )
 from loamgrid_api.dependencies.rate_limit import enforce_rate_limit, get_client_ip
 from loamgrid_api.deps import get_app_settings, get_db_session, get_email_adapter
+from loamgrid_api.routers.ws import get_ws_broker
 from loamgrid_api.schemas.farms import (
     ArchiveFarmResponse,
     CreateFarmRequest,
@@ -159,6 +160,7 @@ def archive_farm(
         actor=ctx.user,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
+        ws_broker=get_ws_broker(request),
     )
 
 
@@ -214,6 +216,7 @@ def update_farm_member(
         payload=payload,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
+        ws_broker=get_ws_broker(request),
     )
 
 
@@ -243,6 +246,7 @@ def remove_farm_member(
         member_id=member_id,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
+        ws_broker=get_ws_broker(request),
     )
 
 

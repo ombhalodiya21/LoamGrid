@@ -22,6 +22,7 @@ from loamgrid_api.dependencies.telemetry import (
     require_device_permission,
 )
 from loamgrid_api.deps import get_app_settings, get_db_session
+from loamgrid_api.errors import AppError
 from loamgrid_api.routers.ws import get_ws_broker
 from loamgrid_api.schemas.telemetry import (
     ArchiveDeviceResponse,
@@ -44,6 +45,44 @@ from loamgrid_core.models.telemetry import SensorMetricCode
 from loamgrid_core.provenance import ErrorEnvelope
 
 router = APIRouter(prefix="/api/v1", tags=["telemetry"])
+
+MAX_INGEST_BODY_BYTES = 256 * 1024
+
+
+async def _enforce_ingest_guards(
+    request: Request,
+    x_device_code: str | None = Header(default=None, alias="X-Device-Code"),
+    settings: Settings = Depends(get_app_settings),
+) -> None:
+    enforce_rate_limit(
+        request=request,
+        scope="telemetry_ingest",
+        limit=60,
+        window_seconds=60,
+        email=x_device_code,
+        settings=settings,
+    )
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            declared_bytes = int(content_length)
+        except ValueError:
+            declared_bytes = -1
+        if declared_bytes > MAX_INGEST_BODY_BYTES:
+            raise AppError(
+                status_code=413,
+                code="invalid_input",
+                message="Telemetry ingest payload exceeds 256 KB limit.",
+                details={"max_bytes": MAX_INGEST_BODY_BYTES, "received_bytes": declared_bytes},
+            )
+    raw_body = await request.body()
+    if len(raw_body) > MAX_INGEST_BODY_BYTES:
+        raise AppError(
+            status_code=413,
+            code="invalid_input",
+            message="Telemetry ingest payload exceeds 256 KB limit.",
+            details={"max_bytes": MAX_INGEST_BODY_BYTES, "received_bytes": len(raw_body)},
+        )
 
 
 def _request_id(request: Request) -> str:
@@ -293,9 +332,11 @@ def get_parcel_sensors(
     "/telemetry/ingest",
     status_code=status.HTTP_201_CREATED,
     response_model=IngestReadingsResponse,
+    dependencies=[Depends(_enforce_ingest_guards)],
     responses={
         401: {"model": ErrorEnvelope},
         403: {"model": ErrorEnvelope},
+        413: {"model": ErrorEnvelope},
         422: {"model": ErrorEnvelope},
         429: {"model": ErrorEnvelope},
     },
@@ -307,16 +348,7 @@ async def ingest_device_telemetry(
     x_device_code: str | None = Header(default=None, alias="X-Device-Code"),
     x_device_secret: str | None = Header(default=None, alias="X-Device-Secret"),
     session: Session = Depends(get_db_session),
-    settings: Settings = Depends(get_app_settings),
 ) -> IngestReadingsResponse:
-    enforce_rate_limit(
-        request=request,
-        scope="telemetry_ingest",
-        limit=60,
-        window_seconds=60,
-        email=x_device_code,
-        settings=settings,
-    )
     device = telemetry_service.authenticate_hardware_device(
         session,
         device_code=x_device_code,

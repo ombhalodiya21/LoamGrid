@@ -95,14 +95,14 @@ function AddReadingForm({
     preferredUnits === "imperial" && meta.isTemp
       ? Number(((meta.minSi * 9) / 5 + 32).toFixed(1))
       : preferredUnits === "imperial" && meta.isRain
-        ? Number((meta.minSi / 25.4).toFixed(2))
+        ? Math.ceil((meta.minSi / 25.4) * 100) / 100
         : meta.minSi;
 
   const displayMax =
     preferredUnits === "imperial" && meta.isTemp
       ? Number(((meta.maxSi * 9) / 5 + 32).toFixed(1))
       : preferredUnits === "imperial" && meta.isRain
-        ? Number((meta.maxSi / 25.4).toFixed(2))
+        ? Math.floor((meta.maxSi / 25.4) * 100) / 100
         : meta.maxSi;
 
   async function handleSubmit(event: React.FormEvent) {

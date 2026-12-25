@@ -14,6 +14,7 @@ from loamgrid_api.dependencies.auth import require_csrf_and_origin
 from loamgrid_api.dependencies.rate_limit import enforce_rate_limit, get_client_ip
 from loamgrid_api.deps import get_app_settings, get_db_session, get_email_adapter
 from loamgrid_api.errors import AppError
+from loamgrid_api.routers.ws import get_ws_broker
 from loamgrid_api.schemas.auth import (
     AuthTokenResponse,
     ForgotPasswordRequest,
@@ -660,10 +661,11 @@ def logout(
             select(AuthSession).where(AuthSession.token_hash == token_digest)
         ).scalar_one_or_none()
         if session_row is not None and session_row.revoked_at is None:
+            revoked_user_id = session_row.user_id
             session_row.revoked_at = datetime.now(UTC)
             record_audit_event(
                 session,
-                actor_user_id=session_row.user_id,
+                actor_user_id=revoked_user_id,
                 action="auth.logout",
                 resource_type="auth_session",
                 resource_id=str(session_row.id),
@@ -672,6 +674,7 @@ def logout(
                 detail={"family_id": str(session_row.family_id)},
             )
             session.commit()
+            get_ws_broker(request).disconnect_user_sync(revoked_user_id)
 
     _clear_refresh_cookie(response, settings=settings)
     return LogoutResponse(status="logged_out")
@@ -856,6 +859,7 @@ def reset_password(
         ip_address=get_client_ip(request),
     )
     session.commit()
+    get_ws_broker(request).disconnect_user_sync(user.id)
 
     _clear_refresh_cookie(response, settings=settings)
     return GenericMessageResponse(

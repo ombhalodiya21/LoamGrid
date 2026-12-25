@@ -26,6 +26,7 @@ from loamgrid_core.providers.maintenance import (
     OrphanSweepResult,
     ProviderMaintenanceResult,
     prune_expired_provider_records,
+    prune_old_simulated_readings,
     sweep_orphaned_satellite_objects,
 )
 from loamgrid_worker.handlers.registry import validate_job_payload
@@ -353,6 +354,15 @@ class JobRunner:
                 prefix=prefix,
                 min_age_hours=min_age_hours,
                 dry_run=dry_run,
+            )
+
+    def prune_simulated_readings(self, *, retention_days: int = 30) -> int:
+        """Delete synthetic simulated sensor readings older than retention_days."""
+        with self.session_factory() as session:
+            return prune_old_simulated_readings(
+                session,
+                retention_days=retention_days,
+                commit=True,
             )
 
     def drain(

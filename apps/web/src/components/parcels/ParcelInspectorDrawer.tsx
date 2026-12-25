@@ -270,25 +270,25 @@ export function ParcelInspectorDrawer({
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="flex w-full overflow-x-auto">
-            <TabsTrigger value="overview" className="flex-1 px-1.5 text-[11px]">
+            <TabsTrigger value="overview" className="shrink-0 px-2 text-[11px]">
               {tp("tabOverview")}
             </TabsTrigger>
-            <TabsTrigger value="seasons" className="flex-1 px-1.5 text-[11px]">
+            <TabsTrigger value="seasons" className="shrink-0 px-2 text-[11px]">
               {tp("tabSeasons")}
             </TabsTrigger>
-            <TabsTrigger value="satellite" className="flex-1 px-1.5 text-[11px]">
+            <TabsTrigger value="satellite" className="shrink-0 px-2 text-[11px]">
               {tp("tabSatellite")}
             </TabsTrigger>
-            <TabsTrigger value="weather" className="flex-1 px-1.5 text-[11px]">
+            <TabsTrigger value="weather" className="shrink-0 px-2 text-[11px]">
               {tp("tabWeather")}
             </TabsTrigger>
-            <TabsTrigger value="soil" className="flex-1 px-1.5 text-[11px]">
+            <TabsTrigger value="soil" className="shrink-0 px-2 text-[11px]">
               {tp("tabSoil")}
             </TabsTrigger>
-            <TabsTrigger value="sensors" className="flex-1 px-1.5 text-[11px]">
+            <TabsTrigger value="sensors" className="shrink-0 px-2 text-[11px]">
               {tp("tabSensors")}
             </TabsTrigger>
-            <TabsTrigger value="readiness" className="flex-1 px-1.5 text-[11px]">
+            <TabsTrigger value="readiness" className="shrink-0 px-2 text-[11px]">
               {tp("tabReadiness")}
             </TabsTrigger>
           </TabsList>

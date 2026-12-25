@@ -31,6 +31,9 @@ const CHART_METRICS: readonly SensorMetricCode[] = [
   "soil_temp_c",
   "soil_ec_ds_m",
   "rainfall_mm",
+  "air_temp_c",
+  "air_rh_pct",
+  "battery_pct",
 ];
 
 function convertDisplayValue(

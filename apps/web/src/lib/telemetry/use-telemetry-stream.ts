@@ -21,12 +21,19 @@ export type TelemetryConnectionState =
   | "paused";
 
 export const TELEMETRY_POLL_FALLBACK_MS = 10_000;
-export const WS_RECONNECT_BACKOFF_MS = [5_000, 15_000, 30_000] as const;
+export const WS_KEEPALIVE_PING_MS = 45_000;
+export const WS_RECONNECT_BACKOFF_MS = [5_000, 15_000, 30_000, 60_000] as const;
 
 export function buildWebSocketUrl(apiBaseUrl: string, ticket: string): string {
-  const normalized = apiBaseUrl.replace(/\/+$/, "");
-  const wsBase = normalized.replace(/^http/i, "ws");
-  return `${wsBase}/api/v1/ws?ticket=${encodeURIComponent(ticket)}`;
+  const fallbackOrigin =
+    typeof window !== "undefined" ? window.location.origin : "http://localhost:8000";
+  const parsed = new URL(apiBaseUrl, fallbackOrigin);
+  parsed.protocol = parsed.protocol === "https:" ? "wss:" : "ws:";
+  const basePath = parsed.pathname.replace(/\/+$/, "");
+  parsed.pathname = `${basePath}/api/v1/ws`;
+  parsed.search = `?ticket=${encodeURIComponent(ticket)}`;
+  parsed.hash = "";
+  return parsed.toString();
 }
 
 export function mergeSensorReadings(
@@ -176,7 +183,9 @@ export function useTelemetryStream({
     let ws: WebSocket | null = null;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
     let fetchController: AbortController | null = null;
+    let ticketController: AbortController | null = null;
     let retryAttempt = 0;
 
     const clearTimers = () => {
@@ -188,15 +197,26 @@ export function useTelemetryStream({
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
+      if (pingTimer !== null) {
+        clearInterval(pingTimer);
+        pingTimer = null;
+      }
     };
 
     const closeSocket = () => {
+      if (pingTimer !== null) {
+        clearInterval(pingTimer);
+        pingTimer = null;
+      }
       if (ws) {
         ws.onopen = null;
         ws.onmessage = null;
         ws.onerror = null;
         ws.onclose = null;
         try {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "unsubscribe", topic: `farm:${farmId}` }));
+          }
           if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
             ws.close(1000, "telemetry_cleanup");
           }
@@ -235,7 +255,7 @@ export function useTelemetryStream({
       const delay =
         WS_RECONNECT_BACKOFF_MS[
           Math.min(retryAttempt, WS_RECONNECT_BACKOFF_MS.length - 1)
-        ] ?? 30_000;
+        ] ?? 60_000;
       retryAttempt += 1;
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
@@ -244,7 +264,10 @@ export function useTelemetryStream({
     };
 
     const applyIncomingReadings = (frame: TelemetryWsReadingFrame) => {
-      if (frame.type !== "sensor.reading" || !frame.data_kind) return;
+      if (frame.type !== "sensor.reading") return;
+      const kind = frame.data_kind;
+      if (kind !== "observed" && kind !== "simulated") return;
+
       const targetMatch =
         frame.parcel_id === parcelId ||
         Boolean(frame.device_id && devicesRef.current.some((d) => d.id === frame.device_id));
@@ -257,7 +280,6 @@ export function useTelemetryStream({
           : [];
       if (incomingList.length === 0) return;
 
-      const kind = frame.data_kind;
       const filteredIncoming = incomingList.filter((r) => r.data_kind === kind);
       if (filteredIncoming.length === 0) return;
 
@@ -295,24 +317,28 @@ export function useTelemetryStream({
           };
         }
 
-        const merged = mergeSensorReadings(
-          current.simulated_series.data.readings ?? [],
-          filteredIncoming,
-        );
-        return {
-          ...prev,
-          data: {
-            ...current,
-            devices: updatedDevices,
-            simulated_series: {
-              ...current.simulated_series,
-              data: {
-                ...current.simulated_series.data,
-                readings: merged,
+        if (kind === "simulated") {
+          const merged = mergeSensorReadings(
+            current.simulated_series.data.readings ?? [],
+            filteredIncoming,
+          );
+          return {
+            ...prev,
+            data: {
+              ...current,
+              devices: updatedDevices,
+              simulated_series: {
+                ...current.simulated_series,
+                data: {
+                  ...current.simulated_series.data,
+                  readings: merged,
+                },
               },
             },
-          },
-        };
+          };
+        }
+
+        return prev;
       });
     };
 
@@ -328,11 +354,22 @@ export function useTelemetryStream({
       }
 
       closeSocket();
+      ticketController?.abort();
+      const localTicketController = new AbortController();
+      ticketController = localTicketController;
       setConnectionState("connecting");
 
       try {
-        const ticketRes = await apiClient.POST("/api/v1/ws/ticket");
-        if (cancelled) return;
+        const ticketRes = await apiClient.POST("/api/v1/ws/ticket", {
+          signal: localTicketController.signal,
+        });
+        if (
+          cancelled ||
+          localTicketController.signal.aborted ||
+          (typeof document !== "undefined" && document.visibilityState === "hidden")
+        ) {
+          return;
+        }
         const ticket = ticketRes.data?.ticket;
         if (!ticket) {
           startPollingFallback();
@@ -359,6 +396,19 @@ export function useTelemetryStream({
             const parsed = JSON.parse(String(event.data)) as TelemetryWsReadingFrame;
             if (parsed.type === "subscribed") {
               setConnectionState("live");
+              if (pingTimer === null) {
+                pingTimer = setInterval(() => {
+                  if (
+                    cancelled ||
+                    ws !== socket ||
+                    socket.readyState !== WebSocket.OPEN ||
+                    (typeof document !== "undefined" && document.visibilityState === "hidden")
+                  ) {
+                    return;
+                  }
+                  socket.send(JSON.stringify({ type: "ping" }));
+                }, WS_KEEPALIVE_PING_MS);
+              }
             } else if (parsed.type === "sensor.reading") {
               applyIncomingReadings(parsed);
             }
@@ -377,6 +427,10 @@ export function useTelemetryStream({
         socket.onclose = () => {
           if (cancelled || ws !== socket) return;
           ws = null;
+          if (pingTimer !== null) {
+            clearInterval(pingTimer);
+            pingTimer = null;
+          }
           if (typeof document !== "undefined" && document.visibilityState === "hidden") {
             setConnectionState("paused");
             return;
@@ -384,8 +438,15 @@ export function useTelemetryStream({
           startPollingFallback();
           scheduleReconnect();
         };
-      } catch {
-        if (!cancelled) {
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        if (
+          !cancelled &&
+          !localTicketController.signal.aborted &&
+          (typeof document === "undefined" || document.visibilityState !== "hidden")
+        ) {
           startPollingFallback();
           scheduleReconnect();
         }
@@ -398,6 +459,7 @@ export function useTelemetryStream({
         clearTimers();
         closeSocket();
         fetchController?.abort();
+        ticketController?.abort();
         setConnectionState("paused");
       } else {
         retryAttempt = 0;
@@ -425,6 +487,7 @@ export function useTelemetryStream({
       clearTimers();
       closeSocket();
       fetchController?.abort();
+      ticketController?.abort();
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", handleVisibilityChange);
       }

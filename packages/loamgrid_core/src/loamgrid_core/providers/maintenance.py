@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from loamgrid_core.adapters.storage import StorageAdapter
 from loamgrid_core.models.infra import ProviderCache, ProviderRateWindow
 from loamgrid_core.models.satellite import RasterAsset
+from loamgrid_core.models.telemetry import SensorDataKind, SensorReading
 from loamgrid_core.models.weather import WeatherGranularity, WeatherRecord
 
 
@@ -138,3 +139,32 @@ def sweep_orphaned_satellite_objects(
         deleted_keys=deleted_keys,
         dry_run=dry_run,
     )
+
+
+def prune_old_simulated_readings(
+    db: Session,
+    *,
+    retention_days: int = 30,
+    now: datetime | None = None,
+    commit: bool = True,
+) -> int:
+    """Delete only simulated sensor_readings older than retention_days (never observed rows)."""
+    resolved_now = now or datetime.now(UTC)
+    if resolved_now.tzinfo is None:
+        resolved_now = resolved_now.replace(tzinfo=UTC)
+
+    cutoff = resolved_now - timedelta(days=max(0, retention_days))
+    res = cast(
+        CursorResult[Any],
+        db.execute(
+            delete(SensorReading).where(
+                SensorReading.data_kind == SensorDataKind.SIMULATED,
+                SensorReading.observed_at < cutoff,
+            )
+        ),
+    )
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+    return int(res.rowcount or 0)

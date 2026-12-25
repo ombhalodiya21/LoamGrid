@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import hmac
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from loamgrid_core.config import Settings
 from loamgrid_core.models.auth import User
-from loamgrid_core.models.telemetry import Device, SensorReading
+from loamgrid_core.models.telemetry import Device, SensorDataKind, SensorReading
 from loamgrid_core.security import create_access_token, hash_password
 
 SAMPLE_POLYGON = {
@@ -538,3 +540,282 @@ def test_telemetry_bola_role_matrix_and_methodology_sync(
     formula_ids = {f["id"] for f in meth.json()["formulas"]}
     assert "telemetry_ingest" in formula_ids
     assert "virtual_sensor_simulator" in formula_ids
+
+
+def test_mqtt_ingest_constant_time_guards_archived_farm_body_cap_and_rate_limit(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, session_factory, _, settings = test_context
+    admin_token, farm_id, parcel_id = _setup_farm_and_parcel(
+        client,
+        session_factory,
+        settings,
+        email="mqtt-guard@example.org",
+    )
+
+    hw_resp = client.post(
+        f"/api/v1/farms/{farm_id}/devices",
+        headers=_headers(admin_token),
+        json={
+            "device_code": "SENS-TIMING",
+            "name": "Timing Probe",
+            "device_type": "soil_probe",
+            "parcel_id": parcel_id,
+            "longitude": 70.805,
+            "latitude": 22.305,
+            "is_virtual": False,
+        },
+    ).json()
+    hw_id = hw_resp["device"]["id"]
+    hw_secret = hw_resp["ingest_secret"]
+
+    vsim_resp = client.post(
+        f"/api/v1/farms/{farm_id}/devices",
+        headers=_headers(admin_token),
+        json={
+            "device_code": "VSIM-INGEST",
+            "name": "Virtual Node",
+            "device_type": "virtual_node",
+            "parcel_id": parcel_id,
+            "longitude": 70.805,
+            "latitude": 22.305,
+            "is_virtual": True,
+        },
+    ).json()
+    vsim_id = vsim_resp["device"]["id"]
+
+    # Spy on hmac.compare_digest to confirm constant-time comparison runs even for unknown device_code
+    compare_calls: list[tuple[str, str]] = []
+    real_compare = hmac.compare_digest
+
+    def _spy_compare(a: str, b: str) -> bool:
+        compare_calls.append((str(a), str(b)))
+        return real_compare(a, b)
+
+    monkeypatch.setattr(hmac, "compare_digest", _spy_compare)
+    obs_ts = (datetime.now(UTC) - timedelta(minutes=2)).isoformat()
+    sample_body = {
+        "readings": [
+            {
+                "metric_code": "soil_moisture_pct",
+                "value": 26.5,
+                "unit": "%",
+                "observed_at": obs_ts,
+            }
+        ]
+    }
+
+    unknown_resp = client.post(
+        "/api/v1/telemetry/ingest",
+        headers={"X-Device-Code": "UNKNOWN-CODE", "X-Device-Secret": "bogus-secret"},
+        json=sample_body,
+    )
+    assert unknown_resp.status_code == 401
+    assert len(compare_calls) == 1
+    assert len(compare_calls[0][0]) == 64
+    assert len(compare_calls[0][1]) == 64
+
+    # Virtual node with injected credential_hash is still rejected uniformly with 403
+    with session_factory() as db:
+        vsim_row = db.get(Device, uuid.UUID(vsim_id))
+        assert vsim_row is not None
+        from loamgrid_core.security import hash_opaque_token
+
+        vsim_row.credential_hash = hash_opaque_token("forced-virtual-secret")
+        db.commit()
+
+    virt_ingest = client.post(
+        "/api/v1/telemetry/ingest",
+        headers={"X-Device-Code": "VSIM-INGEST", "X-Device-Secret": "forced-virtual-secret"},
+        json=sample_body,
+    )
+    assert virt_ingest.status_code == 403
+
+    # Inactive device rejected with 403
+    assert (
+        client.patch(
+            f"/api/v1/devices/{hw_id}",
+            headers=_headers(admin_token),
+            json={"status": "inactive"},
+        ).status_code
+        == 200
+    )
+    inactive_ingest = client.post(
+        "/api/v1/telemetry/ingest",
+        headers={"X-Device-Code": "SENS-TIMING", "X-Device-Secret": hw_secret},
+        json=sample_body,
+    )
+    assert inactive_ingest.status_code == 403
+
+    # Reactivate device, then archive parent farm -> rejected with 403
+    assert (
+        client.patch(
+            f"/api/v1/devices/{hw_id}",
+            headers=_headers(admin_token),
+            json={"status": "active"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.delete(
+            f"/api/v1/farms/{farm_id}",
+            headers=_headers(admin_token),
+        ).status_code
+        == 200
+    )
+    archived_farm_ingest = client.post(
+        "/api/v1/telemetry/ingest",
+        headers={"X-Device-Code": "SENS-TIMING", "X-Device-Secret": hw_secret},
+        json=sample_body,
+    )
+    assert archived_farm_ingest.status_code == 403
+
+    # > 256 KB body guard returns 413 before parsing
+    oversized = {
+        "readings": [
+            {
+                "metric_code": "soil_moisture_pct",
+                "value": 25.0,
+                "unit": "%",
+                "observed_at": obs_ts,
+                "metadata_json": {"blob": "x" * (270 * 1024)},
+            }
+        ]
+    }
+    oversized_resp = client.post(
+        "/api/v1/telemetry/ingest",
+        headers={"X-Device-Code": "SENS-TIMING", "X-Device-Secret": hw_secret},
+        json=oversized,
+    )
+    assert oversized_resp.status_code == 413
+
+    # Sliding-window rate limit triggers 429 rate_limited + Retry-After
+    rate_code = "SENS-RATE-LIMIT"
+    saw_429 = False
+    for _ in range(65):
+        r = client.post(
+            "/api/v1/telemetry/ingest",
+            headers={"X-Device-Code": rate_code, "X-Device-Secret": "bad"},
+            json=sample_body,
+        )
+        if r.status_code == 429:
+            assert r.json()["error"]["code"] == "rate_limited"
+            assert int(r.headers["Retry-After"]) >= 1
+            saw_429 = True
+            break
+    assert saw_429
+
+
+def test_clear_previous_simulated_never_touches_observed_and_code_reuse(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    client, session_factory, _, settings = test_context
+    admin_token, farm_id, parcel_id = _setup_farm_and_parcel(
+        client,
+        session_factory,
+        settings,
+        email="isolation-audit@example.org",
+    )
+
+    hw_id = client.post(
+        f"/api/v1/farms/{farm_id}/devices",
+        headers=_headers(admin_token),
+        json={
+            "device_code": "SENS-001",
+            "name": "Physical Probe",
+            "device_type": "soil_probe",
+            "parcel_id": parcel_id,
+            "longitude": 70.805,
+            "latitude": 22.305,
+            "is_virtual": False,
+        },
+    ).json()["device"]["id"]
+
+    vsim_id = client.post(
+        f"/api/v1/farms/{farm_id}/devices",
+        headers=_headers(admin_token),
+        json={
+            "device_code": "VSIM-ISO",
+            "name": "Virtual Node",
+            "device_type": "virtual_node",
+            "parcel_id": parcel_id,
+            "longitude": 70.805,
+            "latitude": 22.305,
+            "is_virtual": True,
+        },
+    ).json()["device"]["id"]
+
+    obs_ts = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
+    assert (
+        client.post(
+            f"/api/v1/devices/{hw_id}/readings",
+            headers=_headers(admin_token),
+            json={
+                "readings": [
+                    {
+                        "metric_code": "soil_moisture_pct",
+                        "value": 33.3,
+                        "unit": "%",
+                        "observed_at": obs_ts,
+                    }
+                ]
+            },
+        ).status_code
+        == 201
+    )
+
+    assert (
+        client.post(
+            f"/api/v1/devices/{vsim_id}/simulate",
+            headers=_headers(admin_token),
+            json={"scenario": "drought", "steps": 12, "interval_minutes": 60, "clear_previous_simulated": True},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/v1/devices/{vsim_id}/simulate",
+            headers=_headers(admin_token),
+            json={"scenario": "rain", "steps": 12, "interval_minutes": 60, "clear_previous_simulated": True},
+        ).status_code
+        == 201
+    )
+
+    with session_factory() as db:
+        obs_rows = (
+            db.execute(
+                select(SensorReading).where(SensorReading.data_kind == SensorDataKind.OBSERVED)
+            )
+            .scalars()
+            .all()
+        )
+        sim_rows = (
+            db.execute(
+                select(SensorReading).where(SensorReading.data_kind == SensorDataKind.SIMULATED)
+            )
+            .scalars()
+            .all()
+        )
+        assert len(obs_rows) == 1
+        assert obs_rows[0].value == 33.3
+        assert len(sim_rows) == 60
+        assert all(r.scenario_name == "rain" for r in sim_rows)
+
+    # Archive SENS-001 and immediately create a new SENS-001 on the same farm
+    assert client.delete(f"/api/v1/devices/{hw_id}", headers=_headers(admin_token)).status_code == 200
+    recreate = client.post(
+        f"/api/v1/farms/{farm_id}/devices",
+        headers=_headers(admin_token),
+        json={
+            "device_code": "SENS-001",
+            "name": "Replacement SENS-001",
+            "device_type": "soil_probe",
+            "parcel_id": parcel_id,
+            "longitude": 70.805,
+            "latitude": 22.305,
+            "is_virtual": False,
+        },
+    )
+    assert recreate.status_code == 201
+    assert recreate.json()["device"]["id"] != hw_id

@@ -74,6 +74,13 @@ def _run_maintenance_safely(runner: JobRunner) -> None:
     except Exception as exc:  # noqa: BLE001
         logger.warning("Orphaned satellite object sweep skipped due to %s", type(exc).__name__)
 
+    try:
+        sim_deleted = runner.prune_simulated_readings(retention_days=30)
+        if sim_deleted > 0:
+            logger.info("Pruned stale simulated sensor readings (deleted=%s)", sim_deleted)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Simulated reading pruning skipped due to %s", type(exc).__name__)
+
 
 def run_poll(interval: float) -> int:
     """Continuously poll PostgreSQL jobs until SIGTERM or SIGINT."""
