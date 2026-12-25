@@ -1,0 +1,435 @@
+# Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import tomllib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlparse
+
+BANNED_HEAVY_DEPS: frozenset[str] = frozenset(
+    {
+        "rasterio",
+        "numpy",
+        "pillow",
+        "pyproj",
+        "geopandas",
+        "shapely",
+        "pandas",
+        "paho-mqtt",
+        "scipy",
+    }
+)
+
+REQUIRED_NOTICE_PROVIDERS: tuple[tuple[str, str], ...] = (
+    ("Copernicus", "Copernicus Sentinel-2"),
+    ("Open-Meteo", "Open-Meteo"),
+    ("NASA POWER", "NASA POWER"),
+    ("ISRIC", "ISRIC SoilGrids v2.0"),
+    ("OpenStreetMap", "OpenStreetMap"),
+)
+
+KNOWN_DEV_JWT_SECRETS: frozenset[str] = frozenset(
+    {
+        "loamgrid-local-dev-jwt-secret-key-min-32-chars-change-in-prod",
+        "replace-with-64-char-cryptographically-random-secret",
+        "changeme",
+        "dev-secret",
+    }
+)
+
+_LOCAL_HOST_FRAGMENTS = ("localhost", "127.0.0.1", "0.0.0.0", "seaweedfs", "mailpit")
+_TAILWIND_V3_BRACKET_RE = re.compile(r"\[var\(--lg-")
+_DARK_CLASS_RE = re.compile(r"""(?:^|["'`\s])dark:[A-Za-z0-9_:/\[\]-]+""")
+
+
+@dataclass(frozen=True, slots=True)
+class PreflightCheck:
+    name: str
+    passed: bool
+    detail: str
+
+
+def parse_env_file(path: Path) -> dict[str, str]:
+    """Parse KEY=VALUE pairs from a .env file without external dependencies."""
+    values: dict[str, str] = {}
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if "=" not in line:
+            continue
+        key, raw_val = line.split("=", 1)
+        key = key.strip()
+        val = raw_val.strip()
+        if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+            val = val[1:-1]
+        values[key] = val
+    return values
+
+
+def _extract_pkg_name(dep_spec: str) -> str:
+    return re.split(r"[<>=!~;\[\s]", dep_spec.strip(), maxsplit=1)[0].strip().lower()
+
+
+def _parse_cors_origins(raw: str) -> list[str]:
+    stripped = raw.strip()
+    if not stripped:
+        return []
+    if stripped.startswith("["):
+        parsed = json.loads(stripped)
+        if not isinstance(parsed, list):
+            return []
+        return [str(item).strip() for item in parsed if str(item).strip()]
+    return [part.strip() for part in stripped.split(",") if part.strip()]
+
+
+def _registrable_origin(url: str) -> tuple[str, str, int | None]:
+    parsed = urlparse(url.strip())
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    port = parsed.port
+    if port is None:
+        port = 443 if scheme == "https" else 80 if scheme == "http" else None
+    return scheme, host, port
+
+
+def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
+    """Audit repository invariants runnable in CI without cloud secrets."""
+    checks: list[PreflightCheck] = []
+
+    # 1. Featherweight core & api dependencies
+    pyproject_paths = (
+        repo_root / "packages" / "loamgrid_core" / "pyproject.toml",
+        repo_root / "apps" / "api" / "pyproject.toml",
+    )
+    found_banned: list[str] = []
+    for pyproject in pyproject_paths:
+        if not pyproject.is_file():
+            checks.append(
+                PreflightCheck(
+                    name=f"pyproject:{pyproject.relative_to(repo_root).as_posix()}",
+                    passed=False,
+                    detail="File not found.",
+                )
+            )
+            continue
+        data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+        deps = [str(d) for d in data.get("project", {}).get("dependencies", [])]
+        for dep in deps:
+            pkg = _extract_pkg_name(dep)
+            if pkg in BANNED_HEAVY_DEPS:
+                found_banned.append(f"{pyproject.name}:{pkg}")
+
+    checks.append(
+        PreflightCheck(
+            name="featherweight_python_deps",
+            passed=len(found_banned) == 0,
+            detail=(
+                "Zero banned raster/dataframe packages in core or api."
+                if not found_banned
+                else f"Banned packages detected: {', '.join(found_banned)}"
+            ),
+        )
+    )
+
+    # 2. Frontend daylight-only & Tailwind v4 syntax check
+    web_src = repo_root / "apps" / "web" / "src"
+    legacy_bracket_hits: list[str] = []
+    dark_class_hits: list[str] = []
+    if web_src.is_dir():
+        for file_path in sorted(web_src.rglob("*")):
+            if not file_path.is_file():
+                continue
+            if "__tests__" in file_path.parts:
+                continue
+            if file_path.suffix not in {".ts", ".tsx", ".css"}:
+                continue
+            text = file_path.read_text(encoding="utf-8")
+            rel = file_path.relative_to(repo_root).as_posix()
+            if _TAILWIND_V3_BRACKET_RE.search(text):
+                legacy_bracket_hits.append(rel)
+            if _DARK_CLASS_RE.search(text) or "prefers-color-scheme: dark" in text.lower():
+                dark_class_hits.append(rel)
+        checks.append(
+            PreflightCheck(
+                name="web_tailwind_v4_no_legacy_brackets",
+                passed=len(legacy_bracket_hits) == 0,
+                detail=(
+                    "Zero legacy [var(--lg- classes in apps/web/src."
+                    if not legacy_bracket_hits
+                    else f"Found [var(--lg- in: {', '.join(legacy_bracket_hits)}"
+                ),
+            )
+        )
+        checks.append(
+            PreflightCheck(
+                name="web_strict_light_mode",
+                passed=len(dark_class_hits) == 0,
+                detail=(
+                    "Zero dark: classes or dark media queries in apps/web/src."
+                    if not dark_class_hits
+                    else f"Found dark-mode rules in: {', '.join(dark_class_hits)}"
+                ),
+            )
+        )
+    else:
+        checks.append(
+            PreflightCheck(
+                name="web_src_present",
+                passed=False,
+                detail="apps/web/src directory not found.",
+            )
+        )
+
+    # 3. NOTICE required open-data credits
+    notice_path = repo_root / "NOTICE"
+    if notice_path.is_file():
+        notice_text = notice_path.read_text(encoding="utf-8")
+        missing_credits = [
+            label
+            for token, label in REQUIRED_NOTICE_PROVIDERS
+            if token.lower() not in notice_text.lower()
+        ]
+        checks.append(
+            PreflightCheck(
+                name="notice_open_data_credits",
+                passed=len(missing_credits) == 0,
+                detail=(
+                    "All required open-data attributions present in NOTICE."
+                    if not missing_credits
+                    else f"Missing NOTICE attributions: {', '.join(missing_credits)}"
+                ),
+            )
+        )
+    else:
+        checks.append(
+            PreflightCheck(
+                name="notice_open_data_credits",
+                passed=False,
+                detail="NOTICE file not found.",
+            )
+        )
+
+    return checks
+
+
+def run_strict_cloud_audit(env: Mapping[str, str]) -> list[PreflightCheck]:
+    """Validate Release 1 production/$0 cloud deployment invariants from environment mapping."""
+    checks: list[PreflightCheck] = []
+
+    app_env = env.get("APP_ENV", "").strip().lower()
+    checks.append(
+        PreflightCheck(
+            name="app_env_cloud",
+            passed=app_env in {"staging", "production"},
+            detail=f"APP_ENV={app_env!r} (must be 'staging' or 'production').",
+        )
+    )
+
+    jwt_secret = env.get("JWT_SECRET_KEY", "").strip()
+    jwt_lower = jwt_secret.lower()
+    jwt_is_placeholder = (
+        not jwt_secret
+        or jwt_secret in KNOWN_DEV_JWT_SECRETS
+        or "replace" in jwt_lower
+        or "changeme" in jwt_lower
+        or "local-dev" in jwt_lower
+    )
+    checks.append(
+        PreflightCheck(
+            name="jwt_secret_strength",
+            passed=len(jwt_secret) >= 32 and not jwt_is_placeholder,
+            detail=(
+                "JWT_SECRET_KEY configured (>= 32 chars, non-placeholder)."
+                if len(jwt_secret) >= 32 and not jwt_is_placeholder
+                else "JWT_SECRET_KEY must be >= 32 chars and not a dev/placeholder secret."
+            ),
+        )
+    )
+
+    web_base_raw = env.get("WEB_BASE_URL", "").strip()
+    api_base_raw = (env.get("API_BASE_URL") or env.get("NEXT_PUBLIC_API_BASE_URL") or "").strip()
+    samesite = env.get("AUTH_COOKIE_SAMESITE", "").strip().lower()
+    cookie_secure = env.get("AUTH_COOKIE_SECURE", "").strip().lower()
+
+    web_origin = _registrable_origin(web_base_raw) if web_base_raw else ("", "", None)
+    api_origin = _registrable_origin(api_base_raw) if api_base_raw else ("", "", None)
+    cross_origin = bool(web_base_raw and api_base_raw and web_origin != api_origin)
+    if cross_origin:
+        cookie_ok = samesite == "none" and cookie_secure == "true"
+        cookie_detail = (
+            "Cross-origin deployment has AUTH_COOKIE_SAMESITE=none and AUTH_COOKIE_SECURE=true."
+            if cookie_ok
+            else (
+                f"Cross-origin WEB_BASE_URL ({web_base_raw}) vs API_BASE_URL ({api_base_raw}) "
+                f"requires AUTH_COOKIE_SAMESITE=none and AUTH_COOKIE_SECURE=true "
+                f"(got samesite={samesite!r}, secure={cookie_secure!r})."
+            )
+        )
+    else:
+        cookie_ok = cookie_secure == "true" and bool(web_base_raw)
+        cookie_detail = (
+            "Same-origin cloud deployment has AUTH_COOKIE_SECURE=true."
+            if cookie_ok
+            else f"Cloud deployment requires WEB_BASE_URL and AUTH_COOKIE_SECURE=true (got secure={cookie_secure!r})."
+        )
+    checks.append(PreflightCheck(name="cookie_cross_origin_readiness", passed=cookie_ok, detail=cookie_detail))
+
+    trust_proxy = env.get("TRUST_PROXY_HEADERS", "").strip().lower()
+    checks.append(
+        PreflightCheck(
+            name="trust_proxy_headers",
+            passed=trust_proxy == "true",
+            detail=f"TRUST_PROXY_HEADERS={trust_proxy!r} (must be 'true' behind reverse proxy).",
+        )
+    )
+
+    cors_raw = env.get("CORS_ALLOW_ORIGINS", "")
+    try:
+        cors_origins = _parse_cors_origins(cors_raw)
+    except json.JSONDecodeError:
+        cors_origins = []
+    has_wildcard = any(o == "*" for o in cors_origins)
+    has_trailing_slash = any(o.endswith("/") for o in cors_origins)
+    web_no_slash = web_base_raw.rstrip("/")
+    cors_ok = (
+        bool(web_no_slash)
+        and not web_base_raw.endswith("/")
+        and not has_wildcard
+        and not has_trailing_slash
+        and web_no_slash in cors_origins
+    )
+    checks.append(
+        PreflightCheck(
+            name="cors_allow_origins_exact",
+            passed=cors_ok,
+            detail=(
+                f"CORS_ALLOW_ORIGINS explicitly includes {web_no_slash!r} without trailing slash."
+                if cors_ok
+                else f"CORS_ALLOW_ORIGINS ({cors_origins!r}) must contain WEB_BASE_URL ({web_base_raw!r}) with no trailing slash or '*'."
+            ),
+        )
+    )
+
+    email_adapter = env.get("EMAIL_ADAPTER", "").strip().lower()
+    email_provider = env.get("EMAIL_PROVIDER", "").strip().lower()
+    smtp_host = env.get("SMTP_HOST", "").strip().lower()
+    email_ok = (
+        email_adapter != "mailpit"
+        and email_provider != "mailpit"
+        and bool(email_provider)
+        and not (email_provider == "smtp" and smtp_host in {"localhost", "127.0.0.1", "mailpit"})
+        and (email_provider != "resend" or bool(env.get("RESEND_API_KEY", "").strip()))
+    )
+    checks.append(
+        PreflightCheck(
+            name="email_adapter_cloud",
+            passed=email_ok,
+            detail=(
+                f"Email provider configured ({email_provider})."
+                if email_ok
+                else "Cloud deployment must not use mailpit/localhost SMTP; configure resend + RESEND_API_KEY."
+            ),
+        )
+    )
+
+    job_mode = env.get("JOB_DISPATCH_MODE", "").strip().lower()
+    gh_repo = env.get("GITHUB_DISPATCH_REPO", "").strip()
+    gh_token = env.get("GITHUB_DISPATCH_TOKEN", "").strip()
+    jobs_ok = job_mode == "github_dispatch" and bool(gh_repo) and bool(gh_token)
+    checks.append(
+        PreflightCheck(
+            name="job_dispatch_github",
+            passed=jobs_ok,
+            detail=(
+                f"JOB_DISPATCH_MODE=github_dispatch configured for {gh_repo}."
+                if jobs_ok
+                else "Cloud deployment requires JOB_DISPATCH_MODE=github_dispatch with GITHUB_DISPATCH_REPO and GITHUB_DISPATCH_TOKEN."
+            ),
+        )
+    )
+
+    s3_endpoint = (env.get("S3_ENDPOINT_URL") or env.get("S3_INTERNAL_ENDPOINT_URL") or "").strip()
+    s3_public = env.get("S3_PUBLIC_ENDPOINT_URL", "").strip()
+    s3_bucket = env.get("S3_BUCKET", "").strip()
+    s3_urls = (s3_endpoint.lower(), s3_public.lower())
+    s3_local = any(any(frag in u for frag in _LOCAL_HOST_FRAGMENTS) for u in s3_urls)
+    s3_ok = (
+        s3_endpoint.startswith("https://")
+        and s3_public.startswith("https://")
+        and bool(s3_bucket)
+        and not s3_local
+    )
+    checks.append(
+        PreflightCheck(
+            name="s3_cloud_object_storage",
+            passed=s3_ok,
+            detail=(
+                f"Cloud S3 endpoints and bucket ({s3_bucket}) configured over HTTPS."
+                if s3_ok
+                else "S3_ENDPOINT_URL/S3_INTERNAL_ENDPOINT_URL, S3_PUBLIC_ENDPOINT_URL, and S3_BUCKET must use HTTPS cloud endpoints (not localhost/seaweedfs)."
+            ),
+        )
+    )
+
+    return checks
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="LoamGrid Release 1 (Scientific MVP) Deployment & Repo Preflight Checker"
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("repo-audit", "strict-cloud"),
+        default="repo-audit",
+        help="Check mode: 'repo-audit' (secret-free CI check) or 'strict-cloud' (production env check).",
+    )
+    parser.add_argument(
+        "--env-file",
+        type=Path,
+        default=None,
+        help="Optional .env file to load before running strict-cloud checks.",
+    )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=Path(__file__).resolve().parents[1],
+        help="Repository root directory.",
+    )
+    args = parser.parse_args(argv)
+
+    checks: list[PreflightCheck] = run_repo_audit(args.repo_root)
+    if args.mode == "strict-cloud":
+        merged_env: dict[str, str] = dict(os.environ)
+        if args.env_file is not None:
+            if not args.env_file.is_file():
+                print(f"[FAIL] env_file_missing: {args.env_file} does not exist.", file=sys.stderr)
+                return 2
+            merged_env.update(parse_env_file(args.env_file))
+        checks.extend(run_strict_cloud_audit(merged_env))
+
+    failures = [c for c in checks if not c.passed]
+    for check in checks:
+        status = "PASS" if check.passed else "FAIL"
+        print(f"[{status}] {check.name}: {check.detail}")
+
+    if failures:
+        print(f"\nPreflight FAILED ({len(failures)}/{len(checks)} checks failed).", file=sys.stderr)
+        return 1
+
+    print(f"\nPreflight PASSED ({len(checks)}/{len(checks)} checks passed).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -84,6 +84,11 @@ class Settings(BaseSettings):
     SAT_LOOKBACK_DAYS: int = Field(default=45, ge=1, le=180)
     SAT_MAX_STAC_CLOUD_PCT: float = Field(default=80.0, ge=0.0, le=100.0)
 
+    EXPORT_RETENTION_DAYS: int = Field(default=7, ge=1, le=90)
+    EXPORT_MAX_PARCELS_PER_BUNDLE: int = Field(default=25, ge=1, le=250)
+    EXPORT_MAX_UNCOMPRESSED_MB: int = Field(default=25, ge=1, le=250)
+    EXPORT_MAX_ROWS_PER_DOMAIN: int = Field(default=50_000, ge=1, le=500_000)
+
     CORS_ALLOW_ORIGINS: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     @field_validator("DATABASE_URL", "DATABASE_DIRECT_URL")

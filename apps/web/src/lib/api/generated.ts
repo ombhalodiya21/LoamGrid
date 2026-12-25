@@ -243,6 +243,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a provenance-complete research export bundle (GeoJSON, CSV ZIP, or JSON) */
+        post: operations["create_export_api_v1_exports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/{export_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get research export detail, provenance summary, and linked job state */
+        get: operations["get_export_api_v1_exports__export_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete an export artifact from storage and soft-archive its record */
+        delete: operations["delete_export_api_v1_exports__export_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/{export_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Generate a short-lived presigned storage download URL for a completed export */
+        get: operations["download_export_api_v1_exports__export_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms": {
         parameters: {
             query?: never;
@@ -292,6 +344,23 @@ export interface paths {
         put?: never;
         /** Register a physical sensor or virtual simulator node (50 m PostGIS parcel proximity) */
         post: operations["create_device_api_v1_farms__farm_id__devices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List paginated research exports for a farm newest-first */
+        get: operations["list_farm_exports_api_v1_farms__farm_id__exports_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1315,6 +1384,38 @@ export interface components {
             status: components["schemas"]["ParcelStatus"];
         };
         /**
+         * CreateResearchExportRequest
+         * @description Request payload for queuing an async provenance-complete research export.
+         */
+        CreateResearchExportRequest: {
+            /** Domains */
+            domains?: ("parcels" | "seasons" | "weather_daily" | "water_balance" | "soil_estimates" | "soil_lab" | "satellite_indices" | "telemetry_observed" | "telemetry_simulated")[];
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            format: components["schemas"]["ExportFormat"];
+            /**
+             * Include Farm Features
+             * @default true
+             */
+            include_farm_features: boolean;
+            /**
+             * Include Simulated Telemetry
+             * @default false
+             */
+            include_simulated_telemetry: boolean;
+            /** Parcel Ids */
+            parcel_ids?: string[] | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
          * CreateSeasonRequest
          * @description Payload for adding a crop season to an existing parcel.
          */
@@ -1454,6 +1555,28 @@ export interface components {
             provider: string;
             /** Terms Note */
             terms_note: string;
+        };
+        /**
+         * DeleteResearchExportResponse
+         * @description Confirmation payload after deleting/archiving a research export.
+         */
+        DeleteResearchExportResponse: {
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @default deleted
+             * @constant
+             */
+            status: "deleted";
         };
         /** DemoAdvisoryData */
         DemoAdvisoryData: {
@@ -1943,6 +2066,18 @@ export interface components {
         ErrorEnvelope: {
             error: components["schemas"]["ErrorDetail"];
         };
+        /**
+         * ExportFormat
+         * @description Supported provenance-complete research export formats.
+         * @enum {string}
+         */
+        ExportFormat: "geojson" | "csv" | "json";
+        /**
+         * ExportStatus
+         * @description Lifecycle states for asynchronous research export artifacts.
+         * @enum {string}
+         */
+        ExportStatus: "queued" | "running" | "succeeded" | "failed" | "expired";
         /**
          * FarmFeatureCategory
          * @description Permanent non-crop farm infrastructure categories.
@@ -3313,6 +3448,134 @@ export interface components {
              * @constant
              */
             status: "removed";
+        };
+        /**
+         * ResearchExportDownloadResponse
+         * @description Presigned direct-to-storage download response for a succeeded export.
+         */
+        ResearchExportDownloadResponse: {
+            /** Byte Size */
+            byte_size: number;
+            /** Download Url */
+            download_url: string;
+            /**
+             * Expires In Seconds
+             * @default 300
+             */
+            expires_in_seconds: number;
+            /**
+             * Export Id
+             * Format: uuid
+             */
+            export_id: string;
+            /** Filename */
+            filename: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Sha256 Checksum */
+            sha256_checksum: string;
+        };
+        /**
+         * ResearchExportFilters
+         * @description Normalized filter metadata persisted on a ResearchExport.
+         */
+        ResearchExportFilters: {
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Include Farm Features
+             * @default true
+             */
+            include_farm_features: boolean;
+            /**
+             * Include Simulated Telemetry
+             * @default false
+             */
+            include_simulated_telemetry: boolean;
+            /** Parcel Ids */
+            parcel_ids?: string[];
+            /** Start Date */
+            start_date?: string | null;
+        };
+        /**
+         * ResearchExportListResponse
+         * @description Paginated list of farm research exports.
+         */
+        ResearchExportListResponse: {
+            /** Items */
+            items: components["schemas"]["ResearchExportResponse"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ResearchExportResponse
+         * @description Research export status, artifact metadata, row counts, and provenance summary.
+         */
+        ResearchExportResponse: {
+            /** Byte Size */
+            byte_size?: number | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Domains */
+            domains: string[];
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Filename */
+            filename?: string | null;
+            filters: components["schemas"]["ResearchExportFilters"];
+            format: components["schemas"]["ExportFormat"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Id */
+            job_id: string | null;
+            /** Job Progress Pct */
+            job_progress_pct?: number | null;
+            /** Job Stage Label */
+            job_stage_label?: string | null;
+            job_status?: components["schemas"]["JobStatus"] | null;
+            /** Mime Type */
+            mime_type?: string | null;
+            /** Provenance Summary */
+            provenance_summary?: {
+                [key: string]: unknown;
+            };
+            /** Requested By User Id */
+            requested_by_user_id: string | null;
+            /** Row Counts */
+            row_counts?: {
+                [key: string]: number;
+            };
+            /** Sha256 Checksum */
+            sha256_checksum?: string | null;
+            status: components["schemas"]["ExportStatus"];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** ResendVerificationRequest */
         ResendVerificationRequest: {
@@ -5250,6 +5513,267 @@ export interface operations {
             };
         };
     };
+    create_export_api_v1_exports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateResearchExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchExportResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_export_api_v1_exports__export_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchExportResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_export_api_v1_exports__export_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteResearchExportResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_export_api_v1_exports__export_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchExportDownloadResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_farms_api_v1_farms_get: {
         parameters: {
             query?: {
@@ -5659,6 +6183,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_farm_exports_api_v1_farms__farm_id__exports_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchExportListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -64,7 +64,7 @@ export function CardContent({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("px-5 py-4", className)} {...props} />;
+  return <div className={cn("min-w-0 px-5 py-4", className)} {...props} />;
 }
 
 export function CardFooter({

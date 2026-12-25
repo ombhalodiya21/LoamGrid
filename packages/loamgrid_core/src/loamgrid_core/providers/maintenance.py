@@ -10,6 +10,7 @@ from sqlalchemy import CursorResult, delete, select
 from sqlalchemy.orm import Session
 
 from loamgrid_core.adapters.storage import StorageAdapter
+from loamgrid_core.models.exports import ExportStatus, ResearchExport
 from loamgrid_core.models.infra import ProviderCache, ProviderRateWindow
 from loamgrid_core.models.satellite import RasterAsset
 from loamgrid_core.models.telemetry import SensorDataKind, SensorReading
@@ -36,6 +37,14 @@ class OrphanSweepResult:
     deleted_objects: int
     deleted_keys: list[str] = field(default_factory=list)
     dry_run: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ResearchExportPruneResult:
+    """Summary counts returned by prune_expired_research_exports."""
+
+    expired_count: int
+    deleted_objects: int
 
 
 def prune_expired_provider_records(
@@ -168,3 +177,108 @@ def prune_old_simulated_readings(
     else:
         db.flush()
     return int(res.rowcount or 0)
+
+
+def prune_expired_research_exports(
+    db: Session,
+    storage: StorageAdapter,
+    *,
+    now: datetime | None = None,
+    commit: bool = True,
+) -> ResearchExportPruneResult:
+    """Delete S3 artifacts for expired succeeded research_exports and mark rows expired."""
+    resolved_now = now or datetime.now(UTC)
+    if resolved_now.tzinfo is None:
+        resolved_now = resolved_now.replace(tzinfo=UTC)
+
+    rows = list(
+        db.execute(
+            select(ResearchExport).where(
+                ResearchExport.status == ExportStatus.SUCCEEDED,
+                ResearchExport.expires_at.is_not(None),
+                ResearchExport.expires_at < resolved_now,
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    deleted_objects = 0
+    for row in rows:
+        if row.object_key:
+            try:
+                storage.delete_object(row.object_key)
+                deleted_objects += 1
+            except Exception:  # noqa: BLE001
+                pass
+        row.status = ExportStatus.EXPIRED
+        row.object_key = None
+        row.byte_size = 0
+
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+
+    return ResearchExportPruneResult(
+        expired_count=len(rows),
+        deleted_objects=deleted_objects,
+    )
+
+
+def sweep_orphaned_export_objects(
+    db: Session,
+    storage: StorageAdapter,
+    *,
+    prefix: str = "exports/",
+    min_age_hours: int = 24,
+    dry_run: bool = False,
+    now: datetime | None = None,
+) -> OrphanSweepResult:
+    """Delete unreferenced S3 research export blobs under prefix older than min_age_hours."""
+    resolved_now = now or datetime.now(UTC)
+    if resolved_now.tzinfo is None:
+        resolved_now = resolved_now.replace(tzinfo=UTC)
+
+    cutoff = resolved_now - timedelta(hours=max(0, min_age_hours))
+    stored_objects = storage.list_objects(prefix=prefix)
+    referenced_keys = set(
+        db.execute(
+            select(ResearchExport.object_key).where(
+                ResearchExport.object_key.is_not(None),
+                ResearchExport.object_key.like(f"{prefix}%"),
+                ResearchExport.archived_at.is_(None),
+                ResearchExport.status != ExportStatus.EXPIRED,
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    orphan_keys: list[str] = []
+    for obj in stored_objects:
+        if obj.key in referenced_keys:
+            continue
+        obj_dt = (
+            obj.last_modified.replace(tzinfo=UTC)
+            if obj.last_modified.tzinfo is None
+            else obj.last_modified.astimezone(UTC)
+        )
+        if obj_dt <= cutoff:
+            orphan_keys.append(obj.key)
+
+    deleted_keys: list[str] = []
+    if not dry_run:
+        for key in orphan_keys:
+            storage.delete_object(key)
+            deleted_keys.append(key)
+
+    return OrphanSweepResult(
+        prefix=prefix,
+        scanned_objects=len(stored_objects),
+        referenced_objects=len(referenced_keys),
+        orphan_candidates=len(orphan_keys),
+        deleted_objects=len(deleted_keys),
+        deleted_keys=deleted_keys,
+        dry_run=dry_run,
+    )

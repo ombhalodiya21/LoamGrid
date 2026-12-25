@@ -310,6 +310,36 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
             "SYNTHETIC demonstration data only; never use simulated profiles for irrigation or operational decisions.",
         ],
     ),
+    MethodologyFormula(
+        id="research_export",
+        name="Provenance-Complete Research Export Bundle & CSV Safety",
+        category="research_exports",
+        formula=(
+            "SHA-256(artifact); EPSG:4326 + SI units; "
+            "formula-prefix neutralization ('=, '+, '@, '\\t, '\\r, non-numeric '-)"
+        ),
+        method_version="research-export-v1.0",
+        data_kind=DataKind.OBSERVED,
+        native_resolution_m=None,
+        resampling_note=(
+            "Preserves per-domain native spatial resolution (10 m NDVI/EVI, 20 m NDMI/NDRE, 250 m SoilGrids) "
+            "and resampling disclosures inside provenance_manifest.json."
+        ),
+        assumptions=[
+            "Strictly separates SoilGrids global_model (ESTIMATED) from physical soil_lab assays (MEASURED).",
+            (
+                "Strictly isolates virtual simulator telemetry (SYNTHETIC) "
+                "behind explicit include_simulated_telemetry=true opt-in."
+            ),
+            (
+                "Preserves null/blank values for unavailable_cloudy satellite passes "
+                "and insufficient_inputs water balance rows."
+            ),
+        ],
+        limitations=[
+            "Export bundles snapshot persisted records at generation time and expire after EXPORT_RETENTION_DAYS.",
+        ],
+    ),
 )
 
 NOTICE_ATTRIBUTIONS: tuple[DatasetAttribution, ...] = (

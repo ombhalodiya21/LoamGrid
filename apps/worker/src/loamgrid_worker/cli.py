@@ -81,6 +81,30 @@ def _run_maintenance_safely(runner: JobRunner) -> None:
     except Exception as exc:  # noqa: BLE001
         logger.warning("Simulated reading pruning skipped due to %s", type(exc).__name__)
 
+    try:
+        exp_pruned = runner.prune_expired_exports()
+        if exp_pruned.expired_count > 0:
+            logger.info(
+                "Pruned expired research exports (expired=%s, deleted_objects=%s)",
+                exp_pruned.expired_count,
+                exp_pruned.deleted_objects,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Expired research export pruning skipped due to %s", type(exc).__name__)
+
+    try:
+        exp_swept = runner.sweep_orphaned_exports(prefix="exports/", min_age_hours=24)
+        if exp_swept.deleted_objects > 0:
+            logger.info(
+                "Swept orphaned research export objects "
+                "(scanned=%s, referenced=%s, deleted=%s)",
+                exp_swept.scanned_objects,
+                exp_swept.referenced_objects,
+                exp_swept.deleted_objects,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Orphaned export object sweep skipped due to %s", type(exc).__name__)
+
 
 def run_poll(interval: float) -> int:
     """Continuously poll PostgreSQL jobs until SIGTERM or SIGINT."""

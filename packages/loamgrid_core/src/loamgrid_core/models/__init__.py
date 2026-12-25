@@ -15,6 +15,11 @@ from loamgrid_core.models.base import (
     TimestampMixin,
     UUIDPrimaryKeyMixin,
 )
+from loamgrid_core.models.exports import (
+    ExportFormat,
+    ExportStatus,
+    ResearchExport,
+)
 from loamgrid_core.models.farms import (
     Farm,
     FarmInvitation,
@@ -87,6 +92,8 @@ __all__ = [
     "DeviceType",
     "EmailToken",
     "EmailTokenPurpose",
+    "ExportFormat",
+    "ExportStatus",
     "Farm",
     "FarmFeature",
     "FarmFeatureCategory",
@@ -108,6 +115,7 @@ __all__ = [
     "ProviderRateWindow",
     "RasterAsset",
     "RasterAssetKind",
+    "ResearchExport",
     "SatelliteScene",
     "SatelliteSceneStatus",
     "Season",

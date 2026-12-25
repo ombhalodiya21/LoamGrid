@@ -125,7 +125,12 @@ class InMemoryStorageAdapter(StorageAdapter):
     ) -> str:
         return f"http://localhost:8333/{key}?exp={expires_in}&ct={content_type}"
 
-    def presign_get(self, key: str, expires_in: int = 300) -> str:
+    def presign_get(
+        self,
+        key: str,
+        expires_in: int = 300,
+        download_filename: str | None = None,
+    ) -> str:
         return f"http://localhost:8333/{key}?exp={expires_in}"
 
     def health_check(self) -> StorageHealth:

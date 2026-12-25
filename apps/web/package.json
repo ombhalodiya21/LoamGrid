@@ -19,6 +19,7 @@
     "test:e2e:soil": "playwright test e2e/soil-flow.spec.ts",
     "test:e2e:satellite": "playwright test e2e/satellite-flow.spec.ts",
     "test:e2e:telemetry": "playwright test e2e/telemetry-flow.spec.ts",
+    "test:e2e:research": "playwright test e2e/research-export-flow.spec.ts",
     "generate:api": "openapi-typescript ../../packages/contracts/openapi.json -o src/lib/api/generated.ts"
   },
   "dependencies": {

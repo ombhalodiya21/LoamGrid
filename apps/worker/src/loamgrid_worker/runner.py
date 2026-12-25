@@ -25,11 +25,15 @@ from loamgrid_core.providers.errors import (
 from loamgrid_core.providers.maintenance import (
     OrphanSweepResult,
     ProviderMaintenanceResult,
+    ResearchExportPruneResult,
     prune_expired_provider_records,
+    prune_expired_research_exports,
     prune_old_simulated_readings,
+    sweep_orphaned_export_objects,
     sweep_orphaned_satellite_objects,
 )
 from loamgrid_worker.handlers.registry import validate_job_payload
+from loamgrid_worker.handlers.research_export import handle_export_research_bundle
 from loamgrid_worker.handlers.satellite_discovery import (
     handle_enrichment_satellite_discovery,
 )
@@ -107,6 +111,7 @@ class JobRunner:
             "enrichment.weather_sync": handle_enrichment_weather_sync,
             "enrichment.soil_baseline": handle_enrichment_soil_baseline,
             "enrichment.satellite_discovery": handle_enrichment_satellite_discovery,
+            "export.research_bundle": handle_export_research_bundle,
         }
 
     def reclaim_stale_jobs(self, *, now: datetime | None = None) -> int:
@@ -363,6 +368,32 @@ class JobRunner:
                 session,
                 retention_days=retention_days,
                 commit=True,
+            )
+
+    def prune_expired_exports(self) -> ResearchExportPruneResult:
+        """Expire past-TTL research exports and delete their S3 artifacts."""
+        with self.session_factory() as session:
+            return prune_expired_research_exports(
+                session,
+                self.context.storage_adapter,
+                commit=True,
+            )
+
+    def sweep_orphaned_exports(
+        self,
+        *,
+        prefix: str = "exports/",
+        min_age_hours: int = 24,
+        dry_run: bool = False,
+    ) -> OrphanSweepResult:
+        """Delete unreferenced S3 research export blobs older than min_age_hours."""
+        with self.session_factory() as session:
+            return sweep_orphaned_export_objects(
+                session,
+                self.context.storage_adapter,
+                prefix=prefix,
+                min_age_hours=min_age_hours,
+                dry_run=dry_run,
             )
 
     def drain(

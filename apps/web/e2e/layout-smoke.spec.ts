@@ -900,6 +900,52 @@ for (const vp of VIEWPORTS) {
         updated_at: "2026-12-20T04:00:00Z",
       };
 
+      await page.route(`**/api/v1/farms/${smokeFarmId}/exports*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            items: [
+              {
+                id: "99999999-9999-4999-8999-999999999999",
+                farm_id: smokeFarmId,
+                requested_by_user_id: smokeUserId,
+                job_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                job_status: "succeeded",
+                job_progress_pct: 100,
+                job_stage_label: "ready",
+                format: "csv",
+                status: "succeeded",
+                title: "Smoke Benchmark Bundle",
+                domains: ["parcels", "soil_estimates", "soil_lab"],
+                filters: {
+                  parcel_ids: [smokeParcelId],
+                  start_date: null,
+                  end_date: null,
+                  include_farm_features: true,
+                  include_simulated_telemetry: false,
+                },
+                filename: "loamgrid-research-smoke.zip",
+                mime_type: "application/zip",
+                byte_size: 4096,
+                sha256_checksum: "abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+                row_counts: { parcels: 1, soil_estimates: 12, soil_lab: 1 },
+                provenance_summary: { schema_version: "1.0", method_version: "research-export-v1.0" },
+                error_code: null,
+                error_message: null,
+                expires_at: "2027-01-01T00:00:00Z",
+                completed_at: "2026-12-25T14:00:00Z",
+                created_at: "2026-12-25T13:59:00Z",
+                updated_at: "2026-12-25T14:00:00Z",
+              },
+            ],
+            total: 1,
+            limit: 50,
+            offset: 0,
+          }),
+        });
+      });
+
       await page.route(`**/api/v1/farms/${smokeFarmId}/parcels*`, async (route) => {
         await route.fulfill({
           status: 200,
@@ -1603,6 +1649,38 @@ for (const vp of VIEWPORTS) {
       expect(mapOverlayCollision, `overlay collision @ ${vp.name}`).toBeNull();
       await assertZeroHorizontalOverflow(page, `/app/parcels/[id]/map @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/parcels/[id]/map @ ${vp.name}`);
+
+      await page.goto("/app/research", { waitUntil: "load" });
+      await expect(
+        page.getByRole("heading", { name: "Research & Reproducible Exports" }).filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(
+        page.getByText("Smoke Benchmark Bundle").filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      const navLinks = await page
+        .locator('nav[aria-label="Workspace sections"] a, nav[aria-label="Workspace sections"] button')
+        .filter({ visible: true })
+        .evaluateAll((els) =>
+          els.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { text: el.textContent?.trim() ?? "", left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+          }),
+        );
+      for (let i = 0; i < navLinks.length; i += 1) {
+        const a = navLinks[i]!;
+        expect(a.right, `nav item ${a.text} exceeds viewport`).toBeLessThanOrEqual(vp.width + 1);
+        for (let j = i + 1; j < navLinks.length; j += 1) {
+          const b = navLinks[j]!;
+          const overlapW = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const overlapH = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          expect(
+            overlapW > 1 && overlapH > 1,
+            `nav overlap between ${a.text} and ${b.text} @ ${vp.name}`,
+          ).toBe(false);
+        }
+      }
+      await assertZeroHorizontalOverflow(page, `/app/research @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/research @ ${vp.name}`);
 
       guard.assertClean();
     });

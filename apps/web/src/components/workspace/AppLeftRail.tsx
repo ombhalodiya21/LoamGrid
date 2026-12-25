@@ -5,7 +5,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, LayoutGrid, Map, Settings, Users } from "lucide-react";
+import { BookOpen, FlaskConical, LayoutGrid, Map, Settings, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useFarms } from "@/lib/workspace/farm-context";
 import { useMethodology } from "@/components/methodology/MethodologyDrawer";
@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 interface NavSlot {
   id: string;
   label: string;
+  mobileLabel: string;
   href: string;
   active: boolean;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
@@ -32,12 +33,14 @@ export function AppLeftRail() {
   const { openMethodology, isOpen: methodologyOpen } = useMethodology();
 
   const isFarmRoute = /^\/app\/farms\/[^/]+(?:\/|$)/i.test(pathname ?? "");
+  const isResearchRoute = /^\/app\/research(?:\/|$)/i.test(pathname ?? "");
   const mapHref = activeFarmId ? `/app/farms/${activeFarmId}` : "/app";
 
   const navSlots: NavSlot[] = [
     {
       id: "overview",
       label: t("railOverview"),
+      mobileLabel: t("railMobileOverview"),
       href: "/app",
       active: pathname === "/app",
       icon: LayoutGrid,
@@ -45,13 +48,23 @@ export function AppLeftRail() {
     {
       id: "map",
       label: t("railMapParcels"),
+      mobileLabel: t("railMobileMap"),
       href: mapHref,
       active: isFarmRoute,
       icon: Map,
     },
     {
+      id: "research",
+      label: t("railResearch"),
+      mobileLabel: t("railMobileResearch"),
+      href: "/app/research",
+      active: isResearchRoute,
+      icon: FlaskConical,
+    },
+    {
       id: "members",
       label: t("railMembersQuotas"),
+      mobileLabel: t("railMobileMembers"),
       href: "/app/settings/members",
       active: pathname === "/app/settings/members",
       icon: Users,
@@ -59,6 +72,7 @@ export function AppLeftRail() {
     {
       id: "profile",
       label: t("railProfileUnits"),
+      mobileLabel: t("railMobileProfile"),
       href: "/app/settings/profile",
       active: pathname === "/app/settings/profile",
       icon: Settings,
@@ -127,9 +141,10 @@ export function AppLeftRail() {
         </Tooltip>
       </aside>
 
-      {/* Mobile compact thumb-friendly bottom navigation bar (< 1024px) */}
+      {/* Mobile compact thumb-friendly 5-item bottom navigation bar (< 1024px) */}
       <nav
         aria-label={t("leftRailAriaLabel")}
+        data-testid="mobile-bottom-nav"
         className="fixed inset-x-0 bottom-0 z-(--lg-z-sticky) flex h-16 items-center justify-around border-t border-(--lg-border) bg-(--lg-surface) px-1 lg:hidden"
       >
         {navSlots.map((slot) => {
@@ -141,7 +156,7 @@ export function AppLeftRail() {
               aria-label={slot.label}
               aria-current={slot.active ? "page" : undefined}
               className={cn(
-                "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[8px] px-1 py-1.5 text-[10px] font-medium transition-colors duration-150",
+                "flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[8px] px-1 py-1.5 text-[11px] font-medium transition-colors duration-150",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)",
                 slot.active
                   ? "bg-(--lg-pine-soft) text-(--lg-pine)"
@@ -149,26 +164,10 @@ export function AppLeftRail() {
               )}
             >
               <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden />
-              <span className="max-w-full truncate">{slot.label}</span>
+              <span className="max-w-full truncate">{slot.mobileLabel}</span>
             </Link>
           );
         })}
-        <button
-          type="button"
-          onClick={() => openMethodology()}
-          aria-label={t("railMethodology")}
-          aria-pressed={methodologyOpen}
-          className={cn(
-            "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[8px] px-1 py-1.5 text-[10px] font-medium transition-colors duration-150",
-            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)",
-            methodologyOpen
-              ? "bg-(--lg-pine-soft) text-(--lg-pine)"
-              : "text-(--lg-ink-secondary) hover:bg-(--lg-surface-muted) hover:text-(--lg-ink-primary)",
-          )}
-        >
-          <BookOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden />
-          <span className="max-w-full truncate">{t("railMethodology")}</span>
-        </button>
       </nav>
     </TooltipProvider>
   );

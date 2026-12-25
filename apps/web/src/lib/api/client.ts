@@ -146,6 +146,17 @@ export type SimulateDeviceResponse = components["schemas"]["ProvenancedResponse_
 export type TelemetrySeriesData = components["schemas"]["TelemetrySeriesData"];
 export type ParcelSensorsResponse = components["schemas"]["ParcelSensorsResponse"];
 export type WsTicketResponse = components["schemas"]["WsTicketResponse"];
+export type ExportFormat = components["schemas"]["ExportFormat"];
+export type ExportStatus = components["schemas"]["ExportStatus"];
+export type ExportDomainCode = NonNullable<
+  components["schemas"]["CreateResearchExportRequest"]["domains"]
+>[number];
+export type CreateResearchExportRequest = components["schemas"]["CreateResearchExportRequest"];
+export type ResearchExportFilters = components["schemas"]["ResearchExportFilters"];
+export type ResearchExportResponse = components["schemas"]["ResearchExportResponse"];
+export type ResearchExportListResponse = components["schemas"]["ResearchExportListResponse"];
+export type ResearchExportDownloadResponse = components["schemas"]["ResearchExportDownloadResponse"];
+export type DeleteResearchExportResponse = components["schemas"]["DeleteResearchExportResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

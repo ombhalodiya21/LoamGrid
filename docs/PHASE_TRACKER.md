@@ -120,13 +120,15 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] Deterministic telemetry validation & simulator `pytest`, API PostGIS/BOLA/MQTT-ingest `pytest`, authenticated WebSocket BOLA & broadcast `pytest` (128 passed, 2 skipped live-integration), Vitest (`108 passed`), 4-viewport Playwright smoke (`36 passed`), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift and zero heavy raster/MQTT deps in `apps/api` or `loamgrid_core`.
 
-### Phase 15A: Scientific MVP Release Readiness, Exports & Methodology Inspector
+### Phase 15A: Early Export Slice — Research Workspace & Provenance-Complete Async Exports
 - **Deliverables:**
-  - [ ] Presigned parcel provenance export bundles (`parcel_bundle_zip`, `lab_comparison_csv`)
-  - [ ] `/app/research` methodology & formula inspector + `/app/compare` parcel comparison view
-  - [ ] `field_feedback` capture + Legal & Data Attribution pages (`/legal/*`)
-- **Exit Gate:**
-  - [ ] End-to-end Release 1 Playwright + `pytest` suite passes across local Docker and `$0` cloud staging targets.
+  - [x] Alembic migration `0010_research_exports` (`research_exports`, `export_format`, `export_status`) + `StorageAdapter.presign_get(..., download_filename=...)` + `EXPORT_*` config
+  - [x] Pure-Python stdlib provenance export module (`loamgrid_core.exports`: `csv_safety.py`, `domains.py`, `manifest.py`, `serializers.py` for RFC 7946 GeoJSON, CSV-ZIP with `provenance_manifest.json` + `ATTRIBUTIONS.txt`, and JSON)
+  - [x] Worker `export.research_bundle` handler (`apps/worker/src/loamgrid_worker/handlers/research_export.py`) with SHA-256 checksum, farm storage quota check, S3 upload/rollback, and `prune_expired_research_exports()` in `maintenance.py`
+  - [x] BOLA-scoped Export APIs (`POST /api/v1/exports`, `GET /api/v1/farms/{farm_id}/exports`, `GET /api/v1/exports/{export_id}`, `GET /api/v1/exports/{export_id}/download`, `DELETE /api/v1/exports/{export_id}`), live `storage_mb_used` in `QuotaService`, synced `/api/v1/methodology` (`research-export-v1.0`), and OpenAPI/TS contracts
+  - [x] Daylight `/app/research` workspace (`ExportBuilderCard`, `ProvenanceManifestPreview`, `ExportHistoryTable`, `useFarmExports` visibility-aware polling) + `Research` slot in `AppLeftRail`
+- **Exit Gate (Verified):**
+  - [x] Pure-Python serializer/CSV-safety `pytest`, worker export/quota/pruner `pytest`, API BOLA/role-matrix/download/quota/migration `pytest` (`141 passed, 2 skipped`), Vitest (`115 passed`), 4-viewport Playwright smoke (`36 passed`), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift and zero heavy deps (`pandas`/`numpy`/`rasterio`) in `apps/api` or `loamgrid_core`.
 
 ---
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -13,6 +14,39 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, ConfigDict
 
 from loamgrid_core.config import Settings
+
+_VALID_EXT_RE = re.compile(r"\.([A-Za-z0-9]{1,10})$")
+
+
+def sanitize_download_filename(raw_filename: str, *, fallback_key: str | None = None) -> str:
+    """Sanitize a download filename to [A-Za-z0-9._-] (max 80 chars) for Content-Disposition."""
+    candidate = raw_filename.strip()
+    ext = ""
+    ext_match = _VALID_EXT_RE.search(candidate)
+    if ext_match is not None:
+        ext = f".{ext_match.group(1)}"
+        raw_stem = candidate[: ext_match.start()]
+    else:
+        raw_stem = candidate
+        if fallback_key:
+            key_match = _VALID_EXT_RE.search(fallback_key.strip())
+            if key_match is not None:
+                ext = f".{key_match.group(1)}"
+
+    clean_stem = re.sub(r"[^A-Za-z0-9._-]", "_", raw_stem).lstrip("._").rstrip(".")
+    if not clean_stem or not clean_stem.strip("._-"):
+        clean_stem = "loamgrid_export"
+
+    if not ext and clean_stem == "loamgrid_export":
+        ext = ".bin"
+
+    max_stem_len = max(1, 80 - len(ext))
+    if len(clean_stem) > max_stem_len:
+        clean_stem = clean_stem[:max_stem_len].rstrip(".")
+        if not clean_stem or not clean_stem.strip("._-"):
+            clean_stem = "loamgrid_export"[:max_stem_len]
+
+    return f"{clean_stem}{ext}"
 
 
 class StorageHealth(BaseModel):
@@ -65,7 +99,12 @@ class StorageAdapter(ABC):
     ) -> str: ...
 
     @abstractmethod
-    def presign_get(self, key: str, expires_in: int = 300) -> str: ...
+    def presign_get(
+        self,
+        key: str,
+        expires_in: int = 300,
+        download_filename: str | None = None,
+    ) -> str: ...
 
     @abstractmethod
     def health_check(self) -> StorageHealth: ...
@@ -212,11 +251,20 @@ class S3StorageAdapter(StorageAdapter):
             )
         )
 
-    def presign_get(self, key: str, expires_in: int = 300) -> str:
+    def presign_get(
+        self,
+        key: str,
+        expires_in: int = 300,
+        download_filename: str | None = None,
+    ) -> str:
+        params: dict[str, Any] = {"Bucket": self.bucket, "Key": key}
+        if download_filename is not None:
+            safe_name = sanitize_download_filename(download_filename, fallback_key=key)
+            params["ResponseContentDisposition"] = f'attachment; filename="{safe_name}"'
         return str(
             self._signing_client.generate_presigned_url(
                 ClientMethod="get_object",
-                Params={"Bucket": self.bucket, "Key": key},
+                Params=params,
                 ExpiresIn=expires_in,
             )
         )
