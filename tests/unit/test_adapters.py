@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import httpx
+import pytest
 from botocore.exceptions import ClientError
 
 from loamgrid_core.adapters.email import EmailMessage, ResendEmailAdapter, SMTPEmailAdapter
@@ -189,3 +191,70 @@ def test_sanitize_download_filename_bounds_quotes_and_fallbacks() -> None:
     sanitized_long = sanitize_download_filename(long_name)
     assert len(sanitized_long) <= 80
     assert sanitized_long.endswith(".geojson")
+
+
+def test_s3_storage_adapter_forces_path_style_and_omits_acl_for_neon_and_r2(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    real_adapter = S3StorageAdapter(
+        internal_endpoint_url="https://example-storage.neon.tech",
+        public_endpoint_url="https://example-storage.neon.tech",
+        region="auto",
+        bucket="loamgrid-prod",
+        access_key_id="k",
+        secret_access_key="s",
+        cors_allow_origins=["https://loamgrid-web.workers.dev"],
+    )
+    assert real_adapter._internal_client.meta.config.signature_version == "s3v4"
+    assert real_adapter._internal_client.meta.config.s3["addressing_style"] == "path"
+    assert real_adapter._signing_client.meta.config.signature_version == "s3v4"
+    assert real_adapter._signing_client.meta.config.s3["addressing_style"] == "path"
+
+    internal_client = MagicMock()
+    signing_client = MagicMock()
+    internal_client.head_bucket.return_value = {}
+    internal_client.put_bucket_cors.side_effect = ClientError(
+        {
+            "Error": {"Code": "NotImplemented", "Message": "CORS managed in console"},
+            "ResponseMetadata": {"HTTPStatusCode": 501},
+        },
+        "PutBucketCors",
+    )
+    signing_client.generate_presigned_url.return_value = (
+        "https://example-storage.neon.tech/loamgrid-prod/obj.webp?X-Amz-Signature=abc"
+    )
+
+    scoped_adapter = S3StorageAdapter(
+        internal_endpoint_url="https://example-storage.neon.tech",
+        public_endpoint_url="https://example-storage.neon.tech",
+        region="auto",
+        bucket="loamgrid-prod",
+        access_key_id="k",
+        secret_access_key="s",
+        cors_allow_origins=["https://loamgrid-web.workers.dev"],
+        internal_client=internal_client,
+        signing_client=signing_client,
+    )
+
+    with caplog.at_level(logging.WARNING):
+        health = scoped_adapter.health_check()
+
+    assert health.healthy is True
+    internal_client.head_bucket.assert_called_once_with(Bucket="loamgrid-prod")
+    internal_client.create_bucket.assert_not_called()
+    assert "Unable to apply S3 bucket CORS" in caplog.text
+
+    scoped_adapter.put_bytes("exports/test.json", b"{}", content_type="application/json")
+    put_kwargs = internal_client.put_object.call_args.kwargs
+    assert "ACL" not in put_kwargs
+    assert put_kwargs == {
+        "Bucket": "loamgrid-prod",
+        "Key": "exports/test.json",
+        "Body": b"{}",
+        "ContentType": "application/json",
+    }
+
+    presigned_put = scoped_adapter.presign_put("uploads/test.webp", content_type="image/webp")
+    assert "/loamgrid-prod/obj.webp" in presigned_put
+    presign_params = signing_client.generate_presigned_url.call_args.kwargs["Params"]
+    assert "ACL" not in presign_params

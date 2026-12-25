@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -14,6 +15,8 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, ConfigDict
 
 from loamgrid_core.config import Settings
+
+logger = logging.getLogger(__name__)
 
 _VALID_EXT_RE = re.compile(r"\.([A-Za-z0-9]{1,10})$")
 
@@ -158,7 +161,7 @@ class S3StorageAdapter(StorageAdapter):
         )
 
     def ensure_bucket(self) -> None:
-        """Ensure target S3 bucket exists and configures browser CORS on the internal endpoint."""
+        """Ensure target S3 bucket exists and apply browser CORS when permitted."""
         try:
             self._internal_client.head_bucket(Bucket=self.bucket)
         except ClientError as exc:
@@ -166,27 +169,40 @@ class S3StorageAdapter(StorageAdapter):
             status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
             if code in {"404", "NoSuchBucket", "NotFound"} or status == 404:
                 kwargs: dict[str, Any] = {"Bucket": self.bucket}
-                if self.region and self.region != "us-east-1":
+                if self.region and self.region not in {"us-east-1", "auto"}:
                     kwargs["CreateBucketConfiguration"] = {"LocationConstraint": self.region}
-                self._internal_client.create_bucket(**kwargs)
+                try:
+                    self._internal_client.create_bucket(**kwargs)
+                except ClientError as create_exc:
+                    create_code = str(create_exc.response.get("Error", {}).get("Code", ""))
+                    if create_code not in {"BucketAlreadyOwnedByYou", "BucketAlreadyExists"}:
+                        raise
             else:
                 raise
 
         if self.cors_allow_origins:
-            self._internal_client.put_bucket_cors(
-                Bucket=self.bucket,
-                CORSConfiguration={
-                    "CORSRules": [
-                        {
-                            "AllowedHeaders": ["*"],
-                            "AllowedMethods": ["GET", "PUT", "HEAD"],
-                            "AllowedOrigins": self.cors_allow_origins,
-                            "ExposeHeaders": ["ETag"],
-                            "MaxAgeSeconds": 3600,
-                        }
-                    ]
-                },
-            )
+            try:
+                self._internal_client.put_bucket_cors(
+                    Bucket=self.bucket,
+                    CORSConfiguration={
+                        "CORSRules": [
+                            {
+                                "AllowedHeaders": ["*"],
+                                "AllowedMethods": ["GET", "PUT", "HEAD"],
+                                "AllowedOrigins": self.cors_allow_origins,
+                                "ExposeHeaders": ["ETag"],
+                                "MaxAgeSeconds": 3600,
+                            }
+                        ]
+                    },
+                )
+            except (ClientError, BotoCoreError) as exc:
+                logger.warning(
+                    "Unable to apply S3 bucket CORS for %r (%s); "
+                    "assuming bucket CORS is managed externally in Neon/R2 console.",
+                    self.bucket,
+                    type(exc).__name__,
+                )
 
     def put_bytes(
         self, key: str, data: bytes, content_type: str = "application/octet-stream"

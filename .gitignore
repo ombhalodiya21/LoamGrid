@@ -13,6 +13,8 @@ htmlcov/
 # Node / Next.js / Turborepo / Playwright
 node_modules/
 .next/
+.open-next/
+.wrangler/
 out/
 .turbo/
 next-env.d.ts
@@ -27,6 +29,9 @@ pnpm-debug.log*
 .env
 .env.local
 .env.*.local
+.env.deploy.local
+.env.prod
+render-env-temp.json
 !.env.example
 
 # Local raster, MinIO, Docker, and geospatial data volumes

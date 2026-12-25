@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from logging.config import fileConfig
 
 from alembic import context
@@ -68,6 +69,11 @@ def _resolve_database_url() -> str:
     configured = config.get_main_option("sqlalchemy.url")
     if configured:
         return configured
+    direct_url = os.environ.get("DATABASE_DIRECT_URL", "").strip()
+    if direct_url:
+        if not direct_url.startswith("postgresql+psycopg://"):
+            raise ValueError("DATABASE_DIRECT_URL must use the 'postgresql+psycopg://' driver scheme.")
+        return direct_url
     return get_settings().effective_direct_database_url
 
 

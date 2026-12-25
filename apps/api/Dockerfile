@@ -19,3 +19,4 @@ WORKDIR /workspace/apps/api
 EXPOSE 8000
 
 ENTRYPOINT ["/workspace/apps/api/entrypoint.sh"]
+CMD ["sh", "-c", "exec uvicorn loamgrid_api.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips='*'"]

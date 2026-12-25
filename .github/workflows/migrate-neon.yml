@@ -1,0 +1,79 @@
+# Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+name: Migrate Neon Postgres
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type MIGRATE to confirm running Alembic upgrade head on Neon Postgres"
+        required: true
+        default: ""
+  push:
+    branches: ["main"]
+    paths:
+      - "apps/api/alembic/**"
+      - "apps/api/alembic.ini"
+      - "packages/loamgrid_core/src/loamgrid_core/models/**"
+
+concurrency:
+  group: loamgrid-neon-migrate
+  cancel-in-progress: false
+
+jobs:
+  migrate-neon:
+    name: Run Alembic Upgrade Head on Neon Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate migration confirmation and secret
+        id: config
+        shell: bash
+        env:
+          DATABASE_DIRECT_URL_SECRET: ${{ secrets.DATABASE_DIRECT_URL }}
+          EVENT_NAME: ${{ github.event_name }}
+          CONFIRM_INPUT: ${{ inputs.confirm }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$CONFIRM_INPUT" != "MIGRATE" ]; then
+            echo "::error::Confirmation input must equal MIGRATE to run manual Neon migrations."
+            exit 1
+          fi
+          if [ -z "$DATABASE_DIRECT_URL_SECRET" ]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::DATABASE_DIRECT_URL secret is missing."
+              exit 1
+            fi
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::DATABASE_DIRECT_URL secret is not configured; skipping automatic Neon migration."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            packages/loamgrid_core/pyproject.toml
+            apps/api/pyproject.toml
+
+      - name: Install core and API packages
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "packages/loamgrid_core" -e "apps/api"
+
+      - name: Run Alembic upgrade head and verify current revision
+        if: steps.config.outputs.configured == 'true'
+        working-directory: apps/api
+        env:
+          DATABASE_DIRECT_URL: ${{ secrets.DATABASE_DIRECT_URL }}
+        run: |
+          alembic upgrade head
+          alembic current

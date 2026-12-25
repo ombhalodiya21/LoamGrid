@@ -1,0 +1,72 @@
+# Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+# Render Blueprint for LoamGrid Release 1 ($0 Cloud Topology)
+
+services:
+  - type: web
+    name: loamgrid-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      # Non-secret production defaults
+      - key: APP_ENV
+        value: production
+      - key: APP_VERSION
+        value: 1.0.0
+      - key: LOG_LEVEL
+        value: INFO
+      - key: S3_FORCE_PATH_STYLE
+        value: "true"
+      - key: JOB_DISPATCH_MODE
+        value: github_dispatch
+      - key: JOB_STALE_TIMEOUT_SECONDS
+        value: "600"
+      - key: GITHUB_DISPATCH_REPO
+        value: ombhalodiya21/LoamGrid
+      - key: RASTER_DELIVERY_MODE
+        value: webp_overlay
+      - key: EMAIL_PROVIDER
+        value: resend
+      - key: EMAIL_ADAPTER
+        value: resend
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: AUTH_COOKIE_NAME
+        value: loamgrid_refresh
+      - key: AUTH_COOKIE_SAMESITE
+        value: none
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: SKIP_MIGRATIONS
+        value: "true"
+
+      # Secrets & deployment-specific configuration (set in Render Dashboard)
+      - key: DATABASE_URL
+        sync: false
+      - key: S3_INTERNAL_ENDPOINT_URL
+        sync: false
+      - key: S3_PUBLIC_ENDPOINT_URL
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: GITHUB_DISPATCH_TOKEN
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: WEB_BASE_URL
+        sync: false
+      - key: CORS_ALLOW_ORIGINS
+        sync: false

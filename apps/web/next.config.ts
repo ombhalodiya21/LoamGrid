@@ -8,7 +8,7 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const nextConfig: NextConfig = {
   output: "standalone",
   images: {
-    unoptimized: false,
+    unoptimized: true,
     dangerouslyAllowSVG: false,
     remotePatterns: [],
   },
