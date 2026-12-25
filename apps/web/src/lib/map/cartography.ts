@@ -136,7 +136,12 @@ export const MAP_LAYER_SLOT_IDS: Record<MapLayerSlot, readonly string[]> = {
     "lg-features-point-ring",
     "lg-features-point-dot",
   ],
-  "soil-sample-pins": ["lg-soil-samples-pin", "lg-soil-samples-core"],
+  "soil-sample-pins": [
+    "lg-soil-samples-pin",
+    "lg-soil-samples-core",
+    "lg-sensor-pins-ring",
+    "lg-sensor-pins-core",
+  ],
   "parcel-labels": ["lg-parcels-labels-name", "lg-parcels-labels-detail"],
   "terra-draw": [],
 };

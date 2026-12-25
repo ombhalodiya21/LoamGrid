@@ -42,6 +42,7 @@ import { ParcelEnrichmentPanel } from "./ParcelEnrichmentPanel";
 import { ParcelSatelliteTab } from "@/components/satellite/ParcelSatelliteTab";
 import { ParcelWeatherTab } from "@/components/weather/ParcelWeatherTab";
 import { ParcelSoilTab } from "@/components/soil/ParcelSoilTab";
+import { ParcelSensorsTab } from "@/components/telemetry/ParcelSensorsTab";
 
 export interface ParcelInspectorDrawerProps {
   parcel: ParcelSummary;
@@ -60,6 +61,7 @@ export interface ParcelInspectorDrawerProps {
   onOpenEditSeason: (season: SeasonSummary) => void;
   onRequestArchiveSeason: (season: SeasonSummary) => void;
   onSoilSamplesChanged?: () => void;
+  onDevicesChanged?: () => void;
   selectedSceneId?: string | null;
   activeSpectralIndex?: SpectralIndexCode;
   selectedSceneDetail?: SatelliteSceneDetailResponse | null;
@@ -176,6 +178,7 @@ export function ParcelInspectorDrawer({
   onOpenEditSeason,
   onRequestArchiveSeason,
   onSoilSamplesChanged,
+  onDevicesChanged,
   selectedSceneId: controlledSceneId,
   activeSpectralIndex: controlledIndex,
   selectedSceneDetail,
@@ -281,6 +284,9 @@ export function ParcelInspectorDrawer({
             </TabsTrigger>
             <TabsTrigger value="soil" className="flex-1 px-1.5 text-[11px]">
               {tp("tabSoil")}
+            </TabsTrigger>
+            <TabsTrigger value="sensors" className="flex-1 px-1.5 text-[11px]">
+              {tp("tabSensors")}
             </TabsTrigger>
             <TabsTrigger value="readiness" className="flex-1 px-1.5 text-[11px]">
               {tp("tabReadiness")}
@@ -486,6 +492,17 @@ export function ParcelInspectorDrawer({
               canTriggerAnalysis={resolvedCanTriggerAnalysis}
               canWriteOperations={resolvedCanWriteOperations}
               onSoilSamplesChanged={onSoilSamplesChanged}
+            />
+          </TabsContent>
+
+          {/* SENSORS & IOT TAB */}
+          <TabsContent value="sensors" className="space-y-3">
+            <ParcelSensorsTab
+              parcel={parcel}
+              preferredUnits={preferredUnits}
+              canWriteParcels={canWriteParcels}
+              canWriteOperations={resolvedCanWriteOperations}
+              onDevicesChanged={onDevicesChanged}
             />
           </TabsContent>
 

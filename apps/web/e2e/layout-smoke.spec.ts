@@ -1377,6 +1377,119 @@ for (const vp of VIEWPORTS) {
           }),
         });
       });
+
+      const smokeVsimId = "77777777-7777-4777-8777-777777777777";
+      const smokeVsimDevice = {
+        id: smokeVsimId,
+        farm_id: smokeFarmId,
+        parcel_id: smokeParcelId,
+        device_code: "VSIM-SMOKE-01",
+        name: "Smoke Virtual Node",
+        device_type: "virtual_node",
+        longitude: -93.625,
+        latitude: 41.587,
+        within_parcel_boundary: true,
+        is_virtual: true,
+        status: "active",
+        credential_prefix: null,
+        last_seen_at: "2026-12-20T09:00:00Z",
+        notes: null,
+        created_at: "2026-12-20T04:00:00Z",
+        updated_at: "2026-12-20T09:00:00Z",
+      };
+      await page.route(`**/api/v1/farms/${smokeFarmId}/devices*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            items: [smokeVsimDevice],
+            total: 1,
+            limit: 100,
+            offset: 0,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/sensors*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            parcel_id: smokeParcelId,
+            farm_id: smokeFarmId,
+            hours: 72,
+            metric_code: null,
+            devices: [smokeVsimDevice],
+            observed_series: {
+              data: {
+                parcel_id: smokeParcelId,
+                metric_code: null,
+                hours: 72,
+                readings: [],
+              },
+              provenance: {
+                ...smokeWeatherProv,
+                data_kind: "observed",
+                epistemic_badge: "MEASURED",
+                method_version: "telemetry-ingest-v1.0",
+                spatial_resolution_m: null,
+                resampling_method: null,
+              },
+            },
+            simulated_series: {
+              data: {
+                parcel_id: smokeParcelId,
+                metric_code: null,
+                hours: 72,
+                readings: [
+                  {
+                    id: "88888888-8888-4888-8888-888888888888",
+                    device_id: smokeVsimId,
+                    farm_id: smokeFarmId,
+                    parcel_id: smokeParcelId,
+                    data_kind: "simulated",
+                    metric_code: "soil_moisture_pct",
+                    value: 24.5,
+                    unit: "%",
+                    observed_at: "2026-12-20T09:00:00Z",
+                    ingested_at: "2026-12-20T09:00:01Z",
+                    source_tag: "virtual_simulator",
+                    scenario_name: "drought",
+                    quality_flag: "ok",
+                  },
+                ],
+              },
+              provenance: {
+                ...smokeWeatherProv,
+                data_kind: "simulated",
+                epistemic_badge: "SYNTHETIC",
+                method_version: "virtual-sensor-sim-v1.0",
+                spatial_resolution_m: null,
+                resampling_method: null,
+              },
+            },
+          }),
+        });
+      });
+      await page.route("**/api/v1/ws/ticket", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ticket: "smoke-ws-ticket", expires_in_seconds: 60 }),
+        });
+      });
+      await page.routeWebSocket("**/api/v1/ws*", (ws) => {
+        ws.send(JSON.stringify({ type: "connected", user_id: smokeUserId, max_topics: 20 }));
+        ws.onMessage((raw) => {
+          try {
+            const frame = JSON.parse(String(raw)) as { type?: string; topic?: string };
+            if (frame.type === "subscribe" && frame.topic) {
+              ws.send(JSON.stringify({ type: "subscribed", topic: frame.topic }));
+            }
+          } catch {
+            // Ignore malformed test frame.
+          }
+        });
+      });
       await page.route("https://tiles.openfreemap.org/**", async (route) => {
         await route.fulfill({
           status: 200,
@@ -1444,6 +1557,14 @@ for (const vp of VIEWPORTS) {
       await expect(
         page.getByText("Hourly Spray & Workability Window").filter({ visible: true }).first(),
       ).toBeVisible({ timeout: 15_000 });
+      const sensorsTab = page.getByRole("tab", { name: "Sensors & IoT" }).filter({ visible: true }).first();
+      await sensorsTab.click();
+      await expect(
+        page.getByTestId("virtual-simulator-banner").filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(
+        page.getByTestId("telemetry-connection-pill").filter({ visible: true }).first(),
+      ).toHaveAttribute("data-connection-state", "live");
       await assertZeroHorizontalOverflow(page, `/app/parcels/[id] @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/parcels/[id] @ ${vp.name}`);
 

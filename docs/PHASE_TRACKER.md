@@ -112,10 +112,13 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 
 ### Phase 11: IoT Telemetry, Virtual Simulator & WebSocket Live Stream
 - **Deliverables:**
-  - [ ] `devices` CRUD, `X-Device-Key` ingestion endpoint, deterministic virtual probe simulator (`is_simulated=true`, `SYNTHETIC`)
-  - [ ] Authenticated `WS /api/v1/ws` channel with BOLA `farm_id` subscription enforcement
-- **Exit Gate:**
-  - [ ] Live WebSocket updates stream `reading.created` and `job.updated` to authorized members while rejecting unauthorized `farm_id` subscriptions.
+  - [x] Alembic migration `0009_devices_and_sensor_readings` (`devices`, `sensor_readings`, `device_type`, `device_status`, `sensor_data_kind`, `sensor_metric_code`)
+  - [x] Pure-Python telemetry validation (`loamgrid_core.telemetry.validation`, `telemetry-ingest-v1.0`) & deterministic Virtual Sensor Simulator (`drought`, `rain`, `irrigation`, `virtual-sensor-sim-v1.0`, strictly `data_kind="simulated"` / `SYNTHETIC`)
+  - [x] Shared MQTT-ready `TelemetryIngestionService.ingest_batch()`, device CRUD + credential rotation (SHA-256 `credential_hash`, 50 m PostGIS `ST_DWithin` parcel proximity), manual observed readings (`MEASURED`), hardware `POST /api/v1/telemetry/ingest` (`X-Device-Code` + `X-Device-Secret`), and bounded in-memory `WebSocketBroker`
+  - [x] Two-step authenticated WebSocket (`POST /api/v1/ws/ticket` + `WS /api/v1/ws`) with Origin check, 60 s single-use ticket consumption before `accept()`, and `authorize_farm_access()` per-topic BOLA enforcement + synced `/api/v1/methodology` & OpenAPI/TS contracts
+  - [x] Frontend `useTelemetryStream` (WS + visibility pause + 10 s REST fallback), MapLibre toggleable `Sensors` pin layer (hardware vs. virtual nodes), and daylight `Sensors & IoT` tab (`DeviceListCard`, `AddReadingDialog`, `VirtualSimulatorPanel`, `TelemetryChartCard`, `ParcelSensorsTab`)
+- **Exit Gate (Verified):**
+  - [x] Deterministic telemetry validation & simulator `pytest`, API PostGIS/BOLA/MQTT-ingest `pytest`, authenticated WebSocket BOLA & broadcast `pytest` (128 passed, 2 skipped live-integration), Vitest (`108 passed`), 4-viewport Playwright smoke (`36 passed`), and `./scripts/check.ps1` pass with zero OpenAPI/TypeScript drift and zero heavy raster/MQTT deps in `apps/api` or `loamgrid_core`.
 
 ### Phase 15A: Scientific MVP Release Readiness, Exports & Methodology Inspector
 - **Deliverables:**

@@ -55,6 +55,33 @@
         "title": "AcceptInvitationResponse",
         "type": "object"
       },
+      "ArchiveDeviceResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "title": "Archived At",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "archived_at"
+        ],
+        "title": "ArchiveDeviceResponse",
+        "type": "object"
+      },
       "ArchiveFarmFeatureResponse": {
         "additionalProperties": false,
         "description": "Confirmation payload after soft-archiving a farm feature.",
@@ -249,6 +276,76 @@
         ],
         "title": "CircuitState",
         "type": "string"
+      },
+      "CreateDeviceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "device_code": {
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Device Code",
+            "type": "string"
+          },
+          "device_type": {
+            "$ref": "#/components/schemas/DeviceType"
+          },
+          "is_virtual": {
+            "default": false,
+            "title": "Is Virtual",
+            "type": "boolean"
+          },
+          "latitude": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "parcel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Id"
+          }
+        },
+        "required": [
+          "device_code",
+          "name",
+          "device_type",
+          "longitude",
+          "latitude"
+        ],
+        "title": "CreateDeviceRequest",
+        "type": "object"
       },
       "CreateFarmFeatureRequest": {
         "additionalProperties": false,
@@ -1748,6 +1845,219 @@
         ],
         "title": "DepthAlignedDeltaItem",
         "type": "object"
+      },
+      "DeviceCreatedResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceItem"
+          },
+          "ingest_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingest Secret"
+          }
+        },
+        "required": [
+          "device"
+        ],
+        "title": "DeviceCreatedResponse",
+        "type": "object"
+      },
+      "DeviceIngestRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/ReadingInputItem"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Readings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "readings"
+        ],
+        "title": "DeviceIngestRequest",
+        "type": "object"
+      },
+      "DeviceItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "credential_prefix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Prefix"
+          },
+          "device_code": {
+            "title": "Device Code",
+            "type": "string"
+          },
+          "device_type": {
+            "$ref": "#/components/schemas/DeviceType"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_virtual": {
+            "title": "Is Virtual",
+            "type": "boolean"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "parcel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "within_parcel_boundary": {
+            "title": "Within Parcel Boundary",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "device_code",
+          "name",
+          "device_type",
+          "longitude",
+          "latitude",
+          "within_parcel_boundary",
+          "is_virtual",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DeviceItem",
+        "type": "object"
+      },
+      "DeviceListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "DeviceListResponse",
+        "type": "object"
+      },
+      "DeviceStatus": {
+        "description": "Telemetry device lifecycle state.",
+        "enum": [
+          "active",
+          "inactive",
+          "archived"
+        ],
+        "title": "DeviceStatus",
+        "type": "string"
+      },
+      "DeviceType": {
+        "description": "Supported physical and virtual field telemetry device classes.",
+        "enum": [
+          "soil_probe",
+          "weather_station",
+          "rain_gauge",
+          "flow_meter",
+          "virtual_node"
+        ],
+        "title": "DeviceType",
+        "type": "string"
       },
       "DiseaseRuleItem": {
         "additionalProperties": false,
@@ -3314,6 +3624,33 @@
         "title": "IndexSummaryItem",
         "type": "object"
       },
+      "IngestReadingsData": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "ingested_count": {
+            "title": "Ingested Count",
+            "type": "integer"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/SensorReadingItem"
+            },
+            "title": "Readings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "device_id",
+          "ingested_count"
+        ],
+        "title": "IngestReadingsData",
+        "type": "object"
+      },
       "InlineInitialSeasonRequest": {
         "additionalProperties": false,
         "description": "Optional inline season created atomically when saving a new parcel.",
@@ -3778,6 +4115,25 @@
         ],
         "title": "JobStatus",
         "type": "string"
+      },
+      "LogManualReadingsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/ReadingInputItem"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Readings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "readings"
+        ],
+        "title": "LogManualReadingsRequest",
+        "type": "object"
       },
       "LoginRequest": {
         "additionalProperties": false,
@@ -4402,6 +4758,57 @@
         "title": "ParcelListResponse",
         "type": "object"
       },
+      "ParcelSensorsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceItem"
+            },
+            "title": "Devices",
+            "type": "array"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "hours": {
+            "title": "Hours",
+            "type": "integer"
+          },
+          "metric_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorMetricCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_series": {
+            "$ref": "#/components/schemas/ProvenancedResponse_TelemetrySeriesData_"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "simulated_series": {
+            "$ref": "#/components/schemas/ProvenancedResponse_TelemetrySeriesData_"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "farm_id",
+          "hours",
+          "observed_series",
+          "simulated_series"
+        ],
+        "title": "ParcelSensorsResponse",
+        "type": "object"
+      },
       "ParcelStatus": {
         "description": "Parcel lifecycle status.",
         "enum": [
@@ -4892,6 +5299,23 @@
         "title": "ProvenancedResponse[ImportLabCsvData]",
         "type": "object"
       },
+      "ProvenancedResponse_IngestReadingsData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IngestReadingsData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[IngestReadingsData]",
+        "type": "object"
+      },
       "ProvenancedResponse_NutrientBalanceData_": {
         "additionalProperties": false,
         "properties": {
@@ -4958,6 +5382,23 @@
           "provenance"
         ],
         "title": "ProvenancedResponse[SatelliteSceneListData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_SimulateDeviceData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SimulateDeviceData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[SimulateDeviceData]",
         "type": "object"
       },
       "ProvenancedResponse_SoilEstimatesData_": {
@@ -5060,6 +5501,23 @@
           "provenance"
         ],
         "title": "ProvenancedResponse[SprayWindowsData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_TelemetrySeriesData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TelemetrySeriesData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[TelemetrySeriesData]",
         "type": "object"
       },
       "ProvenancedResponse_WaterBalanceData_": {
@@ -5304,6 +5762,42 @@
         "title": "RasterDeliveryDescriptor",
         "type": "object"
       },
+      "ReadingInputItem": {
+        "additionalProperties": false,
+        "properties": {
+          "metadata_json": {
+            "additionalProperties": true,
+            "title": "Metadata Json",
+            "type": "object"
+          },
+          "metric_code": {
+            "$ref": "#/components/schemas/SensorMetricCode"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "unit": {
+            "maxLength": 24,
+            "minLength": 1,
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric_code",
+          "value",
+          "unit",
+          "observed_at"
+        ],
+        "title": "ReadingInputItem",
+        "type": "object"
+      },
       "RegisterRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5450,6 +5944,24 @@
           "farm_id"
         ],
         "title": "RevokeInvitationResponse",
+        "type": "object"
+      },
+      "RotateCredentialResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceItem"
+          },
+          "ingest_secret": {
+            "title": "Ingest Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "ingest_secret"
+        ],
+        "title": "RotateCredentialResponse",
         "type": "object"
       },
       "SatelliteSceneDetailData": {
@@ -5963,6 +6475,204 @@
           "updated_at"
         ],
         "title": "SeasonSummary",
+        "type": "object"
+      },
+      "SensorDataKind": {
+        "description": "Strictly separated telemetry origin kind (never blended).",
+        "enum": [
+          "observed",
+          "simulated"
+        ],
+        "title": "SensorDataKind",
+        "type": "string"
+      },
+      "SensorMetricCode": {
+        "description": "Canonical physical and synthetic sensor telemetry metric channels.",
+        "enum": [
+          "soil_moisture_pct",
+          "soil_temp_c",
+          "soil_ec_ds_m",
+          "rainfall_mm",
+          "air_temp_c",
+          "air_rh_pct",
+          "battery_pct"
+        ],
+        "title": "SensorMetricCode",
+        "type": "string"
+      },
+      "SensorReadingItem": {
+        "additionalProperties": false,
+        "properties": {
+          "data_kind": {
+            "$ref": "#/components/schemas/SensorDataKind"
+          },
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ingested_at": {
+            "format": "date-time",
+            "title": "Ingested At",
+            "type": "string"
+          },
+          "metric_code": {
+            "$ref": "#/components/schemas/SensorMetricCode"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "parcel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Id"
+          },
+          "quality_flag": {
+            "title": "Quality Flag",
+            "type": "string"
+          },
+          "scenario_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Name"
+          },
+          "source_tag": {
+            "title": "Source Tag",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "device_id",
+          "farm_id",
+          "data_kind",
+          "metric_code",
+          "value",
+          "unit",
+          "observed_at",
+          "ingested_at",
+          "source_tag",
+          "quality_flag"
+        ],
+        "title": "SensorReadingItem",
+        "type": "object"
+      },
+      "SimulateDeviceData": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "generated_count": {
+            "title": "Generated Count",
+            "type": "integer"
+          },
+          "interval_minutes": {
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/SensorReadingItem"
+            },
+            "title": "Readings",
+            "type": "array"
+          },
+          "scenario": {
+            "enum": [
+              "drought",
+              "rain",
+              "irrigation"
+            ],
+            "title": "Scenario",
+            "type": "string"
+          },
+          "steps": {
+            "title": "Steps",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device_id",
+          "scenario",
+          "generated_count",
+          "steps",
+          "interval_minutes"
+        ],
+        "title": "SimulateDeviceData",
+        "type": "object"
+      },
+      "SimulateDeviceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_previous_simulated": {
+            "default": false,
+            "title": "Clear Previous Simulated",
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "default": 60,
+            "maximum": 180.0,
+            "minimum": 15.0,
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "scenario": {
+            "enum": [
+              "drought",
+              "rain",
+              "irrigation"
+            ],
+            "title": "Scenario",
+            "type": "string"
+          },
+          "steps": {
+            "default": 24,
+            "maximum": 48.0,
+            "minimum": 12.0,
+            "title": "Steps",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario"
+        ],
+        "title": "SimulateDeviceRequest",
         "type": "object"
       },
       "SoilAnalyteCode": {
@@ -7089,6 +7799,43 @@
         "title": "SvgCoordinate",
         "type": "object"
       },
+      "TelemetrySeriesData": {
+        "additionalProperties": false,
+        "properties": {
+          "hours": {
+            "title": "Hours",
+            "type": "integer"
+          },
+          "metric_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorMetricCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/SensorReadingItem"
+            },
+            "title": "Readings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "hours"
+        ],
+        "title": "TelemetrySeriesData",
+        "type": "object"
+      },
       "TransferOwnershipRequest": {
         "additionalProperties": false,
         "description": "Payload to atomically transfer farm ownership to an active member.",
@@ -7201,6 +7948,91 @@
           }
         },
         "title": "UncertaintySpec",
+        "type": "object"
+      },
+      "UpdateDeviceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "latitude": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "parcel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "active",
+                  "inactive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "UpdateDeviceRequest",
         "type": "object"
       },
       "UpdateFarmFeatureRequest": {
@@ -8430,6 +9262,25 @@
         ],
         "title": "WorkerQueueStats",
         "type": "object"
+      },
+      "WsTicketResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_in_seconds": {
+            "default": 60,
+            "title": "Expires In Seconds",
+            "type": "integer"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket"
+        ],
+        "title": "WsTicketResponse",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -8961,6 +9812,424 @@
         ]
       }
     },
+    "/api/v1/devices/{device_id}": {
+      "delete": {
+        "operationId": "archive_device_api_v1_devices__device_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveDeviceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Soft-archive a telemetry device",
+        "tags": [
+          "telemetry"
+        ]
+      },
+      "patch": {
+        "operationId": "update_device_api_v1_devices__device_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update device metadata, status, parcel link, or coordinates",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/api/v1/devices/{device_id}/readings": {
+      "post": {
+        "operationId": "log_manual_readings_api_v1_devices__device_id__readings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogManualReadingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_IngestReadingsData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Log manual observed physical readings for a non-virtual device (MEASURED)",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/api/v1/devices/{device_id}/rotate-credential": {
+      "post": {
+        "operationId": "rotate_device_credential_api_v1_devices__device_id__rotate_credential_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateCredentialResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rotate hardware/MQTT ingest secret for a physical device",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/api/v1/devices/{device_id}/simulate": {
+      "post": {
+        "operationId": "simulate_device_api_v1_devices__device_id__simulate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_SimulateDeviceData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Generate deterministic synthetic telemetry scenario on a virtual node (SYNTHETIC)",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
     "/api/v1/farms": {
       "get": {
         "operationId": "list_farms_api_v1_farms_get",
@@ -9343,6 +10612,236 @@
         "summary": "Update farm name, country, timezone, or default location",
         "tags": [
           "farms"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/devices": {
+      "get": {
+        "operationId": "list_farm_devices_api_v1_farms__farm_id__devices_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "parcel_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parcel Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "is_virtual",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Virtual"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List registered physical and virtual telemetry devices for a farm",
+        "tags": [
+          "telemetry"
+        ]
+      },
+      "post": {
+        "operationId": "create_device_api_v1_farms__farm_id__devices_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceCreatedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Register a physical sensor or virtual simulator node (50 m PostGIS parcel proximity)",
+        "tags": [
+          "telemetry"
         ]
       }
     },
@@ -12700,6 +14199,112 @@
         ]
       }
     },
+    "/api/v1/parcels/{parcel_id}/sensors": {
+      "get": {
+        "operationId": "get_parcel_sensors_api_v1_parcels__parcel_id__sensors_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SensorMetricCode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 72,
+              "maximum": 720,
+              "minimum": 1,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParcelSensorsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List parcel telemetry devices and strictly separated observed vs simulated series",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
     "/api/v1/parcels/{parcel_id}/soil/comparison": {
       "get": {
         "operationId": "get_parcel_soil_comparison_api_v1_parcels__parcel_id__soil_comparison_get",
@@ -13946,6 +15551,167 @@
         "summary": "Update a laboratory soil sample and its measured analytes",
         "tags": [
           "soil"
+        ]
+      }
+    },
+    "/api/v1/telemetry/ingest": {
+      "post": {
+        "operationId": "ingest_device_telemetry_api_v1_telemetry_ingest_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Device-Code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Device-Code"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Device-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Device-Secret"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceIngestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_IngestReadingsData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "MQTT-ready hardware device ingestion endpoint authenticated by device secret",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/api/v1/ws/ticket": {
+      "post": {
+        "operationId": "create_websocket_ticket_api_v1_ws_ticket_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WsTicketResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Issue a 60-second single-use WebSocket authentication ticket",
+        "tags": [
+          "websocket"
         ]
       }
     }
