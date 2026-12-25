@@ -22,6 +22,7 @@
     "test:e2e:satellite": "playwright test e2e/satellite-flow.spec.ts",
     "test:e2e:telemetry": "playwright test e2e/telemetry-flow.spec.ts",
     "test:e2e:research": "playwright test e2e/research-export-flow.spec.ts",
+    "screenshots:readme": "node -e \"const {execFileSync}=require('node:child_process');execFileSync('playwright',['test','e2e/capture-readme-screenshots.spec.ts'],{stdio:'inherit',shell:true,env:{...process.env,WEB_URL:process.env.WEB_URL||'http://localhost:3000'}})\"",
     "generate:api": "openapi-typescript ../../packages/contracts/openapi.json -o src/lib/api/generated.ts"
   },
   "dependencies": {
