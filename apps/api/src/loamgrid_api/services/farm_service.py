@@ -6,6 +6,10 @@ import re
 import struct
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from loamgrid_api.services.ws_broker import WebSocketBroker
 
 from geoalchemy2 import WKBElement, WKTElement
 from sqlalchemy import func, select, update
@@ -332,11 +336,20 @@ def archive_farm(
     actor: User,
     request_id: str,
     ip_address: str,
+    ws_broker: WebSocketBroker | None = None,
 ) -> ArchiveFarmResponse:
     """Soft-archive a farm and revoke all pending invitations immediately."""
     farm = _lock_farm_row(db, farm.id)
     now = datetime.now(UTC)
     farm.archived_at = now
+
+    member_user_ids = list(
+        db.execute(
+            select(FarmMembership.user_id).where(FarmMembership.farm_id == farm.id)
+        )
+        .scalars()
+        .all()
+    )
 
     db.execute(
         update(FarmInvitation)
@@ -359,6 +372,10 @@ def archive_farm(
         ip_address=ip_address,
     )
     db.commit()
+
+    if ws_broker is not None:
+        for uid in member_user_ids:
+            ws_broker.revoke_farm_subscriptions_sync(uid, farm.id)
 
     return ArchiveFarmResponse(id=farm.id, archived_at=now)
 
@@ -433,6 +450,7 @@ def update_member(
     payload: UpdateMemberRequest,
     request_id: str,
     ip_address: str,
+    ws_broker: WebSocketBroker | None = None,
 ) -> FarmMemberSummary:
     """Update a farm member's role or status while guarding owner and final admin."""
     farm = _lock_farm_row(db, farm.id)
@@ -506,6 +524,8 @@ def update_member(
         )
         db.commit()
         db.refresh(target_member)
+        if ws_broker is not None and target_member.status != MembershipStatus.ACTIVE:
+            ws_broker.revoke_farm_subscriptions_sync(target_member.user_id, farm.id)
 
     return _to_member_summary(target_member, target_user, owner_user_id=farm.owner_user_id)
 
@@ -519,6 +539,7 @@ def remove_member(
     member_id: uuid.UUID,
     request_id: str,
     ip_address: str,
+    ws_broker: WebSocketBroker | None = None,
 ) -> RemoveMemberResponse:
     """Remove a farm member (admin) or leave voluntarily (self-leave), protecting owner/last admin."""
     farm = _lock_farm_row(db, farm.id)
@@ -603,6 +624,8 @@ def remove_member(
         detail={"target_user_id": str(target_user_id)},
     )
     db.commit()
+    if ws_broker is not None:
+        ws_broker.revoke_farm_subscriptions_sync(target_user_id, farm.id)
 
     return RemoveMemberResponse(id=removed_id, farm_id=farm.id)
 

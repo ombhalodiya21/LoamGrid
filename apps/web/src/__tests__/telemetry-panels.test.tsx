@@ -18,6 +18,11 @@ import { DeviceListCard } from "@/components/telemetry/DeviceListCard";
 import { VirtualSimulatorPanel } from "@/components/telemetry/VirtualSimulatorPanel";
 import { TelemetryChartCard } from "@/components/telemetry/TelemetryChartCard";
 import { ParcelSensorsTab } from "@/components/telemetry/ParcelSensorsTab";
+import { AddReadingDialog } from "@/components/telemetry/AddReadingDialog";
+import {
+  buildWebSocketUrl,
+  WS_RECONNECT_BACKOFF_MS,
+} from "@/lib/telemetry/use-telemetry-stream";
 import {
   enforceMapLayerOrder,
   type MapLayerOrderingTarget,
@@ -394,7 +399,12 @@ describe("Phase 11 telemetry panels, WS fallback, and permission gating", () => 
     );
 
     await waitFor(() => expect(getSpy).toHaveBeenCalled());
-    await waitFor(() => expect(postSpy).toHaveBeenCalledWith("/api/v1/ws/ticket"));
+    await waitFor(() =>
+      expect(postSpy).toHaveBeenCalledWith(
+        "/api/v1/ws/ticket",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
+    );
     await waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
 
     const ws = MockWebSocket.instances[0]!;
@@ -511,6 +521,308 @@ describe("Phase 11 telemetry panels, WS fallback, and permission gating", () => 
     );
     expect(layerOrder.indexOf("lg-parcels-labels-name")).toBeLessThan(
       layerOrder.indexOf("td-polygon"),
+    );
+  });
+
+  it("derives wss:// vs ws:// cleanly and uses 5s->15s->30s->60s backoff", () => {
+    expect(WS_RECONNECT_BACKOFF_MS).toEqual([5_000, 15_000, 30_000, 60_000]);
+    expect(buildWebSocketUrl("https://api.loamgrid.com/", "t/1")).toBe(
+      "wss://api.loamgrid.com/api/v1/ws?ticket=t%2F1",
+    );
+    expect(buildWebSocketUrl("http://localhost:8000", "abc")).toBe(
+      "ws://localhost:8000/api/v1/ws?ticket=abc",
+    );
+  });
+
+  it("routes WS sensor.reading strictly by data_kind without blending observed and simulated", async () => {
+    vi.spyOn(apiClient, "GET").mockResolvedValue({
+      data: SAMPLE_SENSORS_RESPONSE,
+      response: new Response(null, { status: 200 }),
+    } as never);
+    vi.spyOn(apiClient, "POST").mockResolvedValue({
+      data: { ticket: "ws-iso-ticket", expires_in_seconds: 60 },
+      response: new Response(null, { status: 200 }),
+    } as never);
+
+    renderWithIntl(
+      <ParcelSensorsTab
+        parcel={SAMPLE_PARCEL}
+        preferredUnits="metric"
+        canWriteParcels={true}
+        canWriteOperations={true}
+      />,
+    );
+
+    await waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
+    const ws = MockWebSocket.instances[0]!;
+    act(() => {
+      ws.emitOpen();
+      ws.emitMessage({ type: "subscribed", topic: `farm:${FARM_ID}` });
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("telemetry-connection-pill")).toHaveAttribute(
+        "data-connection-state",
+        "live",
+      ),
+    );
+
+    chartMockSpy.mockClear();
+
+    // Send simulated WS frame -> must update ONLY simulated_series, never observed_series!
+    act(() => {
+      ws.emitMessage({
+        type: "sensor.reading",
+        topic: `farm:${FARM_ID}`,
+        farm_id: FARM_ID,
+        device_id: VSIM_DEVICE_ID,
+        parcel_id: PARCEL_ID,
+        data_kind: "simulated",
+        epistemic_badge: "SYNTHETIC",
+        readings: [
+          {
+            id: "77777777-7777-4777-8777-777777777771",
+            device_id: VSIM_DEVICE_ID,
+            farm_id: FARM_ID,
+            parcel_id: PARCEL_ID,
+            data_kind: "simulated",
+            metric_code: "soil_moisture_pct",
+            value: 18.2,
+            unit: "%",
+            observed_at: "2026-12-25T10:00:00Z",
+            ingested_at: "2026-12-25T10:00:01Z",
+            source_tag: "virtual_simulator",
+            scenario_name: "drought",
+            quality_flag: "ok",
+          },
+        ],
+      });
+    });
+
+    await waitFor(() => expect(chartMockSpy).toHaveBeenCalled());
+    const afterSimOpt = chartMockSpy.mock.calls.at(-1)?.[0] as {
+      series: Array<{ name: string; data: Array<number | null> }>;
+    };
+    // Observed still has only the 1 original reading (29.4); simulated has 21.7 and 18.2
+    expect(afterSimOpt.series[0]?.data).toEqual([29.4, null, null]);
+    expect(afterSimOpt.series[1]?.data).toEqual([null, 21.7, 18.2]);
+
+    // Send an observed frame containing a corrupted simulated item -> corrupted item must be dropped
+    chartMockSpy.mockClear();
+    act(() => {
+      ws.emitMessage({
+        type: "sensor.reading",
+        topic: `farm:${FARM_ID}`,
+        farm_id: FARM_ID,
+        device_id: HW_DEVICE_ID,
+        parcel_id: PARCEL_ID,
+        data_kind: "observed",
+        epistemic_badge: "MEASURED",
+        readings: [
+          {
+            id: "77777777-7777-4777-8777-777777777772",
+            device_id: VSIM_DEVICE_ID,
+            farm_id: FARM_ID,
+            parcel_id: PARCEL_ID,
+            data_kind: "simulated",
+            metric_code: "soil_moisture_pct",
+            value: 99.9,
+            unit: "%",
+            observed_at: "2026-12-25T10:15:00Z",
+            ingested_at: "2026-12-25T10:15:01Z",
+            source_tag: "virtual_simulator",
+            scenario_name: "rain",
+            quality_flag: "ok",
+          },
+        ],
+      });
+    });
+    expect(chartMockSpy).not.toHaveBeenCalled();
+  });
+
+  it("sends zero fetches or WS pings while visibilityState is hidden and reconnects on visible", async () => {
+    vi.useFakeTimers();
+    try {
+      const getSpy = vi.spyOn(apiClient, "GET").mockResolvedValue({
+        data: SAMPLE_SENSORS_RESPONSE,
+        response: new Response(null, { status: 200 }),
+      } as never);
+      const postSpy = vi.spyOn(apiClient, "POST").mockResolvedValue({
+        data: { ticket: "ws-sleep-ticket", expires_in_seconds: 60 },
+        response: new Response(null, { status: 200 }),
+      } as never);
+
+      renderWithIntl(
+        <ParcelSensorsTab
+          parcel={SAMPLE_PARCEL}
+          preferredUnits="metric"
+          canWriteParcels={true}
+          canWriteOperations={true}
+        />,
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(MockWebSocket.instances).toHaveLength(1);
+      const ws1 = MockWebSocket.instances[0]!;
+      act(() => {
+        ws1.emitOpen();
+        ws1.emitMessage({ type: "subscribed", topic: `farm:${FARM_ID}` });
+      });
+      expect(screen.getByTestId("telemetry-connection-pill")).toHaveAttribute(
+        "data-connection-state",
+        "live",
+      );
+
+      // Hide tab -> immediate teardown & pause
+      act(() => {
+        visibilityStateValue = "hidden";
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(ws1.readyState).toBe(MockWebSocket.CLOSED);
+      expect(screen.getByTestId("telemetry-connection-pill")).toHaveAttribute(
+        "data-connection-state",
+        "paused",
+      );
+
+      const getCallsBeforeSleep = getSpy.mock.calls.length;
+      const postCallsBeforeSleep = postSpy.mock.calls.length;
+      const sentBeforeSleep = ws1.sent.length;
+
+      // Advance 120s while hidden -> ZERO fetches, ZERO ticket requests, ZERO pings
+      await act(async () => {
+        vi.advanceTimersByTime(120_000);
+      });
+      expect(getSpy.mock.calls.length).toBe(getCallsBeforeSleep);
+      expect(postSpy.mock.calls.length).toBe(postCallsBeforeSleep);
+      expect(ws1.sent.length).toBe(sentBeforeSleep);
+
+      // Return visible -> fetches fresh snapshot and establishes new WebSocket
+      act(() => {
+        visibilityStateValue = "visible";
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(getSpy.mock.calls.length).toBe(getCallsBeforeSleep + 1);
+      expect(postSpy.mock.calls.length).toBe(postCallsBeforeSleep + 1);
+      expect(MockWebSocket.instances).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("converts Imperial F and in entries back to canonical SI C and mm in AddReadingDialog and TelemetryChartCard", async () => {
+    const user = userEvent.setup();
+    const postSpy = vi.spyOn(apiClient, "POST").mockResolvedValue({
+      data: {
+        data: { device_id: HW_DEVICE_ID, ingested_count: 1, readings: [] },
+        provenance: makeTelemetryProvenance("observed"),
+      },
+      response: new Response(null, { status: 201 }),
+    } as never);
+    const onSaved = vi.fn();
+
+    const { unmount } = renderWithIntl(
+      <TelemetryChartCard
+        sensors={{
+          ...SAMPLE_SENSORS_RESPONSE,
+          observed_series: {
+            ...SAMPLE_SENSORS_RESPONSE.observed_series,
+            data: {
+              ...SAMPLE_SENSORS_RESPONSE.observed_series.data,
+              readings: [
+                {
+                  id: "99999999-9999-4999-8999-999999999999",
+                  device_id: HW_DEVICE_ID,
+                  farm_id: FARM_ID,
+                  parcel_id: PARCEL_ID,
+                  data_kind: "observed",
+                  metric_code: "soil_temp_c",
+                  value: 25.0,
+                  unit: "C",
+                  observed_at: "2026-12-25T09:00:00Z",
+                  ingested_at: "2026-12-25T09:00:05Z",
+                  source_tag: "manual_entry",
+                  scenario_name: null,
+                  quality_flag: "ok",
+                },
+              ],
+            },
+          },
+        }}
+        preferredUnits="imperial"
+      />,
+    );
+
+    // Chart switches to Soil Temp tab and renders °F (25 C -> 77 F)
+    await user.click(screen.getByRole("tab", { name: "Soil Temp" }));
+    const tempOpt = chartMockSpy.mock.calls.at(-1)?.[0] as {
+      yAxis: { name: string };
+      series: Array<{ data: Array<number | null> }>;
+    };
+    expect(tempOpt.yAxis.name).toBe("°F");
+    expect(tempOpt.series[0]?.data[0]).toBe(77);
+    unmount();
+
+    renderWithIntl(
+      <AddReadingDialog
+        device={HW_DEVICE}
+        preferredUnits="imperial"
+        onOpenChange={() => {}}
+        onSaved={onSaved}
+      />,
+    );
+
+    // AddReadingDialog converts 77 °F -> 25 °C (unit: "C")
+    await user.selectOptions(screen.getByLabelText(/Metric channel/i), "soil_temp_c");
+    expect(screen.getByText(/Valid physical range: -4 to 149 °F/i)).toBeInTheDocument();
+    const valInput = screen.getByLabelText(/Measured value/i);
+    await user.clear(valInput);
+    await user.type(valInput, "77");
+    await user.click(screen.getByRole("button", { name: "Save observed reading" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(postSpy).toHaveBeenLastCalledWith(
+      "/api/v1/devices/{device_id}/readings",
+      expect.objectContaining({
+        params: { path: { device_id: HW_DEVICE_ID } },
+        body: {
+          readings: [
+            expect.objectContaining({
+              metric_code: "soil_temp_c",
+              value: 25,
+              unit: "C",
+            }),
+          ],
+        },
+      }),
+    );
+
+    // AddReadingDialog converts 1.00 in -> 25.4 mm (unit: "mm")
+    await user.selectOptions(screen.getByLabelText(/Metric channel/i), "rainfall_mm");
+    expect(screen.getByText(/Valid physical range: 0 to 19.68 in/i)).toBeInTheDocument();
+    await user.clear(valInput);
+    await user.type(valInput, "1");
+    await user.click(screen.getByRole("button", { name: "Save observed reading" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+    expect(postSpy).toHaveBeenLastCalledWith(
+      "/api/v1/devices/{device_id}/readings",
+      expect.objectContaining({
+        body: {
+          readings: [
+            expect.objectContaining({
+              metric_code: "rainfall_mm",
+              value: 25.4,
+              unit: "mm",
+            }),
+          ],
+        },
+      }),
     );
   });
 });

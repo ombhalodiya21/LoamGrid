@@ -116,39 +116,54 @@ async def telemetry_websocket(websocket: WebSocket) -> None:
             settings=settings,
             ticket_store=broker.ticket_store,
         )
+        user_id = user.id if user is not None else None
 
-    if user is None:
+    if user_id is None:
         await websocket.close(code=4401)
         return
 
-    registered = await broker.register(websocket, user.id)
+    registered = await broker.register(websocket, user_id)
     if not registered:
         await websocket.close(code=1008)
         return
 
-    await websocket.accept()
-    await websocket.send_json(
-        {
-            "type": "connected",
-            "user_id": str(user.id),
-            "max_topics": MAX_TOPICS_PER_SOCKET,
-        }
-    )
-
     try:
+        await websocket.accept()
+        await websocket.send_json(
+            {
+                "type": "connected",
+                "user_id": str(user_id),
+                "max_topics": MAX_TOPICS_PER_SOCKET,
+            }
+        )
+
         while True:
-            raw_text = await websocket.receive_text()
-            if len(raw_text.encode("utf-8")) > MAX_WS_FRAME_BYTES:
+            raw_msg = await websocket.receive()
+            if raw_msg.get("type") == "websocket.disconnect":
+                break
+
+            raw_bytes: bytes
+            if raw_msg.get("bytes") is not None:
+                raw_bytes = bytes(raw_msg["bytes"])
+            elif raw_msg.get("text") is not None:
+                raw_bytes = str(raw_msg["text"]).encode("utf-8")
+            else:
+                await websocket.send_json(
+                    {"type": "error", "code": "invalid_frame", "topic": None}
+                )
+                continue
+
+            if len(raw_bytes) > MAX_WS_FRAME_BYTES:
                 await websocket.send_json(
                     {"type": "error", "code": "frame_too_large", "topic": None}
                 )
                 continue
 
             try:
-                frame = json.loads(raw_text)
-            except json.JSONDecodeError:
+                frame = json.loads(raw_bytes.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
                 await websocket.send_json(
-                    {"type": "error", "code": "invalid_json", "topic": None}
+                    {"type": "error", "code": "invalid_frame", "topic": None}
                 )
                 continue
 
@@ -181,14 +196,14 @@ async def telemetry_websocket(websocket: WebSocket) -> None:
                         )
                         continue
                     try:
-                        authorize_farm_access(db, user.id, farm_id, FarmPermission.FARM_READ)
+                        authorize_farm_access(db, user_id, farm_id, FarmPermission.FARM_READ)
                     except AppError as exc:
                         await websocket.send_json(
                             {"type": "error", "code": exc.code, "topic": topic}
                         )
                         continue
 
-                ok, sub_err = await broker.subscribe(websocket, topic)
+                ok, sub_err = await broker.subscribe(websocket, topic, farm_id=farm_id)
                 if not ok:
                     await websocket.send_json(
                         {"type": "error", "code": sub_err or "subscribe_failed", "topic": topic}
@@ -208,4 +223,4 @@ async def telemetry_websocket(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     finally:
-        await broker.unregister(websocket, user.id)
+        await broker.unregister(websocket, user_id)

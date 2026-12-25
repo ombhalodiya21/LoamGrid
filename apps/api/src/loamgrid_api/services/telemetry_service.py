@@ -539,33 +539,11 @@ def authenticate_hardware_device(
     device_secret: str | None,
 ) -> Device:
     """Authenticate an edge hardware or MQTT consumer via X-Device-Code + X-Device-Secret."""
-    if not device_code or not device_secret:
-        raise AppError(
-            status_code=401,
-            code="unauthenticated",
-            message="Missing X-Device-Code or X-Device-Secret credentials.",
-        )
+    cleaned_code = (device_code or "").strip()
+    cleaned_secret = (device_secret or "").strip()
+    candidate_hash = hash_opaque_token(cleaned_secret)
 
-    candidates = (
-        db.execute(
-            select(Device).where(
-                Device.device_code == device_code.strip(),
-                Device.archived_at.is_(None),
-            )
-        )
-        .scalars()
-        .all()
-    )
-
-    candidate_hash = hash_opaque_token(device_secret.strip())
-    matched_device: Device | None = None
-    for dev in candidates:
-        stored_hash = dev.credential_hash or _DUMMY_CREDENTIAL_HASH
-        if hmac.compare_digest(stored_hash, candidate_hash) and dev.credential_hash is not None:
-            matched_device = dev
-            break
-
-    if matched_device is None:
+    if not cleaned_code or not cleaned_secret:
         hmac.compare_digest(_DUMMY_CREDENTIAL_HASH, candidate_hash)
         raise AppError(
             status_code=401,
@@ -573,19 +551,46 @@ def authenticate_hardware_device(
             message="Invalid device credentials.",
         )
 
-    if matched_device.is_virtual:
+    candidates = (
+        db.execute(
+            select(Device).where(
+                Device.device_code == cleaned_code,
+                Device.archived_at.is_(None),
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    matched_device: Device | None = None
+    if not candidates:
+        hmac.compare_digest(_DUMMY_CREDENTIAL_HASH, candidate_hash)
+    else:
+        for dev in candidates:
+            stored_hash = dev.credential_hash or _DUMMY_CREDENTIAL_HASH
+            is_match = hmac.compare_digest(stored_hash, candidate_hash)
+            if is_match and dev.credential_hash is not None and matched_device is None:
+                matched_device = dev
+
+    if matched_device is None:
         raise AppError(
-            status_code=422,
-            code="invalid_input",
-            message="Virtual simulator devices cannot ingest observed hardware telemetry.",
-            details={"reason": "virtual_device_cannot_ingest_observed"},
+            status_code=401,
+            code="unauthenticated",
+            message="Invalid device credentials.",
         )
 
-    if matched_device.status != DeviceStatus.ACTIVE:
+    farm = db.get(Farm, matched_device.farm_id)
+    if (
+        matched_device.is_virtual
+        or matched_device.archived_at is not None
+        or matched_device.status != DeviceStatus.ACTIVE
+        or farm is None
+        or farm.archived_at is not None
+    ):
         raise AppError(
             status_code=403,
             code="insufficient_scope",
-            message="Device is inactive and cannot ingest readings.",
+            message="Device is not eligible for hardware telemetry ingestion.",
         )
 
     return matched_device
@@ -800,6 +805,9 @@ class TelemetryIngestionService:
         """Validate, deduplicate, upsert, and build a WebSocket broadcast payload."""
         if device.archived_at is not None:
             raise AppError(status_code=404, code="not_found", message="Device not found.")
+        farm = db.get(Farm, device.farm_id)
+        if farm is None or farm.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Farm not found.")
         if device.status != DeviceStatus.ACTIVE:
             raise AppError(
                 status_code=422,

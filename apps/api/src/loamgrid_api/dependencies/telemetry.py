@@ -106,6 +106,8 @@ def is_valid_ws_origin(origin: str | None, *, settings: Settings) -> bool:
     """Verify WebSocket Origin header against normalized CORS_ALLOW_ORIGINS when provided."""
     if origin is None:
         return True
-    normalized = origin.strip().rstrip("/")
-    allowed = {item.strip().rstrip("/") for item in settings.CORS_ALLOW_ORIGINS}
+    normalized = origin.strip().rstrip("/").lower()
+    if not normalized:
+        return False
+    allowed = {item.strip().rstrip("/").lower() for item in settings.CORS_ALLOW_ORIGINS}
     return normalized in allowed
