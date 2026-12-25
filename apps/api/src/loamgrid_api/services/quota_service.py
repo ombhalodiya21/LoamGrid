@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from loamgrid_api.errors import AppError
 from loamgrid_api.schemas.farms import FarmQuotaLimits, FarmQuotaStatusResponse
+from loamgrid_core.models.exports import ExportStatus, ResearchExport
 from loamgrid_core.models.farms import Farm, FarmQuota
 from loamgrid_core.models.infra import Job
 from loamgrid_core.models.parcels import Parcel
@@ -95,12 +96,25 @@ class QuotaService:
 
     @staticmethod
     def _sum_storage_mb(db: Session, farm_id: uuid.UUID) -> float:
-        total_bytes = db.execute(
+        now = datetime.now(UTC)
+        raster_bytes = db.execute(
             select(func.coalesce(func.sum(RasterAsset.byte_size), 0)).where(
                 RasterAsset.farm_id == farm_id
             )
         ).scalar_one()
-        return round(float(total_bytes or 0) / (1024.0 * 1024.0), 4)
+        export_bytes = db.execute(
+            select(func.coalesce(func.sum(ResearchExport.byte_size), 0)).where(
+                ResearchExport.farm_id == farm_id,
+                ResearchExport.archived_at.is_(None),
+                ResearchExport.status == ExportStatus.SUCCEEDED,
+                or_(
+                    ResearchExport.expires_at.is_(None),
+                    ResearchExport.expires_at > now,
+                ),
+            )
+        ).scalar_one()
+        total_bytes = int(raster_bytes or 0) + int(export_bytes or 0)
+        return round(float(total_bytes) / (1024.0 * 1024.0), 4)
 
     @classmethod
     def get_quota_status(cls, db: Session, farm_id: uuid.UUID) -> FarmQuotaStatusResponse:

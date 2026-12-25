@@ -46,11 +46,20 @@ class SatelliteDiscoveryPayload(ParcelEnrichmentPayload):
     max_scenes: int = Field(default=6, ge=1, le=20)
 
 
+class ExportResearchBundlePayload(BaseModel):
+    """Strict payload schema for export.research_bundle."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    export_id: uuid.UUID
+
+
 JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "system.noop_health": NoopHealthPayload,
     "enrichment.weather_sync": WeatherSyncPayload,
     "enrichment.soil_baseline": SoilBaselinePayload,
     "enrichment.satellite_discovery": SatelliteDiscoveryPayload,
+    "export.research_bundle": ExportResearchBundlePayload,
 }
 
 

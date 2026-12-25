@@ -15,6 +15,7 @@ from loamgrid_api.errors import register_exception_handlers
 from loamgrid_api.logging import configure_logging, request_id_ctx
 from loamgrid_api.routers.auth import router as auth_router
 from loamgrid_api.routers.demo import router as demo_router
+from loamgrid_api.routers.exports import router as exports_router
 from loamgrid_api.routers.farms import router as farms_router
 from loamgrid_api.routers.features import router as features_router
 from loamgrid_api.routers.health import router as health_router
@@ -155,6 +156,7 @@ def create_app(
     fastapi_app.include_router(weather_router)
     fastapi_app.include_router(soil_router)
     fastapi_app.include_router(telemetry_router)
+    fastapi_app.include_router(exports_router)
     fastapi_app.include_router(ws_router)
     fastapi_app.include_router(demo_router)
 

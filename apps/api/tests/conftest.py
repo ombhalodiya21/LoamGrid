@@ -20,9 +20,10 @@ from loamgrid_api.dependencies.rate_limit import reset_rate_limiter
 from loamgrid_api.deps import get_db_session, get_email_adapter, get_storage
 from loamgrid_api.main import create_app
 from loamgrid_core.adapters.email import EmailAdapter, EmailMessage
-from loamgrid_core.adapters.storage import StorageHealth
+from loamgrid_core.adapters.storage import StorageHealth, sanitize_download_filename
 from loamgrid_core.config import Settings
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
+from loamgrid_core.models.exports import ResearchExport
 from loamgrid_core.models.farms import (
     Farm,
     FarmInvitation,
@@ -107,6 +108,7 @@ for _model_cls in (
     IndexSummary,
     Device,
     SensorReading,
+    ResearchExport,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -226,8 +228,37 @@ class RecordingEmailAdapter(EmailAdapter):
 class FakeStorageAdapter:
     """Minimal storage stub for offline API tests."""
 
-    def presign_get(self, key: str, expires_in: int = 300) -> str:
-        return f"http://localhost:8333/loamgrid-test/{key}?X-Amz-Expires={expires_in}"
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+        self.deleted_keys: list[str] = []
+
+    def put_bytes(
+        self,
+        key: str,
+        data: bytes,
+        content_type: str = "application/octet-stream",
+    ) -> str:
+        self.objects[key] = data
+        return key
+
+    def get_bytes(self, key: str) -> bytes:
+        return self.objects[key]
+
+    def delete_object(self, key: str) -> None:
+        self.objects.pop(key, None)
+        self.deleted_keys.append(key)
+
+    def presign_get(
+        self,
+        key: str,
+        expires_in: int = 300,
+        download_filename: str | None = None,
+    ) -> str:
+        base = f"http://localhost:8333/loamgrid-test/{key}?X-Amz-Expires={expires_in}"
+        if download_filename is not None:
+            safe_name = sanitize_download_filename(download_filename, fallback_key=key)
+            return f"{base}&response-content-disposition=attachment%3B%20filename%3D{safe_name}"
+        return base
 
     def health_check(self) -> StorageHealth:
         return StorageHealth(
@@ -332,6 +363,7 @@ def test_context() -> Generator[
         IndexSummary.__table__,
         Device.__table__,
         SensorReading.__table__,
+        ResearchExport.__table__,
     ):
         table.create(engine)
 
@@ -353,8 +385,10 @@ def test_context() -> Generator[
     email_adapter = RecordingEmailAdapter()
     settings = make_test_settings()
     app = create_app(settings=settings, skip_infra_init=True)
+    storage_adapter = FakeStorageAdapter()
     app.state.session_factory = session_factory
     app.state.email_adapter = email_adapter
+    app.state.storage_adapter = storage_adapter
 
     def _override_db() -> Generator[Session, None, None]:
         with session_factory() as session:
@@ -362,7 +396,7 @@ def test_context() -> Generator[
 
     app.dependency_overrides[get_db_session] = _override_db
     app.dependency_overrides[get_email_adapter] = lambda: email_adapter
-    app.dependency_overrides[get_storage] = lambda: FakeStorageAdapter()
+    app.dependency_overrides[get_storage] = lambda: storage_adapter
 
     with TestClient(app) as client:
         yield client, session_factory, email_adapter, settings

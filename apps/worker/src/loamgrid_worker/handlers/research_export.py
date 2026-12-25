@@ -1,0 +1,1211 @@
+# Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+
+from __future__ import annotations
+
+import hashlib
+import io
+import logging
+import re
+import struct
+import uuid
+import zipfile
+from collections import defaultdict
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+from geoalchemy2 import WKBElement
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from loamgrid_core.agromet.series import select_best_daily_series
+from loamgrid_core.exports import (
+    ALL_EXPORT_DOMAINS,
+    EXPORT_METHOD_VERSION,
+    EXPORT_SCHEMA_VERSION,
+    ExportDatasetBundle,
+    ExportDeviceGeoRecord,
+    ExportFarmFeatureRecord,
+    ExportParcelRecord,
+    ExportSatelliteIndexRecord,
+    ExportSeasonRecord,
+    ExportSensorReadingRecord,
+    ExportSoilEstimateRecord,
+    ExportSoilLabRecord,
+    ExportWaterBalanceRecord,
+    ExportWeatherDailyRecord,
+    build_provenance_manifest,
+    serialize_csv_zip_bundle,
+    serialize_geojson_bundle,
+    serialize_json_bundle,
+)
+from loamgrid_core.models.exports import ExportFormat, ExportStatus, ResearchExport
+from loamgrid_core.models.farms import Farm, FarmQuota
+from loamgrid_core.models.infra import Job
+from loamgrid_core.models.parcels import (
+    CropPreset,
+    FarmFeature,
+    Parcel,
+    Season,
+    SeasonStatus,
+)
+from loamgrid_core.models.satellite import (
+    IndexSummary,
+    RasterAsset,
+    SatelliteScene,
+    SatelliteSceneStatus,
+)
+from loamgrid_core.models.soil import (
+    SoilEstimate,
+    SoilLabResult,
+    SoilPropertyCode,
+    SoilSample,
+)
+from loamgrid_core.models.telemetry import Device, SensorDataKind, SensorReading
+from loamgrid_core.models.weather import (
+    WaterBalance,
+    WeatherDataKind,
+    WeatherGranularity,
+    WeatherRecord,
+)
+from loamgrid_core.provenance import EpistemicBadge
+
+if TYPE_CHECKING:
+    from loamgrid_worker.runner import WorkerContext
+
+logger = logging.getLogger(__name__)
+
+_WKT_POINT_RE = re.compile(
+    r"^\s*(?:SRID=\d+;)?\s*POINT\s*\(\s*([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)\s+"
+    r"([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)\s*\)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _format_utc(dt: datetime | None) -> str:
+    if dt is None:
+        return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    utc_dt = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+    return utc_dt.isoformat().replace("+00:00", "Z")
+
+
+def _read_wkb_point(raw: bytes, offset: int, endian: str) -> tuple[list[float], int]:
+    lon, lat = struct.unpack_from(f"{endian}dd", raw, offset)
+    return [float(lon), float(lat)], offset + 16
+
+
+def _read_wkb_ring(raw: bytes, offset: int, endian: str) -> tuple[list[list[float]], int]:
+    (num_pts,) = struct.unpack_from(f"{endian}I", raw, offset)
+    offset += 4
+    pts: list[list[float]] = []
+    for _ in range(num_pts):
+        pt, offset = _read_wkb_point(raw, offset, endian)
+        pts.append(pt)
+    return pts, offset
+
+
+def _decode_wkb_geojson(raw: bytes) -> dict[str, Any]:
+    if len(raw) < 5:
+        raise ValueError("WKB buffer too short.")
+    endian = "<" if raw[0] == 1 else ">"
+    (raw_type,) = struct.unpack_from(f"{endian}I", raw, 1)
+    has_srid = bool(raw_type & 0x20000000)
+    geom_type = raw_type & 0xFF
+    offset = 9 if has_srid else 5
+
+    if geom_type == 1:
+        coords, _ = _read_wkb_point(raw, offset, endian)
+        return {"type": "Point", "coordinates": coords}
+    if geom_type == 2:
+        pts, _ = _read_wkb_ring(raw, offset, endian)
+        return {"type": "LineString", "coordinates": pts}
+    if geom_type == 3:
+        (num_rings,) = struct.unpack_from(f"{endian}I", raw, offset)
+        offset += 4
+        rings: list[list[list[float]]] = []
+        for _ in range(num_rings):
+            ring, offset = _read_wkb_ring(raw, offset, endian)
+            rings.append(ring)
+        return {"type": "Polygon", "coordinates": rings}
+    raise ValueError(f"Unsupported WKB geometry type code: {geom_type}")
+
+
+def _parse_wkt_pair(token: str) -> list[float]:
+    parts = token.strip().split()
+    if len(parts) < 2:
+        raise ValueError(f"Invalid WKT coordinate: {token!r}")
+    return [float(parts[0]), float(parts[1])]
+
+
+def _decode_geometry(element: WKBElement | str | object) -> dict[str, Any]:
+    if isinstance(element, WKBElement):
+        data = element.data
+        if isinstance(data, (bytes, bytearray, memoryview)):
+            return _decode_wkb_geojson(bytes(data))
+        if isinstance(data, str):
+            try:
+                return _decode_wkb_geojson(bytes.fromhex(data))
+            except ValueError:
+                element = data
+    if isinstance(element, (bytes, bytearray, memoryview)):
+        return _decode_wkb_geojson(bytes(element))
+
+    cleaned = str(element).strip()
+    if cleaned.upper().startswith("SRID="):
+        _, _, cleaned = cleaned.partition(";")
+        cleaned = cleaned.strip()
+
+    pt_match = _WKT_POINT_RE.match(cleaned)
+    if pt_match:
+        return {
+            "type": "Point",
+            "coordinates": [float(pt_match.group(1)), float(pt_match.group(2))],
+        }
+    upper = cleaned.upper()
+    if upper.startswith("LINESTRING"):
+        inner = cleaned[cleaned.find("(") + 1 : cleaned.rfind(")")]
+        return {
+            "type": "LineString",
+            "coordinates": [_parse_wkt_pair(part) for part in inner.split(",") if part.strip()],
+        }
+    if upper.startswith("POLYGON"):
+        inner = cleaned[cleaned.find("((") + 2 : cleaned.rfind("))")]
+        raw_rings = inner.split("),(")
+        rings: list[list[list[float]]] = []
+        for raw_ring in raw_rings:
+            ring_clean = raw_ring.strip().lstrip("(").rstrip(")")
+            rings.append(
+                [_parse_wkt_pair(part) for part in ring_clean.split(",") if part.strip()]
+            )
+        return {"type": "Polygon", "coordinates": rings}
+    raise ValueError(f"Unsupported geometry format: {type(element).__name__}")
+
+
+def _bbox_from_polygon(boundary_geojson: dict[str, Any], lon: float, lat: float) -> list[float]:
+    coords = boundary_geojson.get("coordinates")
+    if isinstance(coords, list) and coords and isinstance(coords[0], list):
+        xs = [float(pt[0]) for pt in coords[0] if isinstance(pt, (list, tuple)) and len(pt) >= 2]
+        ys = [float(pt[1]) for pt in coords[0] if isinstance(pt, (list, tuple)) and len(pt) >= 2]
+        if xs and ys:
+            return [min(xs), min(ys), max(xs), max(ys)]
+    return [lon, lat, lon, lat]
+
+
+def _parse_iso_date(raw: object) -> date | None:
+    if raw is None:
+        return None
+    if isinstance(raw, date) and not isinstance(raw, datetime):
+        return raw
+    s = str(raw).strip()
+    if not s:
+        return None
+    return date.fromisoformat(s)
+
+
+def _weather_badge(kind: WeatherDataKind) -> str:
+    if kind == WeatherDataKind.OBSERVED:
+        return EpistemicBadge.MEASURED.value
+    return EpistemicBadge.ESTIMATED.value
+
+
+class ExportSizeExceededError(RuntimeError):
+    """Raised when a domain query exceeds EXPORT_MAX_ROWS_PER_DOMAIN."""
+
+
+def _fail_export(
+    session: Session,
+    export_id: uuid.UUID,
+    *,
+    error_code: str,
+    error_message: str,
+) -> None:
+    row = session.get(ResearchExport, export_id)
+    if row is not None and row.archived_at is None:
+        row.status = ExportStatus.FAILED
+        row.error_code = error_code[:64]
+        row.error_message = error_message[:240]
+        session.commit()
+
+
+def _uncompressed_size_bytes(raw_bytes: bytes, fmt: ExportFormat) -> int:
+    if fmt != ExportFormat.CSV:
+        return len(raw_bytes)
+    total = 0
+    with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
+        for info in zf.infolist():
+            total += int(info.file_size)
+    return max(total, len(raw_bytes))
+
+
+def _query_bundle_and_manifest(
+    session: Session,
+    *,
+    export_row: ResearchExport,
+    farm: Farm,
+    max_parcels: int,
+    max_rows_per_domain: int,
+    now: datetime,
+) -> tuple[ExportDatasetBundle, dict[str, Any], dict[str, int]]:
+    filters = dict(export_row.filters_json or {})
+    requested_domains = [
+        d for d in (export_row.domains_json or []) if d in ALL_EXPORT_DOMAINS
+    ]
+    domain_set = set(requested_domains)
+    include_farm_features = bool(filters.get("include_farm_features", True))
+    include_simulated = bool(filters.get("include_simulated_telemetry", False))
+
+    start_date = _parse_iso_date(filters.get("start_date"))
+    end_date = _parse_iso_date(filters.get("end_date"))
+    start_dt = (
+        datetime(start_date.year, start_date.month, start_date.day, tzinfo=UTC)
+        if start_date is not None
+        else None
+    )
+    end_dt_exclusive = (
+        datetime(end_date.year, end_date.month, end_date.day, tzinfo=UTC) + timedelta(days=1)
+        if end_date is not None
+        else None
+    )
+
+    raw_parcel_ids = filters.get("parcel_ids") or []
+    parcel_uuids = [uuid.UUID(str(pid)) for pid in raw_parcel_ids]
+
+    parcel_stmt = (
+        select(Parcel)
+        .where(Parcel.farm_id == farm.id, Parcel.archived_at.is_(None))
+        .order_by(Parcel.parcel_code.asc(), Parcel.created_at.asc())
+    )
+    parcel_stmt = (
+        parcel_stmt.where(Parcel.id.in_(parcel_uuids))
+        if parcel_uuids
+        else parcel_stmt.limit(max_parcels)
+    )
+
+    parcels = list(session.execute(parcel_stmt).scalars().all())
+    parcel_ids = [p.id for p in parcels]
+    parcel_code_by_id = {p.id: p.parcel_code for p in parcels}
+
+    # Seasons + presets (also used for parcel active_season summary)
+    all_seasons: list[Season] = []
+    if parcel_ids:
+        all_seasons = list(
+            session.execute(
+                select(Season)
+                .where(
+                    Season.farm_id == farm.id,
+                    Season.archived_at.is_(None),
+                    Season.parcel_id.in_(parcel_ids),
+                )
+                .order_by(Season.season_year.desc(), Season.created_at.desc())
+            )
+            .scalars()
+            .all()
+        )
+    preset_ids = {s.crop_preset_id for s in all_seasons if s.crop_preset_id is not None}
+    presets_by_id = (
+        {
+            cp.id: cp
+            for cp in session.execute(select(CropPreset).where(CropPreset.id.in_(preset_ids)))
+            .scalars()
+            .all()
+        }
+        if preset_ids
+        else {}
+    )
+
+    active_season_by_parcel: dict[uuid.UUID, dict[str, Any]] = {}
+    for s in all_seasons:
+        if s.parcel_id not in active_season_by_parcel and s.status == SeasonStatus.ACTIVE:
+            preset = presets_by_id.get(s.crop_preset_id) if s.crop_preset_id else None
+            active_season_by_parcel[s.parcel_id] = {
+                "season_id": str(s.id),
+                "season_year": s.season_year,
+                "crop_name": s.crop_name,
+                "variety": s.variety,
+                "crop_preset_slug": preset.slug if preset else None,
+                "sowing_date": s.sowing_date.isoformat() if s.sowing_date else None,
+                "status": s.status.value,
+            }
+
+    # Satellite scenes + summaries (also feeds parcel latest_ready_satellite_summary)
+    sat_scenes: list[SatelliteScene] = []
+    summaries_by_scene: dict[uuid.UUID, list[IndexSummary]] = defaultdict(list)
+    if parcel_ids and ("satellite_indices" in domain_set or "parcels" in domain_set):
+        sat_stmt = (
+            select(SatelliteScene)
+            .where(SatelliteScene.farm_id == farm.id, SatelliteScene.parcel_id.in_(parcel_ids))
+            .order_by(SatelliteScene.acquired_at.desc())
+        )
+        if start_dt is not None:
+            sat_stmt = sat_stmt.where(SatelliteScene.acquired_at >= start_dt)
+        if end_dt_exclusive is not None:
+            sat_stmt = sat_stmt.where(SatelliteScene.acquired_at < end_dt_exclusive)
+        sat_scenes = list(session.execute(sat_stmt).scalars().all())
+        if sat_scenes:
+            scene_ids = [sc.id for sc in sat_scenes]
+            all_summaries = list(
+                session.execute(
+                    select(IndexSummary)
+                    .where(IndexSummary.scene_id.in_(scene_ids))
+                    .order_by(IndexSummary.index_code.asc())
+                )
+                .scalars()
+                .all()
+            )
+            for summ in all_summaries:
+                summaries_by_scene[summ.scene_id].append(summ)
+
+    latest_ready_sat_by_parcel: dict[uuid.UUID, dict[str, Any]] = {}
+    for sc in sat_scenes:
+        if sc.status == SatelliteSceneStatus.READY and sc.parcel_id not in latest_ready_sat_by_parcel:
+            sc_sums = summaries_by_scene.get(sc.id, [])
+            latest_ready_sat_by_parcel[sc.parcel_id] = {
+                "stac_item_id": sc.stac_item_id,
+                "acquired_at_utc": _format_utc(sc.acquired_at),
+                "valid_pixel_fraction": sc.valid_pixel_fraction,
+                "epistemic_badge": EpistemicBadge.ESTIMATED.value,
+                "indices": {
+                    item.index_code.value: item.mean_value for item in sc_sums
+                },
+            }
+
+    # Soil baseline + lab sample counts (strictly separated)
+    soil_estimates_rows: list[SoilEstimate] = []
+    if parcel_ids and ("soil_estimates" in domain_set or "parcels" in domain_set):
+        soil_estimates_rows = list(
+            session.execute(
+                select(SoilEstimate)
+                .where(
+                    SoilEstimate.farm_id == farm.id,
+                    SoilEstimate.parcel_id.in_(parcel_ids),
+                )
+                .order_by(
+                    SoilEstimate.parcel_id.asc(),
+                    SoilEstimate.property_code.asc(),
+                    SoilEstimate.depth_top_cm.asc(),
+                )
+            )
+            .scalars()
+            .all()
+        )
+    soil_baseline_by_parcel: dict[uuid.UUID, dict[str, Any]] = {}
+    for se in soil_estimates_rows:
+        if (
+            se.property_code == SoilPropertyCode.SOC
+            and se.depth_top_cm == 0
+            and se.parcel_id not in soil_baseline_by_parcel
+        ):
+            soil_baseline_by_parcel[se.parcel_id] = {
+                "provider": "ISRIC SoilGrids v2.0",
+                "spatial_resolution_m": se.spatial_resolution_m,
+                "depth_label": se.depth_label.value,
+                "soc_mean_g_kg": se.mean_value,
+                "soc_q05_g_kg": se.q05_value,
+                "soc_q95_g_kg": se.q95_value,
+                "data_kind": "global_model",
+                "epistemic_badge": EpistemicBadge.ESTIMATED.value,
+            }
+
+    lab_samples: list[SoilSample] = []
+    if parcel_ids:
+        lab_sample_stmt = (
+            select(SoilSample)
+            .where(
+                SoilSample.farm_id == farm.id,
+                SoilSample.archived_at.is_(None),
+                SoilSample.parcel_id.in_(parcel_ids),
+            )
+            .order_by(SoilSample.sampled_at.desc(), SoilSample.sample_code.asc())
+        )
+        if start_date is not None:
+            lab_sample_stmt = lab_sample_stmt.where(SoilSample.sampled_at >= start_date)
+        if end_date is not None:
+            lab_sample_stmt = lab_sample_stmt.where(SoilSample.sampled_at <= end_date)
+        lab_samples = list(session.execute(lab_sample_stmt).scalars().all())
+    lab_count_by_parcel: dict[uuid.UUID, int] = defaultdict(int)
+    for smp in lab_samples:
+        lab_count_by_parcel[smp.parcel_id] += 1
+
+    # Parcel records
+    parcel_records: list[ExportParcelRecord] = []
+    for p in parcels:
+        boundary_geojson = _decode_geometry(p.boundary)
+        centroid_geojson = _decode_geometry(p.centroid)
+        centroid_coords = centroid_geojson.get("coordinates", [0.0, 0.0])
+        lon = float(centroid_coords[0])
+        lat = float(centroid_coords[1])
+        bbox = _bbox_from_polygon(boundary_geojson, lon, lat)
+        parcel_records.append(
+            ExportParcelRecord(
+                id=str(p.id),
+                parcel_code=p.parcel_code,
+                name=p.name,
+                boundary_geojson=boundary_geojson,
+                centroid_lon=lon,
+                centroid_lat=lat,
+                bbox=bbox,
+                label_point={"longitude": lon, "latitude": lat},
+                area_ha=float(p.area_ha),
+                perimeter_m=float(p.perimeter_m),
+                perimeter_crs_epsg=int(p.perimeter_crs_epsg),
+                area_method="PostGIS GEOGRAPHY geodesic",
+                status=p.status.value,
+                notes=p.notes,
+                active_season_summary=active_season_by_parcel.get(p.id),
+                latest_ready_satellite_summary=latest_ready_sat_by_parcel.get(p.id),
+                soil_baseline_summary=soil_baseline_by_parcel.get(p.id),
+                lab_sample_count=lab_count_by_parcel.get(p.id, 0),
+                created_at_utc=_format_utc(p.created_at),
+                updated_at_utc=_format_utc(p.updated_at),
+            )
+        )
+
+    # Farm features
+    feature_records: list[ExportFarmFeatureRecord] = []
+    if include_farm_features:
+        farm_features = list(
+            session.execute(
+                select(FarmFeature)
+                .where(FarmFeature.farm_id == farm.id, FarmFeature.archived_at.is_(None))
+                .order_by(FarmFeature.created_at.asc())
+            )
+            .scalars()
+            .all()
+        )
+        for ff in farm_features:
+            feature_records.append(
+                ExportFarmFeatureRecord(
+                    id=str(ff.id),
+                    name=ff.name,
+                    category=ff.category.value,
+                    geometry_type=ff.geometry_type.value,
+                    geometry_geojson=_decode_geometry(ff.geometry),
+                    notes=ff.notes,
+                    created_at_utc=_format_utc(ff.created_at),
+                )
+            )
+
+    # Seasons
+    season_records: list[ExportSeasonRecord] = []
+    if "seasons" in domain_set:
+        for s in all_seasons:
+            preset = presets_by_id.get(s.crop_preset_id) if s.crop_preset_id else None
+            season_records.append(
+                ExportSeasonRecord(
+                    id=str(s.id),
+                    parcel_id=str(s.parcel_id),
+                    parcel_code=parcel_code_by_id.get(s.parcel_id, ""),
+                    season_year=int(s.season_year),
+                    crop_name=s.crop_name,
+                    variety=s.variety,
+                    crop_preset_slug=preset.slug if preset else None,
+                    sowing_date=s.sowing_date.isoformat() if s.sowing_date else None,
+                    expected_harvest_date=(
+                        s.expected_harvest_date.isoformat() if s.expected_harvest_date else None
+                    ),
+                    irrigation_method=s.irrigation_method.value,
+                    status=s.status.value,
+                    notes=s.notes,
+                    source_citation=(
+                        preset.source_citation
+                        if preset
+                        else "Farm-entered crop rotation record"
+                    ),
+                    created_at_utc=_format_utc(s.created_at),
+                )
+            )
+
+    # Weather Daily (canonical select_best_daily_series per parcel)
+    weather_records_out: list[ExportWeatherDailyRecord] = []
+    weather_sources: set[str] = set()
+    if "weather_daily" in domain_set and parcel_ids:
+        w_stmt = (
+            select(WeatherRecord)
+            .where(
+                WeatherRecord.farm_id == farm.id,
+                WeatherRecord.parcel_id.in_(parcel_ids),
+                WeatherRecord.granularity == WeatherGranularity.DAILY,
+            )
+            .order_by(
+                WeatherRecord.parcel_id.asc(),
+                WeatherRecord.local_date.asc(),
+                WeatherRecord.retrieved_at.desc(),
+            )
+            .limit(max_rows_per_domain + 1)
+        )
+        if start_date is not None:
+            w_stmt = w_stmt.where(WeatherRecord.local_date >= start_date)
+        if end_date is not None:
+            w_stmt = w_stmt.where(WeatherRecord.local_date <= end_date)
+        raw_weather = list(session.execute(w_stmt).scalars().all())
+        if len(raw_weather) > max_rows_per_domain:
+            raise ExportSizeExceededError(
+                f"Weather daily domain exceeds maximum {max_rows_per_domain} rows per export."
+            )
+        by_parcel_weather: dict[uuid.UUID, list[WeatherRecord]] = defaultdict(list)
+        for wr in raw_weather:
+            by_parcel_weather[wr.parcel_id].append(wr)
+        for pid in parcel_ids:
+            best_series = select_best_daily_series(by_parcel_weather.get(pid, []))
+            for wr in best_series:
+                weather_sources.add(wr.source_identifier)
+                weather_records_out.append(
+                    ExportWeatherDailyRecord(
+                        parcel_id=str(wr.parcel_id),
+                        parcel_code=parcel_code_by_id.get(wr.parcel_id, ""),
+                        local_date=wr.local_date.isoformat(),
+                        timezone_name=wr.timezone_name,
+                        provider=wr.provider,
+                        data_kind=wr.data_kind.value,
+                        epistemic_badge=_weather_badge(wr.data_kind),
+                        elevation_m=wr.elevation_m,
+                        temp_c=wr.temp_c,
+                        tmin_c=wr.tmin_c,
+                        tmax_c=wr.tmax_c,
+                        rh_pct=wr.rh_pct,
+                        rh_min_pct=wr.rh_min_pct,
+                        rh_max_pct=wr.rh_max_pct,
+                        precip_mm=wr.precip_mm,
+                        precip_prob_pct=wr.precip_prob_pct,
+                        wind_10m_ms=wr.wind_10m_ms,
+                        wind_2m_ms=wr.wind_2m_ms,
+                        solar_rad_mj_m2=wr.solar_rad_mj_m2,
+                        source_identifier=wr.source_identifier,
+                        observed_at_utc=_format_utc(wr.observed_at),
+                        retrieved_at_utc=_format_utc(wr.retrieved_at),
+                        is_stale_cache=bool(wr.is_stale_cache),
+                    )
+                )
+
+    # Water balance
+    water_records_out: list[ExportWaterBalanceRecord] = []
+    water_sources: set[str] = set()
+    if "water_balance" in domain_set and parcel_ids:
+        wb_stmt = (
+            select(WaterBalance)
+            .where(WaterBalance.farm_id == farm.id, WaterBalance.parcel_id.in_(parcel_ids))
+            .order_by(WaterBalance.parcel_id.asc(), WaterBalance.balance_date.asc())
+        )
+        if start_date is not None:
+            wb_stmt = wb_stmt.where(WaterBalance.balance_date >= start_date)
+        if end_date is not None:
+            wb_stmt = wb_stmt.where(WaterBalance.balance_date <= end_date)
+        wb_stmt = wb_stmt.limit(max_rows_per_domain + 1)
+        wb_rows = list(session.execute(wb_stmt).scalars().all())
+        if len(wb_rows) > max_rows_per_domain:
+            raise ExportSizeExceededError(
+                f"Water balance domain exceeds maximum {max_rows_per_domain} rows per export."
+            )
+        for wb in wb_rows:
+            water_sources.add(wb.weather_provider)
+            water_records_out.append(
+                ExportWaterBalanceRecord(
+                    parcel_id=str(wb.parcel_id),
+                    parcel_code=parcel_code_by_id.get(wb.parcel_id, ""),
+                    season_id=str(wb.season_id),
+                    balance_date=wb.balance_date.isoformat(),
+                    weather_data_kind=wb.weather_data_kind.value,
+                    weather_provider=wb.weather_provider,
+                    et0_mm=wb.et0_mm,
+                    kc=wb.kc,
+                    etc_mm=wb.etc_mm,
+                    crop_stage=wb.crop_stage,
+                    precip_mm=wb.precip_mm,
+                    effective_precip_mm=wb.effective_precip_mm,
+                    irrigation_mm=float(wb.irrigation_mm),
+                    daily_balance_mm=wb.daily_balance_mm,
+                    cumulative_deficit_mm=wb.cumulative_deficit_mm,
+                    gdd_daily=wb.gdd_daily,
+                    gdd_cumulative=wb.gdd_cumulative,
+                    status=wb.status.value,
+                    missing_inputs=list(wb.missing_inputs or []),
+                    method_version=wb.method_version,
+                    assumptions=list(wb.assumptions_json or []),
+                    computed_at_utc=_format_utc(wb.computed_at),
+                )
+            )
+
+    # Soil estimates (modeled 250m)
+    soil_est_out: list[ExportSoilEstimateRecord] = []
+    soil_est_sources: set[str] = set()
+    if "soil_estimates" in domain_set:
+        for se in soil_estimates_rows:
+            soil_est_sources.add(se.source_identifier)
+            soil_est_out.append(
+                ExportSoilEstimateRecord(
+                    parcel_id=str(se.parcel_id),
+                    parcel_code=parcel_code_by_id.get(se.parcel_id, ""),
+                    provider=se.provider,
+                    provider_version=se.provider_version,
+                    spatial_cell_key=se.spatial_cell_key,
+                    query_lon=float(se.query_lon),
+                    query_lat=float(se.query_lat),
+                    spatial_resolution_m=int(se.spatial_resolution_m),
+                    property_code=se.property_code.value,
+                    depth_label=se.depth_label.value,
+                    depth_top_cm=int(se.depth_top_cm),
+                    depth_bottom_cm=int(se.depth_bottom_cm),
+                    mean_value=se.mean_value,
+                    q05_value=se.q05_value,
+                    q50_value=se.q50_value,
+                    q95_value=se.q95_value,
+                    uncertainty_value=se.uncertainty_value,
+                    unit=se.unit,
+                    mapped_unit=se.mapped_unit,
+                    conversion_factor=float(se.conversion_factor),
+                    status=se.status.value,
+                    source_identifier=se.source_identifier,
+                    retrieved_at_utc=_format_utc(se.retrieved_at),
+                    is_stale_cache=bool(se.is_stale_cache),
+                )
+            )
+
+    # Soil lab measured
+    soil_lab_out: list[ExportSoilLabRecord] = []
+    soil_lab_sources: set[str] = set()
+    if "soil_lab" in domain_set and lab_samples:
+        sample_ids = [smp.id for smp in lab_samples]
+        results_by_sample: dict[uuid.UUID, list[SoilLabResult]] = defaultdict(list)
+        for res_row in (
+            session.execute(
+                select(SoilLabResult)
+                .where(SoilLabResult.sample_id.in_(sample_ids))
+                .order_by(SoilLabResult.analyte_code.asc())
+            )
+            .scalars()
+            .all()
+        ):
+            results_by_sample[res_row.sample_id].append(res_row)
+
+        for smp in lab_samples:
+            pt = _decode_geometry(smp.location)
+            coords = pt.get("coordinates", [0.0, 0.0])
+            lon = float(coords[0])
+            lat = float(coords[1])
+            src_id = smp.lab_report_id or smp.sample_code
+            soil_lab_sources.add(src_id)
+            for res_row in results_by_sample.get(smp.id, []):
+                soil_lab_out.append(
+                    ExportSoilLabRecord(
+                        sample_id=str(smp.id),
+                        parcel_id=str(smp.parcel_id),
+                        parcel_code=parcel_code_by_id.get(smp.parcel_id, ""),
+                        sample_code=smp.sample_code,
+                        sampled_at=smp.sampled_at.isoformat(),
+                        longitude=lon,
+                        latitude=lat,
+                        depth_top_cm=int(smp.depth_top_cm),
+                        depth_bottom_cm=int(smp.depth_bottom_cm),
+                        within_parcel_boundary=bool(smp.within_parcel_boundary),
+                        lab_name=smp.lab_name,
+                        lab_report_id=smp.lab_report_id,
+                        lab_method=smp.lab_method,
+                        analyte_code=res_row.analyte_code.value,
+                        measured_value=float(res_row.measured_value),
+                        unit=res_row.unit,
+                        analytical_method=res_row.analytical_method,
+                        created_at_utc=_format_utc(smp.created_at),
+                    )
+                )
+
+    # Satellite indices (unavailable_cloudy scenes preserved with null metrics)
+    sat_out: list[ExportSatelliteIndexRecord] = []
+    sat_sources: set[str] = set()
+    if "satellite_indices" in domain_set:
+        for sc in sat_scenes:
+            sat_sources.add(sc.stac_item_id)
+            p_code = parcel_code_by_id.get(sc.parcel_id, "")
+            sc_sums = summaries_by_scene.get(sc.id, [])
+            if sc.status == SatelliteSceneStatus.READY and sc_sums:
+                for summ in sc_sums:
+                    sat_out.append(
+                        ExportSatelliteIndexRecord(
+                            scene_id=str(sc.id),
+                            parcel_id=str(sc.parcel_id),
+                            parcel_code=p_code,
+                            stac_item_id=sc.stac_item_id,
+                            collection=sc.collection,
+                            acquired_at_utc=_format_utc(sc.acquired_at),
+                            retrieved_at_utc=_format_utc(sc.retrieved_at),
+                            scene_status=sc.status.value,
+                            epistemic_badge=EpistemicBadge.ESTIMATED.value,
+                            scl_mask_version=sc.scl_mask_version,
+                            valid_pixel_fraction=float(sc.valid_pixel_fraction),
+                            cloud_shadow_fraction=float(sc.cloud_shadow_fraction),
+                            nodata_fraction=float(sc.nodata_fraction),
+                            unavailable_reason=sc.unavailable_reason,
+                            is_stale_cache=bool(sc.is_stale_cache),
+                            index_code=summ.index_code.value,
+                            native_resolution_m=int(summ.native_resolution_m),
+                            resampling_method=summ.resampling_method,
+                            method_version=summ.method_version,
+                            mean_value=summ.mean_value,
+                            median_value=summ.median_value,
+                            std_value=summ.std_value,
+                            min_value=summ.min_value,
+                            max_value=summ.max_value,
+                            p10_value=summ.p10_value,
+                            p90_value=summ.p90_value,
+                        )
+                    )
+            else:
+                sat_out.append(
+                    ExportSatelliteIndexRecord(
+                        scene_id=str(sc.id),
+                        parcel_id=str(sc.parcel_id),
+                        parcel_code=p_code,
+                        stac_item_id=sc.stac_item_id,
+                        collection=sc.collection,
+                        acquired_at_utc=_format_utc(sc.acquired_at),
+                        retrieved_at_utc=_format_utc(sc.retrieved_at),
+                        scene_status=sc.status.value,
+                        epistemic_badge=EpistemicBadge.UNAVAILABLE.value,
+                        scl_mask_version=sc.scl_mask_version,
+                        valid_pixel_fraction=float(sc.valid_pixel_fraction),
+                        cloud_shadow_fraction=float(sc.cloud_shadow_fraction),
+                        nodata_fraction=float(sc.nodata_fraction),
+                        unavailable_reason=sc.unavailable_reason,
+                        is_stale_cache=bool(sc.is_stale_cache),
+                        index_code=None,
+                        native_resolution_m=None,
+                        resampling_method=None,
+                        method_version=sc.scl_mask_version,
+                        mean_value=None,
+                        median_value=None,
+                        std_value=None,
+                        min_value=None,
+                        max_value=None,
+                        p10_value=None,
+                        p90_value=None,
+                    )
+                )
+
+    # Devices & Telemetry (strictly separated observed vs simulated; simulated opt-in only)
+    want_observed = "telemetry_observed" in domain_set
+    want_simulated = "telemetry_simulated" in domain_set and include_simulated
+    device_records: list[ExportDeviceGeoRecord] = []
+    obs_readings_out: list[ExportSensorReadingRecord] = []
+    sim_readings_out: list[ExportSensorReadingRecord] = []
+    obs_sources: set[str] = set()
+    sim_sources: set[str] = set()
+
+    if want_observed or want_simulated:
+        dev_stmt = (
+            select(Device)
+            .where(
+                Device.farm_id == farm.id,
+                Device.archived_at.is_(None),
+            )
+            .order_by(Device.device_code.asc())
+        )
+        if parcel_ids:
+            dev_stmt = dev_stmt.where(
+                or_(Device.parcel_id.in_(parcel_ids), Device.parcel_id.is_(None))
+            )
+        else:
+            dev_stmt = dev_stmt.where(Device.parcel_id.is_(None))
+        if not want_simulated:
+            dev_stmt = dev_stmt.where(Device.is_virtual.is_(False))
+        elif not want_observed:
+            dev_stmt = dev_stmt.where(Device.is_virtual.is_(True))
+
+        devices = list(session.execute(dev_stmt).scalars().all())
+        device_by_id = {d.id: d for d in devices}
+        device_coords: dict[uuid.UUID, tuple[float, float]] = {}
+        for d in devices:
+            pt = _decode_geometry(d.location)
+            coords = pt.get("coordinates", [0.0, 0.0])
+            lon, lat = float(coords[0]), float(coords[1])
+            device_coords[d.id] = (lon, lat)
+            device_records.append(
+                ExportDeviceGeoRecord(
+                    device_id=str(d.id),
+                    device_code=d.device_code,
+                    name=d.name,
+                    device_type=d.device_type.value,
+                    is_virtual=bool(d.is_virtual),
+                    parcel_id=str(d.parcel_id) if d.parcel_id else None,
+                    parcel_code=parcel_code_by_id.get(d.parcel_id) if d.parcel_id else None,
+                    longitude=lon,
+                    latitude=lat,
+                    within_parcel_boundary=bool(d.within_parcel_boundary),
+                    status=d.status.value,
+                    last_seen_at_utc=_format_utc(d.last_seen_at) if d.last_seen_at else None,
+                )
+            )
+
+        if devices:
+            for stream_kind, is_sim in (
+                (SensorDataKind.OBSERVED, False),
+                (SensorDataKind.SIMULATED, True),
+            ):
+                if is_sim and not want_simulated:
+                    continue
+                if not is_sim and not want_observed:
+                    continue
+
+                sr_stmt = (
+                    select(SensorReading)
+                    .where(
+                        SensorReading.farm_id == farm.id,
+                        SensorReading.device_id.in_(list(device_by_id.keys())),
+                        SensorReading.data_kind == stream_kind,
+                    )
+                    .order_by(SensorReading.observed_at.asc(), SensorReading.metric_code.asc())
+                    .limit(max_rows_per_domain + 1)
+                )
+                if start_dt is not None:
+                    sr_stmt = sr_stmt.where(SensorReading.observed_at >= start_dt)
+                if end_dt_exclusive is not None:
+                    sr_stmt = sr_stmt.where(SensorReading.observed_at < end_dt_exclusive)
+
+                sr_rows = list(session.execute(sr_stmt).scalars().all())
+                if len(sr_rows) > max_rows_per_domain:
+                    domain_label = "telemetry_simulated" if is_sim else "telemetry_observed"
+                    raise ExportSizeExceededError(
+                        f"{domain_label} domain exceeds maximum {max_rows_per_domain} rows per export."
+                    )
+
+                for sr in sr_rows:
+                    dev = device_by_id.get(sr.device_id)
+                    if dev is None:
+                        continue
+                    if is_sim and not dev.is_virtual:
+                        continue
+                    if not is_sim and dev.is_virtual:
+                        continue
+                    lon, lat = device_coords.get(sr.device_id, (0.0, 0.0))
+                    rec = ExportSensorReadingRecord(
+                        reading_id=str(sr.id),
+                        device_id=str(sr.device_id),
+                        device_code=dev.device_code,
+                        device_name=dev.name,
+                        device_type=dev.device_type.value,
+                        is_virtual=bool(dev.is_virtual),
+                        parcel_id=str(sr.parcel_id) if sr.parcel_id else None,
+                        parcel_code=parcel_code_by_id.get(sr.parcel_id) if sr.parcel_id else None,
+                        longitude=lon,
+                        latitude=lat,
+                        data_kind=sr.data_kind.value,
+                        epistemic_badge=(
+                            EpistemicBadge.SYNTHETIC.value
+                            if is_sim
+                            else EpistemicBadge.MEASURED.value
+                        ),
+                        metric_code=sr.metric_code.value,
+                        value=float(sr.value),
+                        unit=sr.unit,
+                        observed_at_utc=_format_utc(sr.observed_at),
+                        ingested_at_utc=_format_utc(sr.ingested_at),
+                        source_tag=sr.source_tag,
+                        scenario_name=sr.scenario_name,
+                        quality_flag=sr.quality_flag,
+                    )
+                    if is_sim:
+                        sim_sources.add(dev.device_code)
+                        sim_readings_out.append(rec)
+                    else:
+                        obs_sources.add(dev.device_code)
+                        obs_readings_out.append(rec)
+
+    row_counts: dict[str, int] = {}
+    if "parcels" in domain_set:
+        row_counts["parcels"] = len(parcel_records)
+        if include_farm_features:
+            row_counts["farm_features"] = len(feature_records)
+    if "seasons" in domain_set:
+        row_counts["seasons"] = len(season_records)
+    if "weather_daily" in domain_set:
+        row_counts["weather_daily"] = len(weather_records_out)
+    if "water_balance" in domain_set:
+        row_counts["water_balance"] = len(water_records_out)
+    if "soil_estimates" in domain_set:
+        row_counts["soil_estimates"] = len(soil_est_out)
+    if "soil_lab" in domain_set:
+        row_counts["soil_lab"] = len(soil_lab_out)
+    if "satellite_indices" in domain_set:
+        row_counts["satellite_indices"] = len(sat_out)
+    if want_observed:
+        row_counts["telemetry_observed"] = len(obs_readings_out)
+    if want_simulated:
+        row_counts["telemetry_simulated"] = len(sim_readings_out)
+
+    domain_sources: dict[str, list[str]] = {
+        "parcels": sorted(p.parcel_code for p in parcels),
+        "seasons": sorted({str(s.id) for s in season_records}),
+        "weather_daily": sorted(weather_sources),
+        "water_balance": sorted(water_sources),
+        "soil_estimates": sorted(soil_est_sources),
+        "soil_lab": sorted(soil_lab_sources),
+        "satellite_indices": sorted(sat_sources),
+        "telemetry_observed": sorted(obs_sources),
+        "telemetry_simulated": sorted(sim_sources),
+    }
+
+    bundle = ExportDatasetBundle(
+        parcels=tuple(parcel_records),
+        farm_features=tuple(feature_records),
+        seasons=tuple(season_records),
+        weather_daily=tuple(weather_records_out),
+        water_balance=tuple(water_records_out),
+        soil_estimates_modeled=tuple(soil_est_out),
+        soil_lab_measured=tuple(soil_lab_out),
+        satellite_scenes_and_indices=tuple(sat_out),
+        sensor_readings_observed=tuple(obs_readings_out),
+        sensor_readings_simulated=tuple(sim_readings_out),
+        devices=tuple(device_records),
+        requested_domains=tuple(requested_domains),
+        include_farm_features=include_farm_features,
+        include_simulated_telemetry=include_simulated,
+    )
+
+    manifest = build_provenance_manifest(
+        export_id=export_row.id,
+        farm_meta={
+            "id": str(farm.id),
+            "name": farm.name,
+            "country_code": farm.country_code,
+            "timezone": farm.timezone,
+        },
+        requested_domains=requested_domains,
+        filters={
+            "parcel_ids": [str(pid) for pid in parcel_uuids],
+            "start_date": start_date.isoformat() if start_date else None,
+            "end_date": end_date.isoformat() if end_date else None,
+            "include_farm_features": include_farm_features,
+            "include_simulated_telemetry": include_simulated,
+        },
+        domain_sources=domain_sources,
+        row_counts=row_counts,
+        generated_at_utc=now,
+    )
+    return bundle, manifest, row_counts
+
+
+def handle_export_research_bundle(job: Job, context: WorkerContext) -> dict[str, Any]:
+    """Generate a provenance-complete GeoJSON, CSV-ZIP, or JSON export and upload to storage."""
+    from loamgrid_worker.runner import PermanentJobError
+
+    if context.session_factory is None:
+        raise RuntimeError("WorkerContext.session_factory is required for export handlers.")
+
+    raw_export_id = job.payload.get("export_id") or job.resource_id
+    if raw_export_id is None:
+        raise PermanentJobError(
+            error_code="invalid_job_payload",
+            message="Export job payload is missing export_id.",
+        )
+    export_id = (
+        raw_export_id if isinstance(raw_export_id, uuid.UUID) else uuid.UUID(str(raw_export_id))
+    )
+
+    now = datetime.now(UTC)
+    with context.session_factory() as session:
+        export_row = session.get(ResearchExport, export_id)
+        if export_row is None or export_row.archived_at is not None:
+            raise PermanentJobError(
+                error_code="resource_archived",
+                message=f"Research export {export_id} is archived or no longer exists.",
+            )
+        farm = session.get(Farm, export_row.farm_id)
+        if farm is None or farm.archived_at is not None:
+            _fail_export(
+                session,
+                export_id,
+                error_code="resource_archived",
+                error_message="Parent farm was archived before export execution.",
+            )
+            raise PermanentJobError(
+                error_code="resource_archived",
+                message=f"Parent farm {export_row.farm_id} is archived or no longer exists.",
+            )
+
+        export_row.status = ExportStatus.RUNNING
+        export_row.error_code = None
+        export_row.error_message = None
+        session.commit()
+
+    context.update_progress(job.id, progress_pct=20, stage_label="querying_domains")
+
+    with context.session_factory() as session:
+        export_row = session.get(ResearchExport, export_id)
+        farm = session.get(Farm, export_row.farm_id) if export_row is not None else None
+        if (
+            export_row is None
+            or export_row.archived_at is not None
+            or farm is None
+            or farm.archived_at is not None
+        ):
+            raise PermanentJobError(
+                error_code="resource_archived",
+                message=f"Research export {export_id} or parent farm disappeared during execution.",
+            )
+        try:
+            bundle, manifest, row_counts = _query_bundle_and_manifest(
+                session,
+                export_row=export_row,
+                farm=farm,
+                max_parcels=context.settings.EXPORT_MAX_PARCELS_PER_BUNDLE,
+                max_rows_per_domain=context.settings.EXPORT_MAX_ROWS_PER_DOMAIN,
+                now=now,
+            )
+        except ExportSizeExceededError as exc:
+            _fail_export(
+                session,
+                export_id,
+                error_code="export_size_exceeded",
+                error_message=str(exc),
+            )
+            raise PermanentJobError(
+                error_code="export_size_exceeded",
+                message=str(exc),
+            ) from exc
+        export_format = export_row.format
+        farm_id = farm.id
+
+    context.update_progress(job.id, progress_pct=60, stage_label="serializing_bundle")
+
+    short_id = str(export_id).split("-")[0]
+    if export_format == ExportFormat.GEOJSON:
+        raw_bytes = serialize_geojson_bundle(bundle, manifest)
+        filename = f"loamgrid-research-{short_id}.geojson"
+        mime_type = "application/geo+json"
+    elif export_format == ExportFormat.CSV:
+        raw_bytes = serialize_csv_zip_bundle(bundle, manifest)
+        filename = f"loamgrid-research-{short_id}.zip"
+        mime_type = "application/zip"
+    else:
+        raw_bytes = serialize_json_bundle(bundle, manifest)
+        filename = f"loamgrid-research-{short_id}.json"
+        mime_type = "application/json"
+
+    max_uncompressed_bytes = int(context.settings.EXPORT_MAX_UNCOMPRESSED_MB) * 1024 * 1024
+    uncompressed_bytes = _uncompressed_size_bytes(raw_bytes, export_format)
+    if uncompressed_bytes > max_uncompressed_bytes:
+        msg = (
+            f"Export payload ({uncompressed_bytes / (1024.0 * 1024.0):.2f} MB) exceeds "
+            f"maximum {context.settings.EXPORT_MAX_UNCOMPRESSED_MB} MB limit."
+        )
+        with context.session_factory() as session:
+            _fail_export(session, export_id, error_code="export_size_exceeded", error_message=msg)
+        raise PermanentJobError(error_code="export_size_exceeded", message=msg)
+
+    byte_size = len(raw_bytes)
+    with context.session_factory() as session:
+        quota = session.execute(
+            select(FarmQuota).where(FarmQuota.farm_id == farm_id)
+        ).scalar_one_or_none()
+        if quota is not None:
+            raster_bytes = int(
+                session.execute(
+                    select(func.coalesce(func.sum(RasterAsset.byte_size), 0)).where(
+                        RasterAsset.farm_id == farm_id
+                    )
+                ).scalar_one()
+                or 0
+            )
+            export_bytes = int(
+                session.execute(
+                    select(func.coalesce(func.sum(ResearchExport.byte_size), 0)).where(
+                        ResearchExport.farm_id == farm_id,
+                        ResearchExport.id != export_id,
+                        ResearchExport.archived_at.is_(None),
+                        ResearchExport.status == ExportStatus.SUCCEEDED,
+                        or_(
+                            ResearchExport.expires_at.is_(None),
+                            ResearchExport.expires_at > now,
+                        ),
+                    )
+                ).scalar_one()
+                or 0
+            )
+            projected_mb = (raster_bytes + export_bytes + byte_size) / (1024.0 * 1024.0)
+            if projected_mb > float(quota.max_storage_mb):
+                msg = (
+                    f"Farm storage quota exceeded "
+                    f"({projected_mb:.2f}/{quota.max_storage_mb} MB)."
+                )
+                _fail_export(session, export_id, error_code="quota_exceeded", error_message=msg)
+                raise PermanentJobError(error_code="quota_exceeded", message=msg)
+
+    context.update_progress(job.id, progress_pct=85, stage_label="uploading_artifact")
+
+    sha256_checksum = hashlib.sha256(raw_bytes).hexdigest()
+    object_key = f"exports/{farm_id}/{export_id}/{filename}"
+    context.storage_adapter.put_bytes(object_key, raw_bytes, content_type=mime_type)
+
+    expires_at = now + timedelta(days=context.settings.EXPORT_RETENTION_DAYS)
+    provenance_summary = {
+        "schema_version": EXPORT_SCHEMA_VERSION,
+        "method_version": EXPORT_METHOD_VERSION,
+        "generated_at_utc": manifest["generated_at_utc"],
+        "unit_system": manifest["unit_system"],
+        "crs": manifest["crs"],
+        "include_simulated_telemetry": bool(bundle.include_simulated_telemetry),
+        "domains": {
+            key: {
+                "data_kind": info["data_kind"],
+                "epistemic_badge": info["epistemic_badge"],
+                "row_count": info["row_count"],
+                "source_count": len(info["source_ids"]),
+            }
+            for key, info in manifest.get("domains", {}).items()
+        },
+        "attributions_count": len(manifest.get("attributions", [])),
+    }
+
+    try:
+        with context.session_factory() as session:
+            export_row = session.get(ResearchExport, export_id)
+            farm = session.get(Farm, export_row.farm_id) if export_row is not None else None
+            if (
+                export_row is None
+                or export_row.archived_at is not None
+                or farm is None
+                or farm.archived_at is not None
+            ):
+                if (
+                    export_row is not None
+                    and export_row.archived_at is None
+                    and (farm is None or farm.archived_at is not None)
+                ):
+                    export_row.status = ExportStatus.FAILED
+                    export_row.error_code = "resource_archived"
+                    export_row.error_message = "Parent farm was archived while export was running."
+                    session.commit()
+                raise PermanentJobError(
+                    error_code="resource_archived",
+                    message="Export or parent farm was archived while uploading.",
+                )
+            export_row.status = ExportStatus.SUCCEEDED
+            export_row.object_key = object_key
+            export_row.filename = filename
+            export_row.mime_type = mime_type
+            export_row.byte_size = byte_size
+            export_row.sha256_checksum = sha256_checksum
+            export_row.row_counts_json = row_counts
+            export_row.provenance_summary_json = provenance_summary
+            export_row.completed_at = now
+            export_row.expires_at = expires_at
+            export_row.error_code = None
+            export_row.error_message = None
+            session.commit()
+    except Exception:
+        try:
+            context.storage_adapter.delete_object(object_key)
+        except Exception as cleanup_exc:  # noqa: BLE001
+            logger.warning(
+                "Best-effort S3 rollback failed for export %s (%s)",
+                object_key,
+                type(cleanup_exc).__name__,
+            )
+        raise
+
+    return {
+        "export_id": str(export_id),
+        "format": export_format.value,
+        "filename": filename,
+        "byte_size": byte_size,
+        "sha256_checksum": sha256_checksum,
+        "row_counts": row_counts,
+        "expires_at_utc": _format_utc(expires_at),
+    }

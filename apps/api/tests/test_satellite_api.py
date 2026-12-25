@@ -280,7 +280,12 @@ def test_satellite_api_provenance_delivery_anomalies_quota_and_bola(
 
     # 3. Verify TiTiler mode when TITILER_URL is configured
     class _StubStorage:
-        def presign_get(self, key: str, expires_in: int = 300) -> str:
+        def presign_get(
+            self,
+            key: str,
+            expires_in: int = 300,
+            download_filename: str | None = None,
+        ) -> str:
             return f"http://localhost:8333/loamgrid-test/{key}?X-Amz-Expires={expires_in}"
 
     titiler_adapter = RasterDeliveryAdapter(

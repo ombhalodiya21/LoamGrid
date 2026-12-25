@@ -14,7 +14,7 @@ from botocore.exceptions import ClientError
 from loamgrid_core.adapters.email import EmailMessage, ResendEmailAdapter, SMTPEmailAdapter
 from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.adapters.raster import RasterDeliveryAdapter
-from loamgrid_core.adapters.storage import S3StorageAdapter
+from loamgrid_core.adapters.storage import S3StorageAdapter, sanitize_download_filename
 from loamgrid_core.models.infra import JobStatus
 
 
@@ -46,6 +46,7 @@ def test_s3_storage_adapter_uses_separate_internal_and_signing_clients() -> None
     signing_client.generate_presigned_url.side_effect = [
         "http://localhost:8333/loamgrid-local/test.webp?X-Amz-Signature=putsig",
         "http://localhost:8333/loamgrid-local/test.webp?X-Amz-Signature=getsig",
+        "http://localhost:8333/loamgrid-local/bundle.zip?X-Amz-Signature=dl",
     ]
 
     adapter = S3StorageAdapter(
@@ -74,9 +75,13 @@ def test_s3_storage_adapter_uses_separate_internal_and_signing_clients() -> None
 
     put_url = adapter.presign_put("test.webp", content_type="image/webp")
     get_url = adapter.presign_get("test.webp")
+    dl_url = adapter.presign_get("bundle.zip", download_filename='../bad "name"\r\n.zip')
     assert "http://localhost:8333" in put_url
     assert "http://localhost:8333" in get_url
-    assert signing_client.generate_presigned_url.call_count == 2
+    assert "http://localhost:8333" in dl_url
+    assert signing_client.generate_presigned_url.call_count == 3
+    dl_params = signing_client.generate_presigned_url.call_args_list[2].kwargs["Params"]
+    assert dl_params["ResponseContentDisposition"] == 'attachment; filename="bad__name___.zip"'
     internal_client.generate_presigned_url.assert_not_called()
 
     listed = adapter.list_objects(prefix="satellite/")
@@ -173,3 +178,14 @@ def test_job_dispatcher_enqueue_and_github_dispatch_resilience() -> None:
 
     # Transient GitHub 503 must return False without raising.
     assert dispatcher.dispatch_after_commit(job) is False
+
+
+def test_sanitize_download_filename_bounds_quotes_and_fallbacks() -> None:
+    assert sanitize_download_filename('evil";\r\nname.geojson') == "evil____name.geojson"
+    assert sanitize_download_filename('...";\n.zip') == "loamgrid_export.zip"
+    assert sanitize_download_filename('""\n', fallback_key="exports/f/e/bundle.json") == "loamgrid_export.json"
+    assert sanitize_download_filename('""\n') == "loamgrid_export.bin"
+    long_name = ("x" * 120) + ".geojson"
+    sanitized_long = sanitize_download_filename(long_name)
+    assert len(sanitized_long) <= 80
+    assert sanitized_long.endswith(".geojson")
