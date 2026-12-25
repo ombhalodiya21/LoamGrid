@@ -54,12 +54,21 @@ class ExportResearchBundlePayload(BaseModel):
     export_id: uuid.UUID
 
 
+class SanitizeAttachmentExifPayload(BaseModel):
+    """Strict payload schema for attachment.sanitize_exif."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    attachment_id: uuid.UUID
+
+
 JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "system.noop_health": NoopHealthPayload,
     "enrichment.weather_sync": WeatherSyncPayload,
     "enrichment.soil_baseline": SoilBaselinePayload,
     "enrichment.satellite_discovery": SatelliteDiscoveryPayload,
     "export.research_bundle": ExportResearchBundlePayload,
+    "attachment.sanitize_exif": SanitizeAttachmentExifPayload,
 }
 
 

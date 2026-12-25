@@ -157,6 +157,24 @@ export type ResearchExportResponse = components["schemas"]["ResearchExportRespon
 export type ResearchExportListResponse = components["schemas"]["ResearchExportListResponse"];
 export type ResearchExportDownloadResponse = components["schemas"]["ResearchExportDownloadResponse"];
 export type DeleteResearchExportResponse = components["schemas"]["DeleteResearchExportResponse"];
+export type FieldEventCategory = components["schemas"]["FieldEventCategory"];
+export type FieldEventSeverity = components["schemas"]["FieldEventSeverity"];
+export type LocationSource = components["schemas"]["LocationSource"];
+export type AttachmentStatus = components["schemas"]["AttachmentStatus"];
+export type AttachmentItem = components["schemas"]["AttachmentItem"];
+export type FieldEventItem = components["schemas"]["FieldEventItem"];
+export type FieldEventListData = components["schemas"]["FieldEventListData"];
+export type FieldEventListResponse = components["schemas"]["ProvenancedResponse_FieldEventListData_"];
+export type FieldEventDetailResponse = components["schemas"]["ProvenancedResponse_FieldEventItem_"];
+export type FieldEventMutationData = components["schemas"]["FieldEventMutationData"];
+export type FieldEventMutationResponse = components["schemas"]["ProvenancedResponse_FieldEventMutationData_"];
+export type CreateFieldEventRequest = components["schemas"]["CreateFieldEventRequest"];
+export type UpdateFieldEventRequest = components["schemas"]["UpdateFieldEventRequest"];
+export type ArchiveFieldEventResponse = components["schemas"]["ArchiveFieldEventResponse"];
+export type PresignAttachmentRequest = components["schemas"]["PresignAttachmentRequest"];
+export type PresignAttachmentResponse = components["schemas"]["PresignAttachmentResponse"];
+export type AttachmentDownloadResponse = components["schemas"]["AttachmentDownloadResponse"];
+export type DeleteAttachmentResponse = components["schemas"]["DeleteAttachmentResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

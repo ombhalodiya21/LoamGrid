@@ -33,6 +33,7 @@ from loamgrid_core.models.farms import (
 from loamgrid_core.models.infra import Job, ProviderCache, ProviderCircuit, ProviderRateWindow
 from loamgrid_core.models.parcels import CropPreset, FarmFeature, Parcel, Season
 from loamgrid_core.models.satellite import IndexSummary, RasterAsset, SatelliteScene
+from loamgrid_core.models.scouting import Attachment, FieldEvent
 from loamgrid_core.models.soil import SoilEstimate, SoilLabResult, SoilSample
 from loamgrid_core.models.telemetry import Device, SensorReading
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
@@ -109,6 +110,8 @@ for _model_cls in (
     Device,
     SensorReading,
     ResearchExport,
+    FieldEvent,
+    Attachment,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -244,9 +247,35 @@ class FakeStorageAdapter:
     def get_bytes(self, key: str) -> bytes:
         return self.objects[key]
 
+    def head_object(self, key: str) -> dict[str, object] | None:
+        data = self.objects.get(key)
+        if data is None:
+            return None
+        return {
+            "content_length": len(data),
+            "content_type": "application/octet-stream",
+            "etag": "fake-etag",
+        }
+
+    def get_byte_range(self, key: str, num_bytes: int = 32) -> bytes:
+        return self.objects[key][:num_bytes]
+
     def delete_object(self, key: str) -> None:
         self.objects.pop(key, None)
         self.deleted_keys.append(key)
+
+    def presign_put(
+        self,
+        key: str,
+        content_type: str = "application/octet-stream",
+        max_bytes: int | None = None,
+        expires_in: int = 300,
+    ) -> str:
+        _ = max_bytes
+        return (
+            f"http://localhost:8333/loamgrid-test/{key}"
+            f"?X-Amz-Expires={expires_in}&Content-Type={content_type}"
+        )
 
     def presign_get(
         self,
@@ -364,6 +393,8 @@ def test_context() -> Generator[
         Device.__table__,
         SensorReading.__table__,
         ResearchExport.__table__,
+        FieldEvent.__table__,
+        Attachment.__table__,
     ):
         table.create(engine)
 

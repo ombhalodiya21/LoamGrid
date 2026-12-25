@@ -23,12 +23,13 @@ def _alembic_config() -> Config:
     return cfg
 
 
-def test_migrations_0001_to_0010_offline_upgrade_and_downgrade_sql() -> None:
+def test_migrations_0001_to_0011_offline_upgrade_and_downgrade_sql() -> None:
     cfg = _alembic_config()
     script = ScriptDirectory.from_config(cfg)
     revisions = list(script.walk_revisions("base", "head"))
     revision_ids = [rev.revision for rev in revisions]
     assert revision_ids == [
+        "0011_field_events_attachments",
         "0010_research_exports",
         "0009_devices_and_sensor_readings",
         "0008_satellite_remote_sensing",
@@ -72,6 +73,8 @@ def test_migrations_0001_to_0010_offline_upgrade_and_downgrade_sql() -> None:
         "devices",
         "sensor_readings",
         "research_exports",
+        "field_events",
+        "attachments",
     ):
         assert f"CREATE TABLE {expected_table}" in upgrade_sql
 
@@ -113,6 +116,15 @@ def test_migrations_0001_to_0010_offline_upgrade_and_downgrade_sql() -> None:
     assert "uq_research_exports_object_key" in upgrade_sql
     assert "ix_research_exports_farm_created_desc" in upgrade_sql
     assert "ix_research_exports_status_expires" in upgrade_sql
+    assert "CREATE TYPE field_event_category" in upgrade_sql
+    assert "CREATE TYPE field_event_severity" in upgrade_sql
+    assert "CREATE TYPE location_source" in upgrade_sql
+    assert "CREATE TYPE attachment_status" in upgrade_sql
+    assert "uq_field_events_farm_client_id" in upgrade_sql
+    assert "ix_field_events_parcel_observed_desc" in upgrade_sql
+    assert "ix_field_events_farm_updated_desc" in upgrade_sql
+    assert "uq_attachments_farm_client_id" in upgrade_sql
+    assert "ix_attachments_event_status_archived" in upgrade_sql
 
     downgrade_0005_buf = io.StringIO()
     with contextlib.redirect_stdout(downgrade_0005_buf):
@@ -205,8 +217,24 @@ def test_migrations_0001_to_0010_offline_upgrade_and_downgrade_sql() -> None:
     assert "DROP TYPE export_status" in downgrade_0010_sql
     assert "DROP TYPE export_format" in downgrade_0010_sql
 
+    downgrade_0011_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_0011_buf):
+        command.downgrade(
+            _alembic_config(),
+            "0011_field_events_attachments:0010_research_exports",
+            sql=True,
+        )
+    downgrade_0011_sql = downgrade_0011_buf.getvalue()
 
-def test_migration_0010_live_round_trip_when_integration_enabled() -> None:
+    assert "DROP TABLE attachments" in downgrade_0011_sql
+    assert "DROP TABLE field_events" in downgrade_0011_sql
+    assert "DROP TYPE attachment_status" in downgrade_0011_sql
+    assert "DROP TYPE location_source" in downgrade_0011_sql
+    assert "DROP TYPE field_event_severity" in downgrade_0011_sql
+    assert "DROP TYPE field_event_category" in downgrade_0011_sql
+
+
+def test_migration_0011_live_round_trip_when_integration_enabled() -> None:
     if os.environ.get("LOAMGRID_RUN_INTEGRATION") != "1":
         pytest.skip("Set LOAMGRID_RUN_INTEGRATION=1 with live PostGIS to run live Alembic round-trip.")
 
@@ -221,19 +249,19 @@ def test_migration_0010_live_round_trip_when_integration_enabled() -> None:
     engine = create_db_engine(db_url)
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0010_research_exports"
+        assert rev == "0011_field_events_attachments"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
 
-    command.downgrade(cfg, "0009_devices_and_sensor_readings")
+    command.downgrade(cfg, "0010_research_exports")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0009_devices_and_sensor_readings"
+        assert rev == "0010_research_exports"
 
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0010_research_exports"
+        assert rev == "0011_field_events_attachments"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
     engine.dispose()

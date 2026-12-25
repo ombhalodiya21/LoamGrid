@@ -6,6 +6,7 @@ import * as React from "react";
 import Link from "next/link";
 import {
   Calendar,
+  ClipboardList,
   Download,
   Maximize2,
   Pencil,
@@ -43,6 +44,7 @@ import { ParcelSatelliteTab } from "@/components/satellite/ParcelSatelliteTab";
 import { ParcelWeatherTab } from "@/components/weather/ParcelWeatherTab";
 import { ParcelSoilTab } from "@/components/soil/ParcelSoilTab";
 import { ParcelSensorsTab } from "@/components/telemetry/ParcelSensorsTab";
+import { ParcelScoutingTab } from "@/components/scouting/ParcelScoutingTab";
 
 export interface ParcelInspectorDrawerProps {
   parcel: ParcelSummary;
@@ -62,6 +64,7 @@ export interface ParcelInspectorDrawerProps {
   onRequestArchiveSeason: (season: SeasonSummary) => void;
   onSoilSamplesChanged?: () => void;
   onDevicesChanged?: () => void;
+  onFieldEventsChanged?: () => void;
   selectedSceneId?: string | null;
   activeSpectralIndex?: SpectralIndexCode;
   selectedSceneDetail?: SatelliteSceneDetailResponse | null;
@@ -179,6 +182,7 @@ export function ParcelInspectorDrawer({
   onRequestArchiveSeason,
   onSoilSamplesChanged,
   onDevicesChanged,
+  onFieldEventsChanged,
   selectedSceneId: controlledSceneId,
   activeSpectralIndex: controlledIndex,
   selectedSceneDetail,
@@ -247,6 +251,13 @@ export function ParcelInspectorDrawer({
                 {tp("deepLinkMapButton")}
               </Link>
             ) : null}
+            <Link
+              href={`/app/parcels/${parcel.id}/scouting`}
+              className="inline-flex items-center gap-1 rounded-[6px] border border-(--lg-border) bg-(--lg-canvas) px-2 py-0.5 text-[11px] font-medium text-(--lg-pine) hover:bg-(--lg-surface-muted)"
+            >
+              <ClipboardList className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+              {tp("deepLinkScoutingButton")}
+            </Link>
           </div>
         </div>
 
@@ -287,6 +298,9 @@ export function ParcelInspectorDrawer({
             </TabsTrigger>
             <TabsTrigger value="sensors" className="shrink-0 px-2 text-[11px]">
               {tp("tabSensors")}
+            </TabsTrigger>
+            <TabsTrigger value="scouting" className="shrink-0 px-2 text-[11px]">
+              {tp("tabScouting")}
             </TabsTrigger>
             <TabsTrigger value="readiness" className="shrink-0 px-2 text-[11px]">
               {tp("tabReadiness")}
@@ -503,6 +517,16 @@ export function ParcelInspectorDrawer({
               canWriteParcels={canWriteParcels}
               canWriteOperations={resolvedCanWriteOperations}
               onDevicesChanged={onDevicesChanged}
+            />
+          </TabsContent>
+
+          {/* SCOUTING TAB */}
+          <TabsContent value="scouting" className="space-y-3">
+            <ParcelScoutingTab
+              parcel={parcel}
+              canWriteOperations={resolvedCanWriteOperations}
+              userRole={userRole}
+              onFieldEventsChanged={onFieldEventsChanged}
             />
           </TabsContent>
 

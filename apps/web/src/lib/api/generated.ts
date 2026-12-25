@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/api/v1/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete attachment storage objects and soft-archive metadata row */
+        delete: operations["delete_attachment_api_v1_attachments__attachment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attachments/{attachment_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a short-lived presigned GET URL for an EXIF-stripped attachment */
+        get: operations["download_attachment_api_v1_attachments__attachment_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attachments/{attachment_id}/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify staged attachment magic bytes and queue worker EXIF stripping */
+        post: operations["finalize_attachment_api_v1_attachments__attachment_id__finalize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -559,6 +610,42 @@ export interface paths {
         patch: operations["update_farm_feature_api_v1_features__feature_id__patch"];
         trace?: never;
     };
+    "/api/v1/field-events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a single field scouting observation with presigned attachment thumbnails */
+        get: operations["get_field_event_api_v1_field_events__event_id__get"];
+        put?: never;
+        post?: never;
+        /** Soft-archive a field scouting event and delete its media objects */
+        delete: operations["delete_field_event_api_v1_field_events__event_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update a field scouting observation with optimistic expected_version conflict detection */
+        patch: operations["update_field_event_api_v1_field_events__event_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/field-events/{event_id}/attachments/presign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a direct-to-storage presigned PUT URL for a field event photo */
+        post: operations["presign_attachment_api_v1_field_events__event_id__attachments_presign_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -726,6 +813,24 @@ export interface paths {
         put?: never;
         /** Enqueue or deduplicate parcel enrichment jobs (weather, soil, satellite) */
         post: operations["refresh_parcel_enrichment_api_v1_parcels__parcel_id__enrichment_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/field-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List paginated parcel field scouting observations newest-first */
+        get: operations["list_field_events_api_v1_parcels__parcel_id__field_events_get"];
+        put?: never;
+        /** Create a field scouting event idempotently by client_event_id */
+        post: operations["create_field_event_api_v1_parcels__parcel_id__field_events_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1214,6 +1319,16 @@ export interface components {
              */
             status: "archived";
         };
+        /** ArchiveFieldEventResponse */
+        ArchiveFieldEventResponse: {
+            /** Archived */
+            archived: boolean;
+            /**
+             * Field Event Id
+             * Format: uuid
+             */
+            field_event_id: string;
+        };
         /**
          * ArchiveParcelResponse
          * @description Confirmation payload after soft-archiving a parcel.
@@ -1283,6 +1398,81 @@ export interface components {
              */
             id: string;
         };
+        /** AttachmentDownloadResponse */
+        AttachmentDownloadResponse: {
+            /**
+             * Attachment Id
+             * Format: uuid
+             */
+            attachment_id: string;
+            /** Byte Size */
+            byte_size: number;
+            /** Download Url */
+            download_url: string;
+            /** Expires In Seconds */
+            expires_in_seconds: number;
+            /** Mime Type */
+            mime_type: string;
+            /**
+             * Variant
+             * @enum {string}
+             */
+            variant: "clean" | "thumbnail";
+        };
+        /** AttachmentItem */
+        AttachmentItem: {
+            /** Byte Size */
+            byte_size: number;
+            /** Client Attachment Id */
+            client_attachment_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Declared Mime Type */
+            declared_mime_type: string;
+            /** Exif Stripped */
+            exif_stripped: boolean;
+            /** Exif Stripped At */
+            exif_stripped_at?: string | null;
+            /**
+             * Field Event Id
+             * Format: uuid
+             */
+            field_event_id: string;
+            /** Height Px */
+            height_px?: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Original Filename */
+            original_filename: string;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+            /** Sha256 Checksum */
+            sha256_checksum?: string | null;
+            status: components["schemas"]["AttachmentStatus"];
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Verified Mime Type */
+            verified_mime_type?: string | null;
+            /** Width Px */
+            width_px?: number | null;
+        };
+        /**
+         * AttachmentStatus
+         * @description Attachment lifecycle states from direct upload to EXIF-sanitized availability.
+         * @enum {string}
+         */
+        AttachmentStatus: "pending_upload" | "processing_exif" | "ready" | "rejected";
         /** AuthTokenResponse */
         AuthTokenResponse: {
             /** Access Token */
@@ -1351,6 +1541,38 @@ export interface components {
             name: string;
             /** Timezone */
             timezone: string;
+        };
+        /** CreateFieldEventRequest */
+        CreateFieldEventRequest: {
+            category: components["schemas"]["FieldEventCategory"];
+            /**
+             * Client Event Id
+             * Format: uuid
+             */
+            client_event_id: string;
+            /** Gps Accuracy M */
+            gps_accuracy_m?: number | null;
+            /** Latitude */
+            latitude: number;
+            /** @default gps_live */
+            location_source: components["schemas"]["LocationSource"];
+            /** Longitude */
+            longitude: number;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /** Season Id */
+            season_id?: string | null;
+            /** @default info */
+            severity: components["schemas"]["FieldEventSeverity"];
+            /** Tags */
+            tags?: string[];
+            /** Title */
+            title: string;
         };
         /**
          * CreateInvitationRequest
@@ -1555,6 +1777,16 @@ export interface components {
             provider: string;
             /** Terms Note */
             terms_note: string;
+        };
+        /** DeleteAttachmentResponse */
+        DeleteAttachmentResponse: {
+            /** Archived */
+            archived: boolean;
+            /**
+             * Attachment Id
+             * Format: uuid
+             */
+            attachment_id: string;
         };
         /**
          * DeleteResearchExportResponse
@@ -2350,6 +2582,113 @@ export interface components {
          * @enum {string}
          */
         FeatureGeometryType: "Point" | "LineString" | "Polygon";
+        /**
+         * FieldEventCategory
+         * @description Canonical field scouting & observation categories.
+         * @enum {string}
+         */
+        FieldEventCategory: "scouting" | "pest_disease" | "water_irrigation" | "crop_stage" | "soil_observation" | "damage_weather" | "maintenance" | "general_note";
+        /** FieldEventItem */
+        FieldEventItem: {
+            /** Attachments */
+            attachments?: components["schemas"]["AttachmentItem"][];
+            category: components["schemas"]["FieldEventCategory"];
+            /**
+             * Client Event Id
+             * Format: uuid
+             */
+            client_event_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Gps Accuracy M */
+            gps_accuracy_m?: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Latitude */
+            latitude: number;
+            location_source: components["schemas"]["LocationSource"];
+            /** Longitude */
+            longitude: number;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Season Id */
+            season_id?: string | null;
+            severity: components["schemas"]["FieldEventSeverity"];
+            /**
+             * Synced At
+             * Format: date-time
+             */
+            synced_at: string;
+            /** Tags */
+            tags?: string[];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By User Id */
+            updated_by_user_id?: string | null;
+            /** Version */
+            version: number;
+            /** Within Parcel Boundary */
+            within_parcel_boundary: boolean;
+        };
+        /** FieldEventListData */
+        FieldEventListData: {
+            /** Items */
+            items?: components["schemas"]["FieldEventItem"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Total */
+            total: number;
+        };
+        /** FieldEventMutationData */
+        FieldEventMutationData: {
+            event: components["schemas"]["FieldEventItem"];
+            /**
+             * Idempotent Replay
+             * @default false
+             */
+            idempotent_replay: boolean;
+        };
+        /**
+         * FieldEventSeverity
+         * @description Field observation severity level.
+         * @enum {string}
+         */
+        FieldEventSeverity: "info" | "low" | "moderate" | "high";
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
             /**
@@ -2820,6 +3159,12 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "succeeded" | "failed" | "dead_letter";
+        /**
+         * LocationSource
+         * @description Provenance of the field event point coordinates.
+         * @enum {string}
+         */
+        LocationSource: "gps_live" | "map_pin" | "parcel_label_point";
         /** LogManualReadingsRequest */
         LogManualReadingsRequest: {
             /** Readings */
@@ -3165,6 +3510,50 @@ export interface components {
          * @enum {string}
          */
         PreferredUnits: "metric" | "imperial";
+        /** PresignAttachmentRequest */
+        PresignAttachmentRequest: {
+            /** Client Attachment Id */
+            client_attachment_id?: string | null;
+            /** Declared Byte Size */
+            declared_byte_size: number;
+            /** Declared Mime Type */
+            declared_mime_type: string;
+            /** Original Filename */
+            original_filename: string;
+        };
+        /** PresignAttachmentResponse */
+        PresignAttachmentResponse: {
+            /**
+             * Attachment Id
+             * Format: uuid
+             */
+            attachment_id: string;
+            /** Expires In Seconds */
+            expires_in_seconds: number;
+            /**
+             * Field Event Id
+             * Format: uuid
+             */
+            field_event_id: string;
+            /**
+             * Idempotent Replay
+             * @default false
+             */
+            idempotent_replay: boolean;
+            /** Required Headers */
+            required_headers: {
+                [key: string]: string;
+            };
+            status: components["schemas"]["AttachmentStatus"];
+            /**
+             * Upload Method
+             * @default PUT
+             * @constant
+             */
+            upload_method: "PUT";
+            /** Upload Url */
+            upload_url: string;
+        };
         /**
          * ProvenanceEnvelope
          * @description Mandatory scientific provenance envelope attached to every agronomic output.
@@ -3234,6 +3623,21 @@ export interface components {
         /** ProvenancedResponse[DiseaseScreeningData] */
         ProvenancedResponse_DiseaseScreeningData_: {
             data: components["schemas"]["DiseaseScreeningData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[FieldEventItem] */
+        ProvenancedResponse_FieldEventItem_: {
+            data: components["schemas"]["FieldEventItem"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[FieldEventListData] */
+        ProvenancedResponse_FieldEventListData_: {
+            data: components["schemas"]["FieldEventListData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[FieldEventMutationData] */
+        ProvenancedResponse_FieldEventMutationData_: {
+            data: components["schemas"]["FieldEventMutationData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
         /** ProvenancedResponse[GddData] */
@@ -4446,6 +4850,30 @@ export interface components {
             /** Timezone */
             timezone?: string | null;
         };
+        /** UpdateFieldEventRequest */
+        UpdateFieldEventRequest: {
+            category?: components["schemas"]["FieldEventCategory"] | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Gps Accuracy M */
+            gps_accuracy_m?: number | null;
+            /** Latitude */
+            latitude?: number | null;
+            location_source?: components["schemas"]["LocationSource"] | null;
+            /** Longitude */
+            longitude?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /** Observed At */
+            observed_at?: string | null;
+            /** Season Id */
+            season_id?: string | null;
+            severity?: components["schemas"]["FieldEventSeverity"] | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Title */
+            title?: string | null;
+        };
         /**
          * UpdateMemberRequest
          * @description Role or status update for an existing farm membership.
@@ -4771,6 +5199,200 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    delete_attachment_api_v1_attachments__attachment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteAttachmentResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_attachment_api_v1_attachments__attachment_id__download_get: {
+        parameters: {
+            query?: {
+                variant?: "clean" | "thumbnail";
+            };
+            header?: never;
+            path: {
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentDownloadResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finalize_attachment_api_v1_attachments__attachment_id__finalize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentItem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
@@ -7334,6 +7956,273 @@ export interface operations {
             };
         };
     };
+    get_field_event_api_v1_field_events__event_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_FieldEventItem_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_field_event_api_v1_field_events__event_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveFieldEventResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_field_event_api_v1_field_events__event_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFieldEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_FieldEventItem_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    presign_attachment_api_v1_field_events__event_id__attachments_presign_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresignAttachmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresignAttachmentResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -8078,6 +8967,150 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_field_events_api_v1_parcels__parcel_id__field_events_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                category?: components["schemas"]["FieldEventCategory"] | null;
+                severity?: components["schemas"]["FieldEventSeverity"] | null;
+                since_updated_at?: string | null;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_FieldEventListData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_field_event_api_v1_parcels__parcel_id__field_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFieldEventRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_FieldEventMutationData_"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_FieldEventMutationData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

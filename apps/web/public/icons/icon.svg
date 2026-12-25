@@ -1,0 +1,10 @@
+<!-- Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="LoamGrid app icon">
+  <rect x="0" y="0" width="64" height="64" rx="16" fill="#F7F8F5" />
+  <g transform="translate(6,6) scale(0.8125)">
+    <polygon points="2,2 31.2,2 40.6,23.2 31.2,32 2,19.8" fill="#155734" />
+    <polygon points="34.8,2 62,2 62,17.8 43.8,22.1" fill="#1DB954" />
+    <polygon points="44,25.3 62,21.2 62,44.8 34.6,33.4" fill="#0F4227" />
+    <polygon points="2,23.4 62,48.4 62,62 2,62" fill="#155734" />
+  </g>
+</svg>

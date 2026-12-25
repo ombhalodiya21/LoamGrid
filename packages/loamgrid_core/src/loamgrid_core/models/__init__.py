@@ -55,6 +55,14 @@ from loamgrid_core.models.satellite import (
     SatelliteSceneStatus,
     SpectralIndexCode,
 )
+from loamgrid_core.models.scouting import (
+    Attachment,
+    AttachmentStatus,
+    FieldEvent,
+    FieldEventCategory,
+    FieldEventSeverity,
+    LocationSource,
+)
 from loamgrid_core.models.soil import (
     SoilAnalyteCode,
     SoilDepthInterval,
@@ -84,6 +92,8 @@ __all__ = [
     "NAMING_CONVENTION",
     "AuditEvent",
     "AuthSession",
+    "Attachment",
+    "AttachmentStatus",
     "Base",
     "CircuitState",
     "CropPreset",
@@ -102,10 +112,14 @@ __all__ = [
     "FarmQuota",
     "FarmRole",
     "FeatureGeometryType",
+    "FieldEvent",
+    "FieldEventCategory",
+    "FieldEventSeverity",
     "IrrigationMethod",
     "IndexSummary",
     "Job",
     "JobStatus",
+    "LocationSource",
     "MembershipStatus",
     "Parcel",
     "ParcelStatus",

@@ -30,6 +30,7 @@ import type {
   DeviceItem,
   FarmFeatureSummary,
   FarmSummary,
+  FieldEventItem,
   ParcelSummary,
   RasterDeliveryDescriptor,
   SoilSampleItem,
@@ -84,6 +85,7 @@ export interface FarmLivingMapProps {
   features: FarmFeatureSummary[];
   soilSamples?: SoilSampleItem[];
   devices?: DeviceItem[];
+  scoutingEvents?: FieldEventItem[];
   spectralOverlay?: SpectralOverlayInput | null;
   spectralControls?: React.ReactNode;
   selectedParcelId: string | null;
@@ -121,6 +123,7 @@ const PARCEL_LABELS_SOURCE_ID = "lg-parcels-labels-source";
 const FEATURE_SOURCE_ID = "lg-features-source";
 const SOIL_SAMPLES_SOURCE_ID = "lg-soil-samples-source";
 const DEVICES_SOURCE_ID = "lg-sensor-pins-source";
+const SCOUTING_SOURCE_ID = "lg-scouting-pins-source";
 
 function buildParcelsFeatureCollection(
   parcels: ParcelSummary[],
@@ -272,6 +275,28 @@ function buildDevicesFeatureCollection(
   };
 }
 
+function buildScoutingFeatureCollection(
+  events: FieldEventItem[],
+): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: "FeatureCollection",
+    features: events.map((ev) => ({
+      type: "Feature",
+      id: ev.id,
+      properties: {
+        id: ev.id,
+        title: ev.title,
+        category: ev.category,
+        severity: ev.severity,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [ev.longitude, ev.latitude],
+      },
+    })),
+  };
+}
+
 function computeCollectionBounds(
   parcels: ParcelSummary[],
   features: FarmFeatureSummary[],
@@ -339,6 +364,7 @@ export function FarmLivingMap({
   features,
   soilSamples = [],
   devices = [],
+  scoutingEvents = [],
   spectralOverlay = null,
   spectralControls,
   selectedParcelId,
@@ -377,6 +403,7 @@ export function FarmLivingMap({
   const [showLabelsLayer, setShowLabelsLayer] = React.useState(true);
   const [showSoilSamplesLayer, setShowSoilSamplesLayer] = React.useState(true);
   const [showSensorsLayer, setShowSensorsLayer] = React.useState(true);
+  const [showScoutingLayer, setShowScoutingLayer] = React.useState(true);
   const [mapReady, setMapReady] = React.useState(false);
   const [webglUnavailable, setWebglUnavailable] = React.useState(false);
   const [contextLost, setContextLost] = React.useState(false);
@@ -397,6 +424,7 @@ export function FarmLivingMap({
     features,
     soilSamples,
     devices,
+    scoutingEvents,
     spectralOverlay,
     preferredUnits,
     editingParcelId,
@@ -408,6 +436,7 @@ export function FarmLivingMap({
     showLabelsLayer,
     showSoilSamplesLayer,
     showSensorsLayer,
+    showScoutingLayer,
     fallbackCropText: tm("tooltipCropFallback"),
   });
 
@@ -425,6 +454,7 @@ export function FarmLivingMap({
       features,
       soilSamples,
       devices,
+      scoutingEvents,
       spectralOverlay,
       preferredUnits,
       editingParcelId,
@@ -436,6 +466,7 @@ export function FarmLivingMap({
       showLabelsLayer,
       showSoilSamplesLayer,
       showSensorsLayer,
+      showScoutingLayer,
       fallbackCropText: tm("tooltipCropFallback"),
     };
   });
@@ -536,6 +567,7 @@ export function FarmLivingMap({
     const featureFC = buildFeaturesFeatureCollection(data.features);
     const soilSamplesFC = buildSoilSamplesFeatureCollection(data.soilSamples);
     const devicesFC = buildDevicesFeatureCollection(data.devices);
+    const scoutingFC = buildScoutingFeatureCollection(data.scoutingEvents);
 
     const existingParcelSrc = map.getSource(PARCEL_SOURCE_ID) as
       | maplibregl.GeoJSONSource
@@ -598,6 +630,19 @@ export function FarmLivingMap({
       map.addSource(DEVICES_SOURCE_ID, {
         type: "geojson",
         data: devicesFC,
+        promoteId: "id",
+      });
+    }
+
+    const existingScoutingSrc = map.getSource(SCOUTING_SOURCE_ID) as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (existingScoutingSrc) {
+      existingScoutingSrc.setData(scoutingFC);
+    } else {
+      map.addSource(SCOUTING_SOURCE_ID, {
+        type: "geojson",
+        data: scoutingFC,
         promoteId: "id",
       });
     }
@@ -936,6 +981,53 @@ export function FarmLivingMap({
     for (const layerId of ["lg-sensor-pins-ring", "lg-sensor-pins-core"]) {
       if (map.getLayer(layerId)) {
         map.setLayoutProperty(layerId, "visibility", sensorsVisibility);
+      }
+    }
+
+    if (!map.getLayer("lg-scouting-pins-ring")) {
+      map.addLayer({
+        id: "lg-scouting-pins-ring",
+        type: "circle",
+        source: SCOUTING_SOURCE_ID,
+        paint: {
+          "circle-radius": 10,
+          "circle-color": "#FFFFFF",
+          "circle-stroke-width": 2.5,
+          "circle-stroke-color": [
+            "match",
+            ["get", "severity"],
+            "high",
+            "#9F2B1C",
+            "moderate",
+            "#D9A441",
+            "#2563EB",
+          ],
+        },
+      });
+    }
+    if (!map.getLayer("lg-scouting-pins-core")) {
+      map.addLayer({
+        id: "lg-scouting-pins-core",
+        type: "circle",
+        source: SCOUTING_SOURCE_ID,
+        paint: {
+          "circle-radius": 3.5,
+          "circle-color": [
+            "match",
+            ["get", "severity"],
+            "high",
+            "#9F2B1C",
+            "moderate",
+            "#D9A441",
+            "#2563EB",
+          ],
+        },
+      });
+    }
+    const scoutingVisibility = data.showScoutingLayer ? "visible" : "none";
+    for (const layerId of ["lg-scouting-pins-ring", "lg-scouting-pins-core"]) {
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, "visibility", scoutingVisibility);
       }
     }
 
@@ -1334,6 +1426,7 @@ export function FarmLivingMap({
     features,
     soilSamples,
     devices,
+    scoutingEvents,
     spectralOverlay,
     selectedParcelId,
     selectedFeatureId,
@@ -1343,6 +1436,7 @@ export function FarmLivingMap({
     showLabelsLayer,
     showSoilSamplesLayer,
     showSensorsLayer,
+    showScoutingLayer,
     basemap,
     drawMode,
     editingParcelId,
@@ -1674,6 +1768,15 @@ export function FarmLivingMap({
                   type="checkbox"
                   checked={showSensorsLayer}
                   onChange={(e) => setShowSensorsLayer(e.target.checked)}
+                  className="h-4 w-4 accent-(--lg-pine)"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center justify-between gap-2 py-1">
+                <span className="text-(--lg-ink-secondary)">{tm("layerScouting")}</span>
+                <input
+                  type="checkbox"
+                  checked={showScoutingLayer}
+                  onChange={(e) => setShowScoutingLayer(e.target.checked)}
                   className="h-4 w-4 accent-(--lg-pine)"
                 />
               </label>

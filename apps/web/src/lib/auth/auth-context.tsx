@@ -12,6 +12,7 @@ import {
   type UserSummary,
 } from "@/lib/api/client";
 import { clientEnv } from "@/lib/env";
+import { clearUserOfflineData } from "@/lib/pwa/offline-db";
 import {
   broadcastAuthCleared,
   hasSessionHintCookie,
@@ -23,6 +24,37 @@ import {
 } from "@/lib/auth/token-store";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
+
+const OFFLINE_USER_HINT_KEY = "loamgrid_offline_user_hint";
+
+function readOfflineUserHint(): UserSummary | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_USER_HINT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<UserSummary>;
+    if (typeof parsed.id === "string" && typeof parsed.email === "string") {
+      return parsed as UserSummary;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeOfflineUserHint(user: UserSummary | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!user) {
+      window.localStorage.removeItem(OFFLINE_USER_HINT_KEY);
+    } else {
+      // Store only non-secret UserSummary display metadata so offline PWA reloads preserve user scope.
+      window.localStorage.setItem(OFFLINE_USER_HINT_KEY, JSON.stringify(user));
+    }
+  } catch {
+    // Ignore storage quota errors in private browsing.
+  }
+}
 
 export interface LoginResult {
   ok: boolean;
@@ -62,6 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [accessToken, setAccessToken] = React.useState<string | null>(null);
   const mountedRef = React.useRef(true);
   const explicitlyLoggedOutRef = React.useRef(false);
+  const activeUserIdRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
     mountedRef.current = true;
@@ -71,9 +104,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyAuthenticatedState = React.useCallback((payload: AuthTokenResponse) => {
+    const previousUserId = activeUserIdRef.current;
+    if (previousUserId && previousUserId !== payload.user.id) {
+      void clearUserOfflineData(previousUserId);
+    }
+    activeUserIdRef.current = payload.user.id;
     explicitlyLoggedOutRef.current = false;
     setInMemoryAccessToken(payload.access_token);
     setSessionHintCookie(true);
+    writeOfflineUserHint(payload.user);
     if (mountedRef.current) {
       setAccessToken(payload.access_token);
       setUser(payload.user);
@@ -82,8 +121,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clearAuthenticatedState = React.useCallback(() => {
+    const previousUserId = activeUserIdRef.current;
+    activeUserIdRef.current = null;
+    if (previousUserId) {
+      void clearUserOfflineData(previousUserId);
+    }
     setInMemoryAccessToken(null);
     setSessionHintCookie(false);
+    writeOfflineUserHint(null);
     if (mountedRef.current) {
       setAccessToken(null);
       setUser(null);
@@ -101,10 +146,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearAuthenticatedState();
       return null;
     } catch {
+      const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
+      const offlineUser = hasSessionHintCookie() ? readOfflineUserHint() : null;
+      if (isOffline && offlineUser && !explicitlyLoggedOutRef.current) {
+        activeUserIdRef.current = offlineUser.id;
+        setInMemoryAccessToken(null);
+        if (mountedRef.current) {
+          setAccessToken(null);
+          setUser(offlineUser);
+          setStatus("authenticated");
+        }
+        return null;
+      }
       clearAuthenticatedState();
       return null;
     }
   }, [applyAuthenticatedState, clearAuthenticatedState]);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleOnline = () => {
+      if (
+        !explicitlyLoggedOutRef.current &&
+        hasSessionHintCookie() &&
+        !accessToken &&
+        status === "authenticated"
+      ) {
+        void runDeduplicatedRefresh(clientEnv.NEXT_PUBLIC_API_BASE_URL);
+      }
+    };
+    window.addEventListener("online", handleOnline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [accessToken, status]);
 
   React.useEffect(() => {
     registerTokenRefreshHandler(executeRefresh);
@@ -174,11 +249,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = React.useCallback(async () => {
     explicitlyLoggedOutRef.current = true;
+    const prevUserId = activeUserIdRef.current;
     try {
       await apiClient.POST("/api/v1/auth/logout");
     } catch {
       // Always clear local session state even if network call fails.
     } finally {
+      await clearUserOfflineData(prevUserId);
       clearAuthenticatedState();
       broadcastAuthCleared("logout");
     }

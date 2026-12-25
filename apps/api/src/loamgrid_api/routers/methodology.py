@@ -340,6 +340,36 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
             "Export bundles snapshot persisted records at generation time and expire after EXPORT_RETENTION_DAYS.",
         ],
     ),
+    MethodologyFormula(
+        id="field_scouting",
+        name="Offline-First Field Scouting & EXIF-Sanitized Media Pipeline",
+        category="field_operations",
+        formula=(
+            "ST_DWithin(parcel.boundary::geography, pt::geography, 50.0 m); "
+            "uq(farm_id, client_event_id); version = version + 1"
+        ),
+        method_version="field-scouting-v1.0",
+        data_kind=DataKind.OBSERVED,
+        native_resolution_m=None,
+        resampling_note=(
+            "Field observations record explicit point coordinates, GPS horizontal accuracy (m), "
+            "and location_source (gps_live, map_pin, or parcel_label_point)."
+        ),
+        assumptions=[
+            "Client-generated UUIDv4 client_event_id guarantees idempotent offline queue replay without duplicates.",
+            "Optimistic expected_version checks detect concurrent edits cleanly with HTTP 409 sync_conflict.",
+            (
+                "Photo attachments are verified by magic-byte sniffing and stripped of all "
+                "EXIF/GPS tags in the worker before download."
+            ),
+        ],
+        limitations=[
+            (
+                "Mobile browser GPS accuracy varies under canopy or cloud cover; "
+                "verify pin placement before field decisions."
+            ),
+        ],
+    ),
 )
 
 NOTICE_ATTRIBUTIONS: tuple[DatasetAttribution, ...] = (

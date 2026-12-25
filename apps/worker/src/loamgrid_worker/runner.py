@@ -23,15 +23,18 @@ from loamgrid_core.providers.errors import (
     sanitize_provider_error,
 )
 from loamgrid_core.providers.maintenance import (
+    AttachmentStagingSweepResult,
     OrphanSweepResult,
     ProviderMaintenanceResult,
     ResearchExportPruneResult,
     prune_expired_provider_records,
     prune_expired_research_exports,
     prune_old_simulated_readings,
+    sweep_abandoned_attachment_staging,
     sweep_orphaned_export_objects,
     sweep_orphaned_satellite_objects,
 )
+from loamgrid_worker.handlers.attachment_exif import handle_attachment_sanitize_exif
 from loamgrid_worker.handlers.registry import validate_job_payload
 from loamgrid_worker.handlers.research_export import handle_export_research_bundle
 from loamgrid_worker.handlers.satellite_discovery import (
@@ -112,6 +115,7 @@ class JobRunner:
             "enrichment.soil_baseline": handle_enrichment_soil_baseline,
             "enrichment.satellite_discovery": handle_enrichment_satellite_discovery,
             "export.research_bundle": handle_export_research_bundle,
+            "attachment.sanitize_exif": handle_attachment_sanitize_exif,
         }
 
     def reclaim_stale_jobs(self, *, now: datetime | None = None) -> int:
@@ -394,6 +398,29 @@ class JobRunner:
                 prefix=prefix,
                 min_age_hours=min_age_hours,
                 dry_run=dry_run,
+            )
+
+    def sweep_abandoned_attachment_staging(
+        self,
+        *,
+        max_age_hours: int | None = None,
+        prefix: str = "staging/attachments/",
+        dry_run: bool = False,
+    ) -> AttachmentStagingSweepResult:
+        """Delete abandoned staging attachment blobs and mark stale pending rows rejected."""
+        ttl_hours = (
+            max_age_hours
+            if max_age_hours is not None
+            else self.context.settings.ATTACHMENT_STAGING_TTL_HOURS
+        )
+        with self.session_factory() as session:
+            return sweep_abandoned_attachment_staging(
+                session,
+                self.context.storage_adapter,
+                max_age_hours=ttl_hours,
+                prefix=prefix,
+                dry_run=dry_run,
+                commit=True,
             )
 
     def drain(
