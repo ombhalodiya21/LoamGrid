@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     DEFAULT_MAX_DAILY_STAC_JOBS: int = Field(default=20, ge=1)
     DEFAULT_MAX_STORAGE_MB: int = Field(default=250, ge=1)
 
+    SAT_MIN_VALID_PIXEL_FRACTION: float = Field(default=0.50, ge=0.05, le=1.0)
+    SAT_MAX_SCENES_PER_SYNC: int = Field(default=6, ge=1, le=20)
+    SAT_LOOKBACK_DAYS: int = Field(default=45, ge=1, le=180)
+    SAT_MAX_STAC_CLOUD_PCT: float = Field(default=80.0, ge=0.0, le=100.0)
+
     CORS_ALLOW_ORIGINS: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     @field_validator("DATABASE_URL", "DATABASE_DIRECT_URL")

@@ -26,7 +26,13 @@ import {
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { FarmFeatureSummary, FarmSummary, ParcelSummary, SoilSampleItem } from "@/lib/api/client";
+import type {
+  FarmFeatureSummary,
+  FarmSummary,
+  ParcelSummary,
+  RasterDeliveryDescriptor,
+  SoilSampleItem,
+} from "@/lib/api/client";
 import {
   ensureCompositeSatelliteLayers,
   ensurePmtilesProtocol,
@@ -64,11 +70,20 @@ export interface DrawnGeoJsonGeometry {
   coordinates: unknown;
 }
 
+export interface SpectralOverlayInput {
+  visible: boolean;
+  opacity: number;
+  status: string;
+  delivery: RasterDeliveryDescriptor | null;
+}
+
 export interface FarmLivingMapProps {
   farm: FarmSummary;
   parcels: ParcelSummary[];
   features: FarmFeatureSummary[];
   soilSamples?: SoilSampleItem[];
+  spectralOverlay?: SpectralOverlayInput | null;
+  spectralControls?: React.ReactNode;
   selectedParcelId: string | null;
   selectedFeatureId: string | null;
   drawMode: MapDrawMode;
@@ -96,6 +111,8 @@ interface HoverTooltipState {
   cropLabel: string;
 }
 
+const SPECTRAL_OVERLAY_SOURCE_ID = "lg-spectral-overlay-source";
+const SPECTRAL_OVERLAY_LAYER_ID = "lg-spectral-overlay-raster";
 const PARCEL_SOURCE_ID = "lg-parcels-source";
 const PARCEL_LABELS_SOURCE_ID = "lg-parcels-labels-source";
 const FEATURE_SOURCE_ID = "lg-features-source";
@@ -295,6 +312,8 @@ export function FarmLivingMap({
   parcels,
   features,
   soilSamples = [],
+  spectralOverlay = null,
+  spectralControls,
   selectedParcelId,
   selectedFeatureId,
   drawMode,
@@ -321,6 +340,7 @@ export function FarmLivingMap({
   const editFeatureIdRef = React.useRef<string | null>(null);
   const hoveredParcelIdRef = React.useRef<string | null>(null);
   const fallbackAppliedRef = React.useRef(false);
+  const spectralSignatureRef = React.useRef<string | null>(null);
 
   const [basemap, setBasemap] = React.useState<BasemapMode>("map");
   const [showParcelsLayer, setShowParcelsLayer] = React.useState(true);
@@ -345,6 +365,7 @@ export function FarmLivingMap({
     parcels,
     features,
     soilSamples,
+    spectralOverlay,
     preferredUnits,
     editingParcelId,
     selectedParcelId,
@@ -369,6 +390,7 @@ export function FarmLivingMap({
       parcels,
       features,
       soilSamples,
+      spectralOverlay,
       preferredUnits,
       editingParcelId,
       selectedParcelId,
@@ -381,6 +403,78 @@ export function FarmLivingMap({
       fallbackCropText: tm("tooltipCropFallback"),
     };
   });
+
+  const syncSpectralOverlayLayer = React.useCallback((map: maplibregl.Map) => {
+    const overlay = latestDataRef.current.spectralOverlay;
+    const delivery = overlay?.delivery ?? null;
+    const shouldRender = Boolean(
+      overlay && overlay.visible && overlay.status === "ready" && delivery,
+    );
+
+    if (!shouldRender || !delivery || !overlay) {
+      if (map.getLayer(SPECTRAL_OVERLAY_LAYER_ID)) {
+        map.removeLayer(SPECTRAL_OVERLAY_LAYER_ID);
+      }
+      if (map.getSource(SPECTRAL_OVERLAY_SOURCE_ID)) {
+        map.removeSource(SPECTRAL_OVERLAY_SOURCE_ID);
+      }
+      spectralSignatureRef.current = null;
+      return;
+    }
+
+    const sig = JSON.stringify({
+      mode: delivery.mode,
+      url: delivery.overlay_url,
+      coords: delivery.image_coordinates,
+    });
+
+    if (spectralSignatureRef.current !== sig || !map.getSource(SPECTRAL_OVERLAY_SOURCE_ID)) {
+      if (map.getLayer(SPECTRAL_OVERLAY_LAYER_ID)) {
+        map.removeLayer(SPECTRAL_OVERLAY_LAYER_ID);
+      }
+      if (map.getSource(SPECTRAL_OVERLAY_SOURCE_ID)) {
+        map.removeSource(SPECTRAL_OVERLAY_SOURCE_ID);
+      }
+
+      if (delivery.mode === "titiler") {
+        map.addSource(SPECTRAL_OVERLAY_SOURCE_ID, {
+          type: "raster",
+          tiles: [delivery.overlay_url],
+          tileSize: 256,
+        });
+      } else {
+        const coords = delivery.image_coordinates as [
+          [number, number],
+          [number, number],
+          [number, number],
+          [number, number],
+        ];
+        map.addSource(SPECTRAL_OVERLAY_SOURCE_ID, {
+          type: "image",
+          url: delivery.overlay_url,
+          coordinates: coords,
+        });
+      }
+      spectralSignatureRef.current = sig;
+    }
+
+    if (!map.getLayer(SPECTRAL_OVERLAY_LAYER_ID)) {
+      map.addLayer({
+        id: SPECTRAL_OVERLAY_LAYER_ID,
+        type: "raster",
+        source: SPECTRAL_OVERLAY_SOURCE_ID,
+        paint: {
+          "raster-opacity": overlay.opacity,
+          "raster-resampling": "nearest",
+          "raster-fade-duration": 0,
+        },
+      });
+    } else {
+      map.setPaintProperty(SPECTRAL_OVERLAY_LAYER_ID, "raster-opacity", overlay.opacity);
+    }
+
+    enforceMapLayerOrder(map);
+  }, []);
 
   const syncSourcesAndLayers = React.useCallback((map: maplibregl.Map) => {
     const data = latestDataRef.current;
@@ -754,8 +848,9 @@ export function FarmLivingMap({
       }
     }
 
+    syncSpectralOverlayLayer(map);
     enforceMapLayerOrder(map);
-  }, []);
+  }, [syncSpectralOverlayLayer]);
 
   const stopTerraDraw = React.useCallback(() => {
     const draw = drawRef.current;
@@ -1129,6 +1224,7 @@ export function FarmLivingMap({
     parcels,
     features,
     soilSamples,
+    spectralOverlay,
     selectedParcelId,
     selectedFeatureId,
     preferredUnits,
@@ -1473,12 +1569,13 @@ export function FarmLivingMap({
           inspectorOpen ? "lg:right-[372px]" : "",
         )}
       >
-        <div className="pointer-events-auto max-w-[calc(100%-3rem)]">
+        <div className="pointer-events-auto flex max-w-[calc(100%-3rem)] flex-col items-start gap-2">
           {activeHintText ? (
             <div className="rounded-[10px] border border-(--lg-border) bg-(--lg-overlay-surface) px-3 py-1.5 text-xs font-medium text-(--lg-ink-primary) shadow-(--lg-overlay-shadow)">
               {activeHintText}
             </div>
           ) : null}
+          {!activeHintText && spectralControls ? spectralControls : null}
         </div>
 
         {/* Bottom-Right Zoom & Fit stack */}

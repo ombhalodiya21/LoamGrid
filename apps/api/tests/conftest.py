@@ -31,6 +31,7 @@ from loamgrid_core.models.farms import (
 )
 from loamgrid_core.models.infra import Job, ProviderCache, ProviderCircuit, ProviderRateWindow
 from loamgrid_core.models.parcels import CropPreset, FarmFeature, Parcel, Season
+from loamgrid_core.models.satellite import IndexSummary, RasterAsset, SatelliteScene
 from loamgrid_core.models.soil import SoilEstimate, SoilLabResult, SoilSample
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 
@@ -100,6 +101,9 @@ for _model_cls in (
     SoilEstimate,
     SoilSample,
     SoilLabResult,
+    SatelliteScene,
+    RasterAsset,
+    IndexSummary,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -219,6 +223,9 @@ class RecordingEmailAdapter(EmailAdapter):
 class FakeStorageAdapter:
     """Minimal storage stub for offline API tests."""
 
+    def presign_get(self, key: str, expires_in: int = 300) -> str:
+        return f"http://localhost:8333/loamgrid-test/{key}?X-Amz-Expires={expires_in}"
+
     def health_check(self) -> StorageHealth:
         return StorageHealth(
             healthy=True,
@@ -317,6 +324,9 @@ def test_context() -> Generator[
         SoilEstimate.__table__,
         SoilSample.__table__,
         SoilLabResult.__table__,
+        SatelliteScene.__table__,
+        RasterAsset.__table__,
+        IndexSummary.__table__,
     ):
         table.create(engine)
 

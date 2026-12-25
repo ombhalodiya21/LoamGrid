@@ -32,10 +32,11 @@ from loamgrid_core.models.infra import (
     ProviderRateWindow,
 )
 from loamgrid_core.models.parcels import CropPreset, Parcel, ParcelStatus, Season
+from loamgrid_core.models.satellite import IndexSummary, RasterAsset, SatelliteScene
 from loamgrid_core.models.soil import SoilEstimate
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 from loamgrid_core.security import hash_password
-from loamgrid_worker.handlers.enrichment_stubs import (
+from loamgrid_worker.handlers.satellite_discovery import (
     handle_enrichment_satellite_discovery,
 )
 from loamgrid_worker.handlers.soil_baseline import handle_enrichment_soil_baseline
@@ -117,6 +118,9 @@ def worker_db() -> Generator[tuple[sessionmaker[Session], Settings], None, None]
         WeatherRecord.__table__,
         WaterBalance.__table__,
         SoilEstimate.__table__,
+        SatelliteScene.__table__,
+        RasterAsset.__table__,
+        IndexSummary.__table__,
     ):
         table.create(engine)
 
@@ -238,6 +242,9 @@ def test_worker_drains_all_three_enrichment_jobs_to_succeeded(
         )
     )
     soil_transport = httpx.MockTransport(lambda _req: httpx.Response(200, json=soil_fixture))
+    stac_transport = httpx.MockTransport(
+        lambda _req: httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+    )
     runner = JobRunner(
         session_factory=session_factory,
         context=WorkerContext(settings=settings, storage_adapter=MagicMock()),
@@ -248,7 +255,9 @@ def test_worker_drains_all_three_enrichment_jobs_to_succeeded(
             "enrichment.soil_baseline": lambda j, c: handle_enrichment_soil_baseline(
                 j, c, soilgrids_transport=soil_transport
             ),
-            "enrichment.satellite_discovery": handle_enrichment_satellite_discovery,
+            "enrichment.satellite_discovery": lambda j, c: handle_enrichment_satellite_discovery(
+                j, c, stac_transport=stac_transport
+            ),
         },
     )
     processed = runner.drain(max_jobs=10)
@@ -273,7 +282,10 @@ def test_worker_drains_all_three_enrichment_jobs_to_succeeded(
         )
         assert by_type["enrichment.soil_baseline"].result["available_rows"] == 48
         assert by_type["enrichment.satellite_discovery"].result is not None
-        assert by_type["enrichment.satellite_discovery"].result["next_engine_phase"] == "phase_10"
+        assert (
+            by_type["enrichment.satellite_discovery"].result["pipeline_phase"]
+            == "phase_10_satellite_discovery"
+        )
 
 
 def test_open_soilgrids_circuit_defers_soil_job_to_dead_letter_without_blocking_others(

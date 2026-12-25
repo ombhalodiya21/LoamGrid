@@ -16,6 +16,10 @@ authors = [
 ]
 dependencies = [
   "loamgrid-core>=0.2.0",
+  "numpy>=2.0,<3",
+  "pillow>=11.0",
+  "pyproj>=3.7",
+  "rasterio>=1.4,<2",
 ]
 
 [project.optional-dependencies]

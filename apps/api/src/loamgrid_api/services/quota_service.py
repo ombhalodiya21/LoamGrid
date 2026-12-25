@@ -13,6 +13,7 @@ from loamgrid_api.schemas.farms import FarmQuotaLimits, FarmQuotaStatusResponse
 from loamgrid_core.models.farms import Farm, FarmQuota
 from loamgrid_core.models.infra import Job
 from loamgrid_core.models.parcels import Parcel
+from loamgrid_core.models.satellite import RasterAsset
 
 
 class QuotaService:
@@ -93,9 +94,13 @@ class QuotaService:
         return int(count or 0)
 
     @staticmethod
-    def _sum_storage_mb(_db: Session, _farm_id: uuid.UUID) -> float:
-        # Attachments & raster asset storage tracking lands in Phase 7/12.
-        return 0.0
+    def _sum_storage_mb(db: Session, farm_id: uuid.UUID) -> float:
+        total_bytes = db.execute(
+            select(func.coalesce(func.sum(RasterAsset.byte_size), 0)).where(
+                RasterAsset.farm_id == farm_id
+            )
+        ).scalar_one()
+        return round(float(total_bytes or 0) / (1024.0 * 1024.0), 4)
 
     @classmethod
     def get_quota_status(cls, db: Session, farm_id: uuid.UUID) -> FarmQuotaStatusResponse:

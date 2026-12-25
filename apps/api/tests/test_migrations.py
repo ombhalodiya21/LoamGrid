@@ -23,12 +23,13 @@ def _alembic_config() -> Config:
     return cfg
 
 
-def test_migrations_0001_to_0007_offline_upgrade_and_downgrade_sql() -> None:
+def test_migrations_0001_to_0008_offline_upgrade_and_downgrade_sql() -> None:
     cfg = _alembic_config()
     script = ScriptDirectory.from_config(cfg)
     revisions = list(script.walk_revisions("base", "head"))
     revision_ids = [rev.revision for rev in revisions]
     assert revision_ids == [
+        "0008_satellite_remote_sensing",
         "0007_soil_intelligence",
         "0006_weather_and_water_balance",
         "0005_enrichment_circuits",
@@ -63,6 +64,9 @@ def test_migrations_0001_to_0007_offline_upgrade_and_downgrade_sql() -> None:
         "soil_estimates",
         "soil_samples",
         "soil_lab_results",
+        "satellite_scenes",
+        "raster_assets",
+        "index_summaries",
     ):
         assert f"CREATE TABLE {expected_table}" in upgrade_sql
 
@@ -84,6 +88,12 @@ def test_migrations_0001_to_0007_offline_upgrade_and_downgrade_sql() -> None:
     assert "uq_soil_estimates_parcel_prop_depth" in upgrade_sql
     assert "uq_soil_samples_parcel_code_active" in upgrade_sql
     assert "uq_soil_lab_results_sample_analyte" in upgrade_sql
+    assert "CREATE TYPE satellite_scene_status" in upgrade_sql
+    assert "CREATE TYPE spectral_index_code" in upgrade_sql
+    assert "CREATE TYPE raster_asset_kind" in upgrade_sql
+    assert "uq_satellite_scenes_parcel_item" in upgrade_sql
+    assert "uq_raster_assets_scene_index_kind" in upgrade_sql
+    assert "uq_index_summaries_scene_index" in upgrade_sql
 
     downgrade_0005_buf = io.StringIO()
     with contextlib.redirect_stdout(downgrade_0005_buf):
@@ -132,8 +142,23 @@ def test_migrations_0001_to_0007_offline_upgrade_and_downgrade_sql() -> None:
     assert "DROP TYPE soil_depth_interval" in downgrade_0007_sql
     assert "DROP TYPE soil_property_code" in downgrade_0007_sql
 
+    downgrade_0008_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_0008_buf):
+        command.downgrade(
+            _alembic_config(),
+            "0008_satellite_remote_sensing:0007_soil_intelligence",
+            sql=True,
+        )
+    downgrade_0008_sql = downgrade_0008_buf.getvalue()
 
-def test_migration_0007_live_round_trip_when_integration_enabled() -> None:
+    for expected_table in ("index_summaries", "raster_assets", "satellite_scenes"):
+        assert f"DROP TABLE {expected_table}" in downgrade_0008_sql
+    assert "DROP TYPE raster_asset_kind" in downgrade_0008_sql
+    assert "DROP TYPE spectral_index_code" in downgrade_0008_sql
+    assert "DROP TYPE satellite_scene_status" in downgrade_0008_sql
+
+
+def test_migration_0008_live_round_trip_when_integration_enabled() -> None:
     if os.environ.get("LOAMGRID_RUN_INTEGRATION") != "1":
         pytest.skip("Set LOAMGRID_RUN_INTEGRATION=1 with live PostGIS to run live Alembic round-trip.")
 
@@ -148,19 +173,19 @@ def test_migration_0007_live_round_trip_when_integration_enabled() -> None:
     engine = create_db_engine(db_url)
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0007_soil_intelligence"
+        assert rev == "0008_satellite_remote_sensing"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
 
-    command.downgrade(cfg, "0006_weather_and_water_balance")
+    command.downgrade(cfg, "0007_soil_intelligence")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0006_weather_and_water_balance"
+        assert rev == "0007_soil_intelligence"
 
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0007_soil_intelligence"
+        assert rev == "0008_satellite_remote_sensing"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
     engine.dispose()

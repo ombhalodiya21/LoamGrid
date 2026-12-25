@@ -1197,6 +1197,186 @@ for (const vp of VIEWPORTS) {
           }),
         });
       });
+
+      const smokeSatSceneId = "66666666-6666-4666-8666-666666666666";
+      const smokeSatProv = {
+        ...smokeWeatherProv,
+        data_kind: "satellite_derived",
+        source_name: "Copernicus Sentinel-2 L2A (Microsoft Planetary Computer STAC)",
+        source_identifier: "S2A_MSIL2A_20261220T053000_N0511_R105_T15TVG_20261220T080000",
+        source_citation:
+          "Contains modified Copernicus Sentinel data [2026]. ESA/Copernicus do not endorse derivative outputs.",
+        method_name: "Sentinel-2 L2A Parcel Zonal Indices with SCL Cloud Masking",
+        method_version: "scl-mask-v1.0",
+        spatial_resolution_m: 10,
+        resampling_method: "bilinear_20m_to_10m_for_ndmi_ndre",
+        uncertainty: {
+          metric: "valid_pixel_fraction",
+          value: 0.94,
+          unit: "fraction",
+          valid_pixel_fraction: 0.94,
+          missing_days: null,
+          notes: "SCL masked.",
+        },
+      };
+      const smokeSatScene = {
+        id: smokeSatSceneId,
+        parcel_id: smokeParcelId,
+        farm_id: smokeFarmId,
+        provider: "planetary_computer",
+        collection: "sentinel-2-l2a",
+        stac_item_id: "S2A_MSIL2A_20261220T053000_N0511_R105_T15TVG_20261220T080000",
+        acquired_at: "2026-12-20T05:30:00Z",
+        processing_baseline: "05.11",
+        stac_cloud_cover_pct: 5.0,
+        scl_mask_version: "scl-mask-v1.0",
+        scl_excluded_classes: [0, 1, 3, 8, 9, 10, 11],
+        total_parcel_pixels: 400,
+        valid_parcel_pixels: 376,
+        valid_pixel_fraction: 0.94,
+        cloud_shadow_fraction: 0.06,
+        nodata_fraction: 0.0,
+        min_valid_fraction_threshold: 0.5,
+        status: "ready",
+        epistemic_badge: "ESTIMATED",
+        unavailable_reason: null,
+        retrieved_at: "2026-12-20T09:00:00Z",
+        is_stale_cache: false,
+        summaries: [
+          {
+            index_code: "ndvi",
+            native_resolution_m: 10,
+            resampling_method: "native_10m",
+            method_version: "ndvi-scl-v1.0.0",
+            valid_pixel_count: 376,
+            valid_pixel_fraction: 0.94,
+            mean_value: 0.62,
+            median_value: 0.63,
+            std_value: 0.03,
+            min_value: 0.52,
+            max_value: 0.71,
+            p10_value: 0.57,
+            p25_value: 0.6,
+            p75_value: 0.65,
+            p90_value: 0.68,
+          },
+          {
+            index_code: "ndmi",
+            native_resolution_m: 20,
+            resampling_method: "bilinear",
+            method_version: "ndmi-scl-v1.0.0",
+            valid_pixel_count: 376,
+            valid_pixel_fraction: 0.94,
+            mean_value: 0.29,
+            median_value: 0.3,
+            std_value: 0.03,
+            min_value: 0.2,
+            max_value: 0.37,
+            p10_value: 0.24,
+            p25_value: 0.27,
+            p75_value: 0.32,
+            p90_value: 0.34,
+          },
+        ],
+      };
+
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/satellite/scenes/${smokeSatSceneId}*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              scene: smokeSatScene,
+              delivery: {
+                ndvi: {
+                  index_code: "ndvi",
+                  mode: "webp_overlay",
+                  overlay_url:
+                    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+                  bounds_wgs84: [-93.626, 41.586, -93.624, 41.588],
+                  image_coordinates: [
+                    [-93.626, 41.588],
+                    [-93.624, 41.588],
+                    [-93.624, 41.586],
+                    [-93.626, 41.586],
+                  ],
+                  mime_type: "image/png",
+                  native_resolution_m: 10,
+                  resampling_method: "native_10m",
+                  cog_download_url: null,
+                  cog_byte_size: null,
+                  color_ramp_version: "daylight-ramp-v1.0",
+                },
+              },
+            },
+            provenance: smokeSatProv,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/satellite/scenes*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              items: [smokeSatScene],
+              total: 1,
+              limit: 30,
+              offset: 0,
+              latest_job_status: "succeeded",
+              latest_job_error_code: null,
+            },
+            provenance: smokeSatProv,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/satellite/timeseries*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              index_code: "ndvi",
+              native_resolution_m: 10,
+              resampling_method: "native_10m",
+              method_version: "ndvi-scl-v1.0.0",
+              points: [
+                {
+                  scene_id: smokeSatSceneId,
+                  stac_item_id: smokeSatScene.stac_item_id,
+                  acquired_at: "2026-12-20T05:30:00Z",
+                  status: "ready",
+                  epistemic_badge: "ESTIMATED",
+                  valid_pixel_fraction: 0.94,
+                  cloud_shadow_fraction: 0.06,
+                  mean_value: 0.62,
+                  median_value: 0.63,
+                  p10_value: 0.57,
+                  p90_value: 0.68,
+                  unavailable_reason: null,
+                },
+              ],
+            },
+            provenance: smokeSatProv,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/satellite/anomalies*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              evaluated_ready_scenes: 1,
+              alerts: [],
+            },
+            provenance: { ...smokeSatProv, epistemic_badge: "PROVISIONAL" },
+          }),
+        });
+      });
       await page.route("https://tiles.openfreemap.org/**", async (route) => {
         await route.fulfill({
           status: 200,

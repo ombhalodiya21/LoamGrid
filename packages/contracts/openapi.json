@@ -3177,6 +3177,143 @@
         "title": "ImportParcelsResponse",
         "type": "object"
       },
+      "IndexSummaryItem": {
+        "additionalProperties": false,
+        "properties": {
+          "index_code": {
+            "$ref": "#/components/schemas/SpectralIndexCode"
+          },
+          "max_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Value"
+          },
+          "mean_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Value"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Value"
+          },
+          "method_version": {
+            "title": "Method Version",
+            "type": "string"
+          },
+          "min_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Value"
+          },
+          "native_resolution_m": {
+            "title": "Native Resolution M",
+            "type": "integer"
+          },
+          "p10_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10 Value"
+          },
+          "p25_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P25 Value"
+          },
+          "p75_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P75 Value"
+          },
+          "p90_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 Value"
+          },
+          "resampling_method": {
+            "title": "Resampling Method",
+            "type": "string"
+          },
+          "std_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Std Value"
+          },
+          "valid_pixel_count": {
+            "title": "Valid Pixel Count",
+            "type": "integer"
+          },
+          "valid_pixel_fraction": {
+            "title": "Valid Pixel Fraction",
+            "type": "number"
+          }
+        },
+        "required": [
+          "index_code",
+          "native_resolution_m",
+          "resampling_method",
+          "method_version",
+          "valid_pixel_count",
+          "valid_pixel_fraction"
+        ],
+        "title": "IndexSummaryItem",
+        "type": "object"
+      },
       "InlineInitialSeasonRequest": {
         "additionalProperties": false,
         "description": "Optional inline season created atomically when saving a new parcel.",
@@ -4789,6 +4926,40 @@
         "title": "ProvenancedResponse[ParcelWeatherData]",
         "type": "object"
       },
+      "ProvenancedResponse_SatelliteSceneDetailData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SatelliteSceneDetailData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[SatelliteSceneDetailData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_SatelliteSceneListData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SatelliteSceneListData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[SatelliteSceneListData]",
+        "type": "object"
+      },
       "ProvenancedResponse_SoilEstimatesData_": {
         "additionalProperties": false,
         "properties": {
@@ -4838,6 +5009,40 @@
           "provenance"
         ],
         "title": "ProvenancedResponse[SoilSampleListData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_SpectralAnomaliesData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SpectralAnomaliesData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[SpectralAnomaliesData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_SpectralTimeseriesData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SpectralTimeseriesData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[SpectralTimeseriesData]",
         "type": "object"
       },
       "ProvenancedResponse_SprayWindowsData_": {
@@ -5001,6 +5206,104 @@
         "title": "ProviderStatusListResponse",
         "type": "object"
       },
+      "RasterDeliveryDescriptor": {
+        "additionalProperties": false,
+        "properties": {
+          "bounds_wgs84": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Bounds Wgs84",
+            "type": "array"
+          },
+          "cog_byte_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cog Byte Size"
+          },
+          "cog_download_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cog Download Url"
+          },
+          "color_ramp_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color Ramp Version"
+          },
+          "image_coordinates": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Image Coordinates",
+            "type": "array"
+          },
+          "index_code": {
+            "$ref": "#/components/schemas/SpectralIndexCode"
+          },
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "webp_overlay",
+              "titiler"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "native_resolution_m": {
+            "title": "Native Resolution M",
+            "type": "integer"
+          },
+          "overlay_url": {
+            "title": "Overlay Url",
+            "type": "string"
+          },
+          "resampling_method": {
+            "title": "Resampling Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index_code",
+          "mode",
+          "overlay_url",
+          "bounds_wgs84",
+          "image_coordinates",
+          "mime_type",
+          "native_resolution_m",
+          "resampling_method"
+        ],
+        "title": "RasterDeliveryDescriptor",
+        "type": "object"
+      },
       "RegisterRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5148,6 +5451,243 @@
         ],
         "title": "RevokeInvitationResponse",
         "type": "object"
+      },
+      "SatelliteSceneDetailData": {
+        "additionalProperties": false,
+        "properties": {
+          "delivery": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RasterDeliveryDescriptor"
+            },
+            "title": "Delivery",
+            "type": "object"
+          },
+          "scene": {
+            "$ref": "#/components/schemas/SatelliteSceneItem"
+          }
+        },
+        "required": [
+          "scene"
+        ],
+        "title": "SatelliteSceneDetailData",
+        "type": "object"
+      },
+      "SatelliteSceneItem": {
+        "additionalProperties": false,
+        "properties": {
+          "acquired_at": {
+            "format": "date-time",
+            "title": "Acquired At",
+            "type": "string"
+          },
+          "cloud_shadow_fraction": {
+            "title": "Cloud Shadow Fraction",
+            "type": "number"
+          },
+          "collection": {
+            "title": "Collection",
+            "type": "string"
+          },
+          "epistemic_badge": {
+            "$ref": "#/components/schemas/EpistemicBadge"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_stale_cache": {
+            "default": false,
+            "title": "Is Stale Cache",
+            "type": "boolean"
+          },
+          "min_valid_fraction_threshold": {
+            "title": "Min Valid Fraction Threshold",
+            "type": "number"
+          },
+          "nodata_fraction": {
+            "title": "Nodata Fraction",
+            "type": "number"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "processing_baseline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Baseline"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "scl_excluded_classes": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Scl Excluded Classes",
+            "type": "array"
+          },
+          "scl_mask_version": {
+            "title": "Scl Mask Version",
+            "type": "string"
+          },
+          "stac_cloud_cover_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stac Cloud Cover Pct"
+          },
+          "stac_item_id": {
+            "title": "Stac Item Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SatelliteSceneStatus"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/IndexSummaryItem"
+            },
+            "title": "Summaries",
+            "type": "array"
+          },
+          "total_parcel_pixels": {
+            "title": "Total Parcel Pixels",
+            "type": "integer"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          },
+          "valid_parcel_pixels": {
+            "title": "Valid Parcel Pixels",
+            "type": "integer"
+          },
+          "valid_pixel_fraction": {
+            "title": "Valid Pixel Fraction",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "parcel_id",
+          "farm_id",
+          "provider",
+          "collection",
+          "stac_item_id",
+          "acquired_at",
+          "scl_mask_version",
+          "total_parcel_pixels",
+          "valid_parcel_pixels",
+          "valid_pixel_fraction",
+          "cloud_shadow_fraction",
+          "nodata_fraction",
+          "min_valid_fraction_threshold",
+          "status",
+          "epistemic_badge",
+          "retrieved_at"
+        ],
+        "title": "SatelliteSceneItem",
+        "type": "object"
+      },
+      "SatelliteSceneListData": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SatelliteSceneItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "latest_job_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Job Error Code"
+          },
+          "latest_job_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "SatelliteSceneListData",
+        "type": "object"
+      },
+      "SatelliteSceneStatus": {
+        "description": "Processing status for a parcel-scoped Sentinel-2 L2A scene evaluation.",
+        "enum": [
+          "ready",
+          "unavailable_cloudy",
+          "failed"
+        ],
+        "title": "SatelliteSceneStatus",
+        "type": "string"
       },
       "SeasonBrief": {
         "additionalProperties": false,
@@ -5989,6 +6529,316 @@
           "offset"
         ],
         "title": "SoilSampleListData",
+        "type": "object"
+      },
+      "SpectralAnomaliesData": {
+        "additionalProperties": false,
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/SpectralAnomalyItem"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "evaluated_ready_scenes": {
+            "title": "Evaluated Ready Scenes",
+            "type": "integer"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "evaluated_ready_scenes"
+        ],
+        "title": "SpectralAnomaliesData",
+        "type": "object"
+      },
+      "SpectralAnomalyItem": {
+        "additionalProperties": false,
+        "properties": {
+          "advisory_boundary_note": {
+            "title": "Advisory Boundary Note",
+            "type": "string"
+          },
+          "current_acquired_at": {
+            "format": "date-time",
+            "title": "Current Acquired At",
+            "type": "string"
+          },
+          "current_scene_id": {
+            "format": "uuid",
+            "title": "Current Scene Id",
+            "type": "string"
+          },
+          "current_stac_item_id": {
+            "title": "Current Stac Item Id",
+            "type": "string"
+          },
+          "current_valid_pixel_fraction": {
+            "title": "Current Valid Pixel Fraction",
+            "type": "number"
+          },
+          "current_value": {
+            "title": "Current Value",
+            "type": "number"
+          },
+          "days_between_passes": {
+            "title": "Days Between Passes",
+            "type": "number"
+          },
+          "delta_value": {
+            "title": "Delta Value",
+            "type": "number"
+          },
+          "index_code": {
+            "enum": [
+              "ndmi",
+              "ndvi",
+              "ndre"
+            ],
+            "title": "Index Code",
+            "type": "string"
+          },
+          "method_version": {
+            "title": "Method Version",
+            "type": "string"
+          },
+          "native_resolution_m": {
+            "title": "Native Resolution M",
+            "type": "integer"
+          },
+          "previous_acquired_at": {
+            "format": "date-time",
+            "title": "Previous Acquired At",
+            "type": "string"
+          },
+          "previous_scene_id": {
+            "format": "uuid",
+            "title": "Previous Scene Id",
+            "type": "string"
+          },
+          "previous_stac_item_id": {
+            "title": "Previous Stac Item Id",
+            "type": "string"
+          },
+          "previous_valid_pixel_fraction": {
+            "title": "Previous Valid Pixel Fraction",
+            "type": "number"
+          },
+          "previous_value": {
+            "title": "Previous Value",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "rule_code": {
+            "enum": [
+              "ndmi_drop",
+              "ndvi_drop",
+              "ndre_drop"
+            ],
+            "title": "Rule Code",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "inspect",
+              "elevated"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "threshold_triggered": {
+            "title": "Threshold Triggered",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_code",
+          "index_code",
+          "severity",
+          "title",
+          "reason",
+          "advisory_boundary_note",
+          "current_scene_id",
+          "previous_scene_id",
+          "current_stac_item_id",
+          "previous_stac_item_id",
+          "current_acquired_at",
+          "previous_acquired_at",
+          "current_valid_pixel_fraction",
+          "previous_valid_pixel_fraction",
+          "previous_value",
+          "current_value",
+          "delta_value",
+          "threshold_triggered",
+          "native_resolution_m",
+          "days_between_passes",
+          "method_version"
+        ],
+        "title": "SpectralAnomalyItem",
+        "type": "object"
+      },
+      "SpectralIndexCode": {
+        "description": "Supported parcel spectral index codes.",
+        "enum": [
+          "ndvi",
+          "ndmi",
+          "evi",
+          "ndre"
+        ],
+        "title": "SpectralIndexCode",
+        "type": "string"
+      },
+      "SpectralTimeseriesData": {
+        "additionalProperties": false,
+        "properties": {
+          "index_code": {
+            "$ref": "#/components/schemas/SpectralIndexCode"
+          },
+          "method_version": {
+            "title": "Method Version",
+            "type": "string"
+          },
+          "native_resolution_m": {
+            "title": "Native Resolution M",
+            "type": "integer"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/SpectralTimeseriesPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "resampling_method": {
+            "title": "Resampling Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "index_code",
+          "native_resolution_m",
+          "resampling_method",
+          "method_version"
+        ],
+        "title": "SpectralTimeseriesData",
+        "type": "object"
+      },
+      "SpectralTimeseriesPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "acquired_at": {
+            "format": "date-time",
+            "title": "Acquired At",
+            "type": "string"
+          },
+          "cloud_shadow_fraction": {
+            "title": "Cloud Shadow Fraction",
+            "type": "number"
+          },
+          "epistemic_badge": {
+            "$ref": "#/components/schemas/EpistemicBadge"
+          },
+          "mean_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Value"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Value"
+          },
+          "p10_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10 Value"
+          },
+          "p90_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 Value"
+          },
+          "scene_id": {
+            "format": "uuid",
+            "title": "Scene Id",
+            "type": "string"
+          },
+          "stac_item_id": {
+            "title": "Stac Item Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SatelliteSceneStatus"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          },
+          "valid_pixel_fraction": {
+            "title": "Valid Pixel Fraction",
+            "type": "number"
+          }
+        },
+        "required": [
+          "scene_id",
+          "stac_item_id",
+          "acquired_at",
+          "status",
+          "epistemic_badge",
+          "valid_pixel_fraction",
+          "cloud_shadow_fraction"
+        ],
+        "title": "SpectralTimeseriesPoint",
         "type": "object"
       },
       "SprayWindowHourItem": {
@@ -11317,6 +12167,372 @@
         "summary": "Get latest enrichment state per job type plus recent parcel job history",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/satellite/anomalies": {
+      "get": {
+        "operationId": "get_parcel_spectral_anomalies_api_v1_parcels__parcel_id__satellite_anomalies_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_SpectralAnomaliesData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Screen consecutive valid Sentinel-2 passes for evidence-linked spectral shifts",
+        "tags": [
+          "satellite"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/satellite/scenes": {
+      "get": {
+        "operationId": "list_parcel_satellite_scenes_api_v1_parcels__parcel_id__satellite_scenes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_SatelliteSceneListData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Sentinel-2 L2A scenes evaluated for a parcel with SCL cloud gating",
+        "tags": [
+          "satellite"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/satellite/scenes/{scene_id}": {
+      "get": {
+        "operationId": "get_parcel_satellite_scene_detail_api_v1_parcels__parcel_id__satellite_scenes__scene_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scene_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Scene Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_SatelliteSceneDetailData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get scene summaries and RasterDeliveryAdapter overlay/COG URLs",
+        "tags": [
+          "satellite"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/satellite/timeseries": {
+      "get": {
+        "operationId": "get_parcel_spectral_timeseries_api_v1_parcels__parcel_id__satellite_timeseries_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "index_code",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SpectralIndexCode",
+              "default": "ndvi"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 120,
+              "maximum": 365,
+              "minimum": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_SpectralTimeseriesData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get chronological spectral index series including cloud-masked UNAVAILABLE gaps",
+        "tags": [
+          "satellite"
         ]
       }
     },

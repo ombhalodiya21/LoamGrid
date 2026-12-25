@@ -21,8 +21,11 @@ import {
   type FarmSummary,
   type ParcelDetailResponse,
   type ParcelSummary,
+  type SatelliteSceneDetailResponse,
+  type SatelliteSceneItem,
   type SeasonSummary,
   type SoilSampleItem,
+  type SpectralIndexCode,
 } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useFarms } from "@/lib/workspace/farm-context";
@@ -34,6 +37,7 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 import { FarmLivingMapDynamic } from "@/components/map/FarmLivingMapDynamic";
 import { MapErrorBoundary } from "@/components/map/MapErrorBoundary";
 import type { DrawnGeoJsonGeometry, MapDrawMode } from "@/components/map/FarmLivingMap";
+import { SpectralOverlayControls } from "@/components/satellite/SpectralOverlayControls";
 import { ParcelSidebar } from "./ParcelSidebar";
 import { ParcelInspectorDrawer } from "./ParcelInspectorDrawer";
 import { FarmProviderStatusStrip } from "./FarmProviderStatusStrip";
@@ -297,6 +301,17 @@ function LivingMapWorkspaceInner({
     parcelId: string;
     items: SoilSampleItem[];
   } | null>(null);
+  const [satelliteScenesState, setSatelliteScenesState] = React.useState<{
+    parcelId: string;
+    items: SatelliteSceneItem[];
+  } | null>(null);
+  const [selectedSceneId, setSelectedSceneId] = React.useState<string | null>(null);
+  const [selectedSceneDetail, setSelectedSceneDetail] =
+    React.useState<SatelliteSceneDetailResponse | null>(null);
+  const [activeSpectralIndex, setActiveSpectralIndex] =
+    React.useState<SpectralIndexCode>("ndvi");
+  const [spectralOverlayVisible, setSpectralOverlayVisible] = React.useState(true);
+  const [spectralOpacity, setSpectralOpacity] = React.useState(0.85);
   const [focusRequestKey, setFocusRequestKey] = React.useState(0);
 
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(defaultSidebarCollapsed);
@@ -456,15 +471,115 @@ function LivingMapWorkspaceInner({
         }
       })
       .catch(() => null);
+    void apiClient
+      .GET("/api/v1/parcels/{parcel_id}/satellite/scenes", {
+        params: { path: { parcel_id: selectedParcelId }, query: { limit: 30, offset: 0 } },
+      })
+      .then((res) => {
+        if (cancelled) return;
+        const items = res.data?.data?.items ?? [];
+        setSatelliteScenesState({ parcelId: selectedParcelId, items });
+        const defaultScene = items.find((s) => s.status === "ready") ?? items[0] ?? null;
+        setSelectedSceneId(defaultScene?.id ?? null);
+        setSelectedSceneDetail(null);
+      })
+      .catch(() => null);
     return () => {
       cancelled = true;
     };
   }, [selectedParcelId, seasonYear]);
 
+  React.useEffect(() => {
+    if (!selectedParcelId || !selectedSceneId) {
+      return;
+    }
+    let cancelled = false;
+    void apiClient
+      .GET("/api/v1/parcels/{parcel_id}/satellite/scenes/{scene_id}", {
+        params: { path: { parcel_id: selectedParcelId, scene_id: selectedSceneId } },
+      })
+      .then((res) => {
+        if (!cancelled && res.data) {
+          setSelectedSceneDetail(res.data);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedParcelId, selectedSceneId]);
+
   const selectedParcelSoilSamples =
     selectedParcelId && soilSamplesState?.parcelId === selectedParcelId
       ? soilSamplesState.items
       : [];
+
+  const satelliteScenes = React.useMemo(
+    () =>
+      selectedParcelId && satelliteScenesState?.parcelId === selectedParcelId
+        ? satelliteScenesState.items
+        : [],
+    [selectedParcelId, satelliteScenesState],
+  );
+
+  const handleSatelliteScenesLoaded = React.useCallback(
+    (items: SatelliteSceneItem[]) => {
+      if (selectedParcelId) {
+        setSatelliteScenesState({ parcelId: selectedParcelId, items });
+      }
+    },
+    [selectedParcelId],
+  );
+
+  const selectedScene = React.useMemo(
+    () =>
+      satelliteScenes.find((s) => s.id === selectedSceneId) ?? satelliteScenes[0] ?? null,
+    [satelliteScenes, selectedSceneId],
+  );
+
+  const selectedSceneIndex = React.useMemo(
+    () => (selectedScene ? satelliteScenes.findIndex((s) => s.id === selectedScene.id) : -1),
+    [satelliteScenes, selectedScene],
+  );
+  const canStepOlderPass =
+    selectedSceneIndex >= 0 && selectedSceneIndex < satelliteScenes.length - 1;
+  const canStepNewerPass = selectedSceneIndex > 0;
+
+  const stepOlderPass = React.useCallback(() => {
+    if (canStepOlderPass && satelliteScenes[selectedSceneIndex + 1]) {
+      setSelectedSceneId(satelliteScenes[selectedSceneIndex + 1]!.id);
+    }
+  }, [canStepOlderPass, satelliteScenes, selectedSceneIndex]);
+
+  const stepNewerPass = React.useCallback(() => {
+    if (canStepNewerPass && satelliteScenes[selectedSceneIndex - 1]) {
+      setSelectedSceneId(satelliteScenes[selectedSceneIndex - 1]!.id);
+    }
+  }, [canStepNewerPass, satelliteScenes, selectedSceneIndex]);
+
+  const effectiveSceneDetail =
+    selectedScene && selectedSceneDetail?.data.scene.id === selectedScene.id
+      ? selectedSceneDetail
+      : null;
+
+  const activeSpectralOverlay = React.useMemo(() => {
+    if (!selectedParcelId || !selectedScene) return null;
+    const delivery =
+      effectiveSceneDetail?.data.delivery?.[activeSpectralIndex] ?? null;
+    return {
+      visible: spectralOverlayVisible,
+      opacity: spectralOpacity,
+      status: selectedScene.status,
+      delivery,
+    };
+  }, [
+    selectedParcelId,
+    selectedScene,
+    effectiveSceneDetail,
+    activeSpectralIndex,
+    spectralOverlayVisible,
+    spectralOpacity,
+  ]);
 
   const effectiveSelectedDetail =
     selectedParcelId && selectedParcelDetail?.parcel.id === selectedParcelId
@@ -548,6 +663,18 @@ function LivingMapWorkspaceInner({
       if ((event.key === "f" || event.key === "F") && permissions.canWriteParcels) {
         event.preventDefault();
         handleStartAddFeature();
+        return;
+      }
+
+      if (event.key === "[" && selectedParcelId && satelliteScenes.length > 0) {
+        event.preventDefault();
+        stepOlderPass();
+        return;
+      }
+
+      if (event.key === "]" && selectedParcelId && satelliteScenes.length > 0) {
+        event.preventDefault();
+        stepNewerPass();
       }
     }
 
@@ -557,10 +684,13 @@ function LivingMapWorkspaceInner({
     drawMode,
     selectedParcelId,
     selectedFeatureId,
+    satelliteScenes.length,
     permissions.canWriteParcels,
     handleCancelDraw,
     handleStartDrawParcel,
     handleStartAddFeature,
+    stepOlderPass,
+    stepNewerPass,
   ]);
 
   async function handleFinishEditParcel(parcelId: string, geometry: DrawnGeoJsonGeometry) {
@@ -757,6 +887,29 @@ function LivingMapWorkspaceInner({
                 parcels={parcels}
                 features={features}
                 soilSamples={selectedParcelSoilSamples}
+                spectralOverlay={activeSpectralOverlay}
+                spectralControls={
+                  selectedParcel && satelliteScenes.length > 0 && drawMode === "idle" ? (
+                    <SpectralOverlayControls
+                      activeIndex={activeSpectralIndex}
+                      onChangeIndex={setActiveSpectralIndex}
+                      visible={spectralOverlayVisible}
+                      onToggleVisible={() => setSpectralOverlayVisible((v) => !v)}
+                      opacity={spectralOpacity}
+                      onChangeOpacity={setSpectralOpacity}
+                      selectedDateLabel={
+                        selectedScene ? selectedScene.acquired_at.slice(0, 10) : null
+                      }
+                      selectedIsUnavailable={
+                        selectedScene ? selectedScene.status !== "ready" : false
+                      }
+                      canStepOlder={canStepOlderPass}
+                      canStepNewer={canStepNewerPass}
+                      onStepOlder={stepOlderPass}
+                      onStepNewer={stepNewerPass}
+                    />
+                  ) : null
+                }
                 selectedParcelId={selectedParcelId}
                 selectedFeatureId={selectedFeatureId}
                 drawMode={drawMode}
@@ -813,6 +966,12 @@ function LivingMapWorkspaceInner({
                       void loadSoilSamples(selectedParcel.id);
                     }
                   }}
+                  selectedSceneId={selectedScene?.id ?? null}
+                  activeSpectralIndex={activeSpectralIndex}
+                  selectedSceneDetail={effectiveSceneDetail}
+                  onSelectSatelliteScene={setSelectedSceneId}
+                  onChangeSpectralIndex={setActiveSpectralIndex}
+                  onSatelliteScenesLoaded={handleSatelliteScenesLoaded}
                   onClose={() => setSelectedParcelId(null)}
                   onStartEditBoundary={(pid) => {
                     setEditingParcelId(pid);
@@ -900,6 +1059,12 @@ function LivingMapWorkspaceInner({
                         void loadSoilSamples(selectedParcel.id);
                       }
                     }}
+                    selectedSceneId={selectedScene?.id ?? null}
+                    activeSpectralIndex={activeSpectralIndex}
+                    selectedSceneDetail={effectiveSceneDetail}
+                    onSelectSatelliteScene={setSelectedSceneId}
+                    onChangeSpectralIndex={setActiveSpectralIndex}
+                    onSatelliteScenesLoaded={handleSatelliteScenesLoaded}
                     showDeepLinkMapButton={showDeepLinkMapButton}
                   />
                 ) : (
