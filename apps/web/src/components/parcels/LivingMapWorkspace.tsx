@@ -320,6 +320,7 @@ function LivingMapWorkspaceInner({
   );
   const [searchQuery, setSearchQuery] = React.useState("");
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+  const retriedSceneUrlRef = React.useRef<string | null>(null);
 
   // Draw & Dialog state
   const [drawMode, setDrawMode] = React.useState<MapDrawMode>("idle");
@@ -557,6 +558,23 @@ function LivingMapWorkspaceInner({
     }
   }, [canStepNewerPass, satelliteScenes, selectedSceneIndex]);
 
+  const handleRefreshExpiredSpectralOverlay = React.useCallback(() => {
+    if (!selectedParcelId || !selectedSceneId) return;
+    const retryKey = `${selectedParcelId}:${selectedSceneId}`;
+    if (retriedSceneUrlRef.current === retryKey) return;
+    retriedSceneUrlRef.current = retryKey;
+    void apiClient
+      .GET("/api/v1/parcels/{parcel_id}/satellite/scenes/{scene_id}", {
+        params: { path: { parcel_id: selectedParcelId, scene_id: selectedSceneId } },
+      })
+      .then((res) => {
+        if (res.data) {
+          setSelectedSceneDetail(res.data);
+        }
+      })
+      .catch(() => null);
+  }, [selectedParcelId, selectedSceneId]);
+
   const effectiveSceneDetail =
     selectedScene && selectedSceneDetail?.data.scene.id === selectedScene.id
       ? selectedSceneDetail
@@ -620,11 +638,25 @@ function LivingMapWorkspaceInner({
     setEditingParcelId(null);
   }, []);
 
-  // Global keyboard shortcuts: D, F, /, Esc
+  // Global keyboard shortcuts: D, F, /, [, ], Esc
   React.useEffect(() => {
+    let ignoreEscapeBubble = false;
+
+    function onKeyDownCapture(event: KeyboardEvent) {
+      if (event.key === "Escape" && hasOpenModal()) {
+        ignoreEscapeBubble = true;
+      } else if (event.key === "Escape") {
+        ignoreEscapeBubble = false;
+      }
+    }
+
     function onKeyDown(event: KeyboardEvent) {
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (hasOpenModal()) return;
+      if (event.key === "Escape" && ignoreEscapeBubble) {
+        ignoreEscapeBubble = false;
+        return;
+      }
+      if (event.defaultPrevented || hasOpenModal()) return;
       if (isEditableInput(event.target)) {
         if (event.key === "Escape" && event.target instanceof HTMLElement) {
           event.target.blur();
@@ -678,8 +710,12 @@ function LivingMapWorkspaceInner({
       }
     }
 
+    window.addEventListener("keydown", onKeyDownCapture, true);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDownCapture, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [
     drawMode,
     selectedParcelId,
@@ -934,6 +970,7 @@ function LivingMapWorkspaceInner({
                   setSaveFeatureOpen(true);
                 }}
                 onCancelDraw={handleCancelDraw}
+                onSpectralOverlayError={handleRefreshExpiredSpectralOverlay}
                 focusParcelRequestKey={focusRequestKey}
               />
             </MapErrorBoundary>

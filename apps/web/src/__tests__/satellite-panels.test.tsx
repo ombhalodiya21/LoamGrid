@@ -6,6 +6,16 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import enMessages from "../../messages/en.json";
+
+const mockLoamGridChart = vi.fn(
+  ({ option, ariaLabel }: { option: unknown; ariaLabel: string }) => (
+    <div role="img" aria-label={ariaLabel} data-chart-option={JSON.stringify(option)} />
+  ),
+);
+
+vi.mock("@/components/charts/LoamGridChart", () => ({
+  LoamGridChart: (props: { option: unknown; ariaLabel: string }) => mockLoamGridChart(props),
+}));
 import type {
   ParcelSummary,
   SatelliteSceneDetailResponse,
@@ -446,6 +456,29 @@ describe("Phase 10 Satellite Panels & Overlay Controls", () => {
     expect(onSelect).toHaveBeenCalledWith(SCENE_CURR_ID);
   });
 
+  it("suppresses [ and ] shortcuts when an open Radix dialog is present", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+
+    renderWithIntl(
+      <div>
+        <div role="dialog" aria-modal="true">
+          Open modal
+        </div>
+        <SceneTimelineStrip
+          scenes={SAMPLE_SCENES}
+          selectedSceneId={SCENE_CURR_ID}
+          onSelectScene={onSelect}
+          enableKeyboardShortcuts
+        />
+      </div>,
+    );
+
+    await user.keyboard("[[");
+    await user.keyboard("]");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it("displays 20m native badge on NDMI & NDRE in SpectralOverlayControls", () => {
     const { rerender } = renderWithIntl(
       <SpectralOverlayControls
@@ -578,9 +611,10 @@ describe("Phase 10 Satellite Panels & Overlay Controls", () => {
     expect(screen.getByTestId("scene-unavailable-card")).toHaveTextContent(/78% cloud\/shadow masked/i);
   });
 
-  it("renders SpectralTrendChart without throwing on cloud gaps and invokes Inspect pass on alert click", async () => {
+  it("renders SpectralTrendChart with connectNulls: false across cloud gaps and invokes Inspect pass on alert click", async () => {
     const user = userEvent.setup();
     const onInspect = vi.fn();
+    mockLoamGridChart.mockClear();
 
     renderWithIntl(
       <div>
@@ -590,6 +624,14 @@ describe("Phase 10 Satellite Panels & Overlay Controls", () => {
     );
 
     expect(screen.getByRole("img", { name: /Sentinel-2 spectral index trajectory/i })).toBeInTheDocument();
+    const lastChartCall = mockLoamGridChart.mock.calls.at(-1)?.[0] as {
+      option: { series: Array<{ connectNulls?: boolean }> };
+    };
+    expect(lastChartCall.option.series.length).toBe(3);
+    for (const s of lastChartCall.option.series) {
+      expect(s.connectNulls).toBe(false);
+    }
+
     await user.click(screen.getByRole("button", { name: /Inspect pass/i }));
     expect(onInspect).toHaveBeenCalledWith(SCENE_CURR_ID, "ndmi");
   });

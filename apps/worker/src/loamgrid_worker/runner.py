@@ -23,8 +23,10 @@ from loamgrid_core.providers.errors import (
     sanitize_provider_error,
 )
 from loamgrid_core.providers.maintenance import (
+    OrphanSweepResult,
     ProviderMaintenanceResult,
     prune_expired_provider_records,
+    sweep_orphaned_satellite_objects,
 )
 from loamgrid_worker.handlers.registry import validate_job_payload
 from loamgrid_worker.handlers.satellite_discovery import (
@@ -334,6 +336,23 @@ class JobRunner:
                 stale_grace_days=stale_grace_days,
                 rate_window_retention_hours=rate_window_retention_hours,
                 commit=True,
+            )
+
+    def sweep_orphaned_rasters(
+        self,
+        *,
+        prefix: str = "satellite/",
+        min_age_hours: int = 24,
+        dry_run: bool = False,
+    ) -> OrphanSweepResult:
+        """Delete unreferenced S3 satellite blobs older than min_age_hours."""
+        with self.session_factory() as session:
+            return sweep_orphaned_satellite_objects(
+                session,
+                self.context.storage_adapter,
+                prefix=prefix,
+                min_age_hours=min_age_hours,
+                dry_run=dry_run,
             )
 
     def drain(

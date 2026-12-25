@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -29,6 +30,19 @@ def test_s3_storage_adapter_uses_separate_internal_and_signing_clients() -> None
         "HeadBucket",
     )
     internal_client.get_object.return_value = {"Body": io.BytesIO(b"hello-loamgrid")}
+    paginator = MagicMock()
+    paginator.paginate.return_value = [
+        {
+            "Contents": [
+                {
+                    "Key": "satellite/a.tif",
+                    "Size": 123,
+                    "LastModified": datetime(2026, 12, 20, 0, 0, tzinfo=UTC),
+                }
+            ]
+        }
+    ]
+    internal_client.get_paginator.return_value = paginator
     signing_client.generate_presigned_url.side_effect = [
         "http://localhost:8333/loamgrid-local/test.webp?X-Amz-Signature=putsig",
         "http://localhost:8333/loamgrid-local/test.webp?X-Amz-Signature=getsig",
@@ -64,6 +78,11 @@ def test_s3_storage_adapter_uses_separate_internal_and_signing_clients() -> None
     assert "http://localhost:8333" in get_url
     assert signing_client.generate_presigned_url.call_count == 2
     internal_client.generate_presigned_url.assert_not_called()
+
+    listed = adapter.list_objects(prefix="satellite/")
+    assert len(listed) == 1
+    assert listed[0].key == "satellite/a.tif"
+    assert listed[0].byte_size == 123
 
 
 def test_raster_delivery_adapter_modes() -> None:

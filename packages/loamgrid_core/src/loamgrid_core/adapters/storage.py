@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import boto3
@@ -25,6 +27,15 @@ class StorageHealth(BaseModel):
     detail: str
 
 
+@dataclass(frozen=True, slots=True)
+class StoredObjectInfo:
+    """Metadata for a stored object returned by StorageAdapter.list_objects."""
+
+    key: str
+    byte_size: int
+    last_modified: datetime
+
+
 class StorageAdapter(ABC):
     """Swappable object storage adapter interface (SeaweedFS locally, R2/Neon in cloud)."""
 
@@ -41,6 +52,9 @@ class StorageAdapter(ABC):
 
     @abstractmethod
     def delete_object(self, key: str) -> None: ...
+
+    @abstractmethod
+    def list_objects(self, prefix: str = "") -> list[StoredObjectInfo]: ...
 
     @abstractmethod
     def presign_put(
@@ -153,6 +167,36 @@ class S3StorageAdapter(StorageAdapter):
 
     def delete_object(self, key: str) -> None:
         self._internal_client.delete_object(Bucket=self.bucket, Key=key)
+
+    def list_objects(self, prefix: str = "") -> list[StoredObjectInfo]:
+        """List objects under prefix using paginated S3 ListObjectsV2."""
+        paginator = self._internal_client.get_paginator("list_objects_v2")
+        items: list[StoredObjectInfo] = []
+        kwargs: dict[str, Any] = {"Bucket": self.bucket}
+        if prefix:
+            kwargs["Prefix"] = prefix
+        for page in paginator.paginate(**kwargs):
+            for obj in page.get("Contents", []) or []:
+                key = str(obj.get("Key") or "")
+                if not key:
+                    continue
+                raw_dt = obj.get("LastModified")
+                if isinstance(raw_dt, datetime):
+                    last_modified = (
+                        raw_dt.replace(tzinfo=UTC)
+                        if raw_dt.tzinfo is None
+                        else raw_dt.astimezone(UTC)
+                    )
+                else:
+                    last_modified = datetime.now(UTC)
+                items.append(
+                    StoredObjectInfo(
+                        key=key,
+                        byte_size=int(obj.get("Size") or 0),
+                        last_modified=last_modified,
+                    )
+                )
+        return items
 
     def presign_put(
         self,

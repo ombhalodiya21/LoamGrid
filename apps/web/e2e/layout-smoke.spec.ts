@@ -1451,6 +1451,35 @@ for (const vp of VIEWPORTS) {
       await expect(
         page.getByRole("button", { name: "Map", exact: true }).filter({ visible: true }).first(),
       ).toBeVisible({ timeout: 15_000 });
+      await expect(
+        page.getByTestId("spectral-overlay-controls").filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+
+      const mapOverlayCollision = await page.evaluate(() => {
+        const controls = document.querySelector('[data-testid="spectral-overlay-controls"]');
+        const zoomIn = document.querySelector('button[aria-label="Zoom in"]');
+        const mobileNav = document.querySelector('nav[aria-label="Workspace sections"]');
+        if (!controls) return "missing spectral-overlay-controls";
+        const rc = controls.getBoundingClientRect();
+        const checks: Array<{ name: string; rect: DOMRect }> = [];
+        if (zoomIn) {
+          const zoomContainer = zoomIn.parentElement;
+          if (zoomContainer) checks.push({ name: "zoom-controls", rect: zoomContainer.getBoundingClientRect() });
+        }
+        if (mobileNav) {
+          const nr = mobileNav.getBoundingClientRect();
+          if (nr.width > 0 && nr.height > 0) checks.push({ name: "mobile-nav", rect: nr });
+        }
+        for (const item of checks) {
+          const overlapW = Math.min(rc.right, item.rect.right) - Math.max(rc.left, item.rect.left);
+          const overlapH = Math.min(rc.bottom, item.rect.bottom) - Math.max(rc.top, item.rect.top);
+          if (overlapW > 1 && overlapH > 1) {
+            return `spectral-overlay-controls overlaps ${item.name} by ${Math.round(overlapW)}x${Math.round(overlapH)}px`;
+          }
+        }
+        return null;
+      });
+      expect(mapOverlayCollision, `overlay collision @ ${vp.name}`).toBeNull();
       await assertZeroHorizontalOverflow(page, `/app/parcels/[id]/map @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/parcels/[id]/map @ ${vp.name}`);
 

@@ -61,6 +61,19 @@ def _run_maintenance_safely(runner: JobRunner) -> None:
     except Exception as exc:  # noqa: BLE001
         logger.warning("Provider maintenance pruning skipped due to %s", type(exc).__name__)
 
+    try:
+        swept = runner.sweep_orphaned_rasters(prefix="satellite/", min_age_hours=24)
+        if swept.deleted_objects > 0:
+            logger.info(
+                "Swept orphaned satellite objects "
+                "(scanned=%s, referenced=%s, deleted=%s)",
+                swept.scanned_objects,
+                swept.referenced_objects,
+                swept.deleted_objects,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Orphaned satellite object sweep skipped due to %s", type(exc).__name__)
+
 
 def run_poll(interval: float) -> int:
     """Continuously poll PostgreSQL jobs until SIGTERM or SIGINT."""

@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, delete
+from sqlalchemy import CursorResult, delete, select
 from sqlalchemy.orm import Session
 
+from loamgrid_core.adapters.storage import StorageAdapter
 from loamgrid_core.models.infra import ProviderCache, ProviderRateWindow
+from loamgrid_core.models.satellite import RasterAsset
 from loamgrid_core.models.weather import WeatherGranularity, WeatherRecord
 
 
@@ -20,6 +22,19 @@ class ProviderMaintenanceResult:
     cache_rows_deleted: int
     rate_windows_deleted: int
     hourly_weather_rows_deleted: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class OrphanSweepResult:
+    """Summary counts returned by sweep_orphaned_satellite_objects."""
+
+    prefix: str
+    scanned_objects: int
+    referenced_objects: int
+    orphan_candidates: int
+    deleted_objects: int
+    deleted_keys: list[str] = field(default_factory=list)
+    dry_run: bool = False
 
 
 def prune_expired_provider_records(
@@ -69,4 +84,57 @@ def prune_expired_provider_records(
         cache_rows_deleted=int(cache_res.rowcount or 0),
         rate_windows_deleted=int(rate_res.rowcount or 0),
         hourly_weather_rows_deleted=int(hourly_res.rowcount or 0),
+    )
+
+
+def sweep_orphaned_satellite_objects(
+    db: Session,
+    storage: StorageAdapter,
+    *,
+    prefix: str = "satellite/",
+    min_age_hours: int = 24,
+    dry_run: bool = False,
+    now: datetime | None = None,
+) -> OrphanSweepResult:
+    """Delete unreferenced S3 raster blobs under prefix older than min_age_hours."""
+    resolved_now = now or datetime.now(UTC)
+    if resolved_now.tzinfo is None:
+        resolved_now = resolved_now.replace(tzinfo=UTC)
+
+    cutoff = resolved_now - timedelta(hours=max(0, min_age_hours))
+    stored_objects = storage.list_objects(prefix=prefix)
+    referenced_keys = set(
+        db.execute(
+            select(RasterAsset.object_key).where(RasterAsset.object_key.like(f"{prefix}%"))
+        )
+        .scalars()
+        .all()
+    )
+
+    orphan_keys: list[str] = []
+    for obj in stored_objects:
+        if obj.key in referenced_keys:
+            continue
+        obj_dt = (
+            obj.last_modified.replace(tzinfo=UTC)
+            if obj.last_modified.tzinfo is None
+            else obj.last_modified.astimezone(UTC)
+        )
+        if obj_dt <= cutoff:
+            orphan_keys.append(obj.key)
+
+    deleted_keys: list[str] = []
+    if not dry_run:
+        for key in orphan_keys:
+            storage.delete_object(key)
+            deleted_keys.append(key)
+
+    return OrphanSweepResult(
+        prefix=prefix,
+        scanned_objects=len(stored_objects),
+        referenced_objects=len(referenced_keys),
+        orphan_candidates=len(orphan_keys),
+        deleted_objects=len(deleted_keys),
+        deleted_keys=deleted_keys,
+        dry_run=dry_run,
     )
