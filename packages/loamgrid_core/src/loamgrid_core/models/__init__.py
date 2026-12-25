@@ -59,6 +59,14 @@ from loamgrid_core.models.soil import (
     SoilPropertyCode,
     SoilSample,
 )
+from loamgrid_core.models.telemetry import (
+    Device,
+    DeviceStatus,
+    DeviceType,
+    SensorDataKind,
+    SensorMetricCode,
+    SensorReading,
+)
 from loamgrid_core.models.weather import (
     WaterBalance,
     WaterBalanceStatus,
@@ -74,6 +82,9 @@ __all__ = [
     "Base",
     "CircuitState",
     "CropPreset",
+    "Device",
+    "DeviceStatus",
+    "DeviceType",
     "EmailToken",
     "EmailTokenPurpose",
     "Farm",
@@ -101,6 +112,9 @@ __all__ = [
     "SatelliteSceneStatus",
     "Season",
     "SeasonStatus",
+    "SensorDataKind",
+    "SensorMetricCode",
+    "SensorReading",
     "SoftDeleteMixin",
     "SoilAnalyteCode",
     "SoilDepthInterval",

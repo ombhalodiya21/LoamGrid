@@ -174,6 +174,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive a telemetry device */
+        delete: operations["archive_device_api_v1_devices__device_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update device metadata, status, parcel link, or coordinates */
+        patch: operations["update_device_api_v1_devices__device_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Log manual observed physical readings for a non-virtual device (MEASURED) */
+        post: operations["log_manual_readings_api_v1_devices__device_id__readings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/rotate-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate hardware/MQTT ingest secret for a physical device */
+        post: operations["rotate_device_credential_api_v1_devices__device_id__rotate_credential_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate deterministic synthetic telemetry scenario on a virtual node (SYNTHETIC) */
+        post: operations["simulate_device_api_v1_devices__device_id__simulate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms": {
         parameters: {
             query?: never;
@@ -209,6 +278,24 @@ export interface paths {
         head?: never;
         /** Update farm name, country, timezone, or default location */
         patch: operations["update_farm_api_v1_farms__farm_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List registered physical and virtual telemetry devices for a farm */
+        get: operations["list_farm_devices_api_v1_farms__farm_id__devices_get"];
+        put?: never;
+        /** Register a physical sensor or virtual simulator node (50 m PostGIS parcel proximity) */
+        post: operations["create_device_api_v1_farms__farm_id__devices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/farms/{farm_id}/features": {
@@ -696,6 +783,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parcels/{parcel_id}/sensors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List parcel telemetry devices and strictly separated observed vs simulated series */
+        get: operations["get_parcel_sensors_api_v1_parcels__parcel_id__sensors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parcels/{parcel_id}/soil/comparison": {
         parameters: {
             query?: never;
@@ -903,6 +1007,40 @@ export interface paths {
         patch: operations["update_soil_sample_api_v1_soil_samples__sample_id__patch"];
         trace?: never;
     };
+    "/api/v1/telemetry/ingest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** MQTT-ready hardware device ingestion endpoint authenticated by device secret */
+        post: operations["ingest_device_telemetry_api_v1_telemetry_ingest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ws/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a 60-second single-use WebSocket authentication ticket */
+        post: operations["create_websocket_ticket_api_v1_ws_ticket_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -939,6 +1077,24 @@ export interface components {
              * @constant
              */
             status: "accepted";
+        };
+        /** ArchiveDeviceResponse */
+        ArchiveDeviceResponse: {
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /**
          * ArchiveFarmFeatureResponse
@@ -1078,6 +1234,27 @@ export interface components {
          * @enum {string}
          */
         CircuitState: "closed" | "open" | "half_open";
+        /** CreateDeviceRequest */
+        CreateDeviceRequest: {
+            /** Device Code */
+            device_code: string;
+            device_type: components["schemas"]["DeviceType"];
+            /**
+             * Is Virtual
+             * @default false
+             */
+            is_virtual: boolean;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+            /** Parcel Id */
+            parcel_id?: string | null;
+        };
         /**
          * CreateFarmFeatureRequest
          * @description Payload for creating a permanent farm infrastructure feature.
@@ -1593,6 +1770,85 @@ export interface components {
             /** Unit */
             unit: string;
         };
+        /** DeviceCreatedResponse */
+        DeviceCreatedResponse: {
+            device: components["schemas"]["DeviceItem"];
+            /** Ingest Secret */
+            ingest_secret?: string | null;
+        };
+        /** DeviceIngestRequest */
+        DeviceIngestRequest: {
+            /** Readings */
+            readings: components["schemas"]["ReadingInputItem"][];
+        };
+        /** DeviceItem */
+        DeviceItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Credential Prefix */
+            credential_prefix?: string | null;
+            /** Device Code */
+            device_code: string;
+            device_type: components["schemas"]["DeviceType"];
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Virtual */
+            is_virtual: boolean;
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            status: components["schemas"]["DeviceStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Within Parcel Boundary */
+            within_parcel_boundary: boolean;
+        };
+        /** DeviceListResponse */
+        DeviceListResponse: {
+            /** Items */
+            items?: components["schemas"]["DeviceItem"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * DeviceStatus
+         * @description Telemetry device lifecycle state.
+         * @enum {string}
+         */
+        DeviceStatus: "active" | "inactive" | "archived";
+        /**
+         * DeviceType
+         * @description Supported physical and virtual field telemetry device classes.
+         * @enum {string}
+         */
+        DeviceType: "soil_probe" | "weather_station" | "rain_gauge" | "flow_meter" | "virtual_node";
         /** DiseaseRuleItem */
         DiseaseRuleItem: {
             /** Label */
@@ -2257,6 +2513,18 @@ export interface components {
             /** Valid Pixel Fraction */
             valid_pixel_fraction: number;
         };
+        /** IngestReadingsData */
+        IngestReadingsData: {
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /** Ingested Count */
+            ingested_count: number;
+            /** Readings */
+            readings?: components["schemas"]["SensorReadingItem"][];
+        };
         /**
          * InlineInitialSeasonRequest
          * @description Optional inline season created atomically when saving a new parcel.
@@ -2417,6 +2685,11 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "succeeded" | "failed" | "dead_letter";
+        /** LogManualReadingsRequest */
+        LogManualReadingsRequest: {
+            /** Readings */
+            readings: components["schemas"]["ReadingInputItem"][];
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -2649,6 +2922,26 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** ParcelSensorsResponse */
+        ParcelSensorsResponse: {
+            /** Devices */
+            devices?: components["schemas"]["DeviceItem"][];
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Hours */
+            hours: number;
+            metric_code?: components["schemas"]["SensorMetricCode"] | null;
+            observed_series: components["schemas"]["ProvenancedResponse_TelemetrySeriesData_"];
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            simulated_series: components["schemas"]["ProvenancedResponse_TelemetrySeriesData_"];
+        };
         /**
          * ParcelStatus
          * @description Parcel lifecycle status.
@@ -2818,6 +3111,11 @@ export interface components {
             data: components["schemas"]["ImportLabCsvData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
+        /** ProvenancedResponse[IngestReadingsData] */
+        ProvenancedResponse_IngestReadingsData_: {
+            data: components["schemas"]["IngestReadingsData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
         /** ProvenancedResponse[NutrientBalanceData] */
         ProvenancedResponse_NutrientBalanceData_: {
             data: components["schemas"]["NutrientBalanceData"];
@@ -2836,6 +3134,11 @@ export interface components {
         /** ProvenancedResponse[SatelliteSceneListData] */
         ProvenancedResponse_SatelliteSceneListData_: {
             data: components["schemas"]["SatelliteSceneListData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[SimulateDeviceData] */
+        ProvenancedResponse_SimulateDeviceData_: {
+            data: components["schemas"]["SimulateDeviceData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
         /** ProvenancedResponse[SoilEstimatesData] */
@@ -2866,6 +3169,11 @@ export interface components {
         /** ProvenancedResponse[SprayWindowsData] */
         ProvenancedResponse_SprayWindowsData_: {
             data: components["schemas"]["SprayWindowsData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[TelemetrySeriesData] */
+        ProvenancedResponse_TelemetrySeriesData_: {
+            data: components["schemas"]["TelemetrySeriesData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
         /** ProvenancedResponse[WaterBalanceData] */
@@ -2941,6 +3249,23 @@ export interface components {
             overlay_url: string;
             /** Resampling Method */
             resampling_method: string;
+        };
+        /** ReadingInputItem */
+        ReadingInputItem: {
+            /** Metadata Json */
+            metadata_json?: {
+                [key: string]: unknown;
+            };
+            metric_code: components["schemas"]["SensorMetricCode"];
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -3025,6 +3350,12 @@ export interface components {
              * @constant
              */
             status: "revoked";
+        };
+        /** RotateCredentialResponse */
+        RotateCredentialResponse: {
+            device: components["schemas"]["DeviceItem"];
+            /** Ingest Secret */
+            ingest_secret: string;
         };
         /** SatelliteSceneDetailData */
         SatelliteSceneDetailData: {
@@ -3217,6 +3548,104 @@ export interface components {
             updated_at: string;
             /** Variety */
             variety: string | null;
+        };
+        /**
+         * SensorDataKind
+         * @description Strictly separated telemetry origin kind (never blended).
+         * @enum {string}
+         */
+        SensorDataKind: "observed" | "simulated";
+        /**
+         * SensorMetricCode
+         * @description Canonical physical and synthetic sensor telemetry metric channels.
+         * @enum {string}
+         */
+        SensorMetricCode: "soil_moisture_pct" | "soil_temp_c" | "soil_ec_ds_m" | "rainfall_mm" | "air_temp_c" | "air_rh_pct" | "battery_pct";
+        /** SensorReadingItem */
+        SensorReadingItem: {
+            data_kind: components["schemas"]["SensorDataKind"];
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Ingested At
+             * Format: date-time
+             */
+            ingested_at: string;
+            metric_code: components["schemas"]["SensorMetricCode"];
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /** Quality Flag */
+            quality_flag: string;
+            /** Scenario Name */
+            scenario_name?: string | null;
+            /** Source Tag */
+            source_tag: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
+        /** SimulateDeviceData */
+        SimulateDeviceData: {
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /** Generated Count */
+            generated_count: number;
+            /** Interval Minutes */
+            interval_minutes: number;
+            /** Readings */
+            readings?: components["schemas"]["SensorReadingItem"][];
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "drought" | "rain" | "irrigation";
+            /** Steps */
+            steps: number;
+        };
+        /** SimulateDeviceRequest */
+        SimulateDeviceRequest: {
+            /**
+             * Clear Previous Simulated
+             * @default false
+             */
+            clear_previous_simulated: boolean;
+            /**
+             * Interval Minutes
+             * @default 60
+             */
+            interval_minutes: number;
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "drought" | "rain" | "irrigation";
+            /**
+             * Steps
+             * @default 24
+             */
+            steps: number;
         };
         /**
          * SoilAnalyteCode
@@ -3665,6 +4094,19 @@ export interface components {
             /** Y */
             y: number;
         };
+        /** TelemetrySeriesData */
+        TelemetrySeriesData: {
+            /** Hours */
+            hours: number;
+            metric_code?: components["schemas"]["SensorMetricCode"] | null;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Readings */
+            readings?: components["schemas"]["SensorReadingItem"][];
+        };
         /**
          * TransferOwnershipRequest
          * @description Payload to atomically transfer farm ownership to an active member.
@@ -3697,6 +4139,21 @@ export interface components {
             valid_pixel_fraction?: number | null;
             /** Value */
             value?: number | components["schemas"]["UncertaintyBounds"] | null;
+        };
+        /** UpdateDeviceRequest */
+        UpdateDeviceRequest: {
+            /** Latitude */
+            latitude?: number | null;
+            /** Longitude */
+            longitude?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /** Status */
+            status?: ("active" | "inactive") | null;
         };
         /**
          * UpdateFarmFeatureRequest
@@ -4031,6 +4488,16 @@ export interface components {
             queued: number;
             /** Running */
             running: number;
+        };
+        /** WsTicketResponse */
+        WsTicketResponse: {
+            /**
+             * Expires In Seconds
+             * @default 60
+             */
+            expires_in_seconds: number;
+            /** Ticket */
+            ticket: string;
         };
     };
     responses: never;
@@ -4481,6 +4948,308 @@ export interface operations {
             };
         };
     };
+    archive_device_api_v1_devices__device_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveDeviceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_device_api_v1_devices__device_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceItem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    log_manual_readings_api_v1_devices__device_id__readings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogManualReadingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_IngestReadingsData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    rotate_device_credential_api_v1_devices__device_id__rotate_credential_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RotateCredentialResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    simulate_device_api_v1_devices__device_id__simulate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulateDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_SimulateDeviceData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_farms_api_v1_farms_get: {
         parameters: {
             query?: {
@@ -4742,6 +5511,140 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_farm_devices_api_v1_farms__farm_id__devices_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                parcel_id?: string | null;
+                is_virtual?: boolean | null;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_device_api_v1_farms__farm_id__devices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceCreatedResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7079,6 +7982,67 @@ export interface operations {
             };
         };
     };
+    get_parcel_sensors_api_v1_parcels__parcel_id__sensors_get: {
+        parameters: {
+            query?: {
+                metric_code?: components["schemas"]["SensorMetricCode"] | null;
+                hours?: number;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParcelSensorsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_parcel_soil_comparison_api_v1_parcels__parcel_id__soil_comparison_get: {
         parameters: {
             query?: never;
@@ -7941,6 +8905,116 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ingest_device_telemetry_api_v1_telemetry_ingest_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Device-Code"?: string | null;
+                "X-Device-Secret"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceIngestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_IngestReadingsData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    create_websocket_ticket_api_v1_ws_ticket_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WsTicketResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

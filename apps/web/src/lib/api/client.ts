@@ -127,6 +127,25 @@ export type SpectralTimeseriesResponse = components["schemas"]["ProvenancedRespo
 export type SpectralAnomalyItem = components["schemas"]["SpectralAnomalyItem"];
 export type SpectralAnomaliesData = components["schemas"]["SpectralAnomaliesData"];
 export type SpectralAnomaliesResponse = components["schemas"]["ProvenancedResponse_SpectralAnomaliesData_"];
+export type DeviceType = components["schemas"]["DeviceType"];
+export type DeviceStatus = components["schemas"]["DeviceStatus"];
+export type SensorDataKind = components["schemas"]["SensorDataKind"];
+export type SensorMetricCode = components["schemas"]["SensorMetricCode"];
+export type DeviceItem = components["schemas"]["DeviceItem"];
+export type DeviceCreatedResponse = components["schemas"]["DeviceCreatedResponse"];
+export type RotateCredentialResponse = components["schemas"]["RotateCredentialResponse"];
+export type DeviceListResponse = components["schemas"]["DeviceListResponse"];
+export type ArchiveDeviceResponse = components["schemas"]["ArchiveDeviceResponse"];
+export type ReadingInputItem = components["schemas"]["ReadingInputItem"];
+export type SensorReadingItem = components["schemas"]["SensorReadingItem"];
+export type IngestReadingsData = components["schemas"]["IngestReadingsData"];
+export type IngestReadingsResponse = components["schemas"]["ProvenancedResponse_IngestReadingsData_"];
+export type SimulateDeviceRequest = components["schemas"]["SimulateDeviceRequest"];
+export type SimulateDeviceData = components["schemas"]["SimulateDeviceData"];
+export type SimulateDeviceResponse = components["schemas"]["ProvenancedResponse_SimulateDeviceData_"];
+export type TelemetrySeriesData = components["schemas"]["TelemetrySeriesData"];
+export type ParcelSensorsResponse = components["schemas"]["ParcelSensorsResponse"];
+export type WsTicketResponse = components["schemas"]["WsTicketResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

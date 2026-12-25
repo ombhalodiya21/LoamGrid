@@ -275,6 +275,41 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
             "Does not model leaching, volatilization, biological N fixation, or mineralization.",
         ],
     ),
+    MethodologyFormula(
+        id="telemetry_ingest",
+        name="IoT Telemetry Bounds, SI Unit & PostGIS Proximity Validation",
+        category="telemetry_iot",
+        formula="ST_DWithin(parcel.boundary::geography, device.location::geography, 50.0 m); bounds + UTC skew <= 5m",
+        method_version="telemetry-ingest-v1.0",
+        data_kind=DataKind.OBSERVED,
+        native_resolution_m=None,
+        resampling_note="Point sensor measurements stored in canonical SI units without spatial interpolation.",
+        assumptions=[
+            "Enforces physical scalar bounds across 7 metric channels and canonical SI units.",
+            "Device credentials stored strictly as SHA-256 hashes; observed and simulated streams never mix.",
+            "Idempotent ingestion keyed by (device_id, data_kind, metric_code, observed_at).",
+        ],
+        limitations=[
+            "Point sensor measurements reflect local probe installation and require periodic field calibration.",
+        ],
+    ),
+    MethodologyFormula(
+        id="virtual_sensor_simulator",
+        name="Deterministic Virtual Sensor Scenario Simulator (SYNTHETIC)",
+        category="telemetry_simulator",
+        formula="Deterministic physical profiles (drought decay, Gaussian rain infiltration, controlled irrigation)",
+        method_version="virtual-sensor-sim-v1.0",
+        data_kind=DataKind.SIMULATED,
+        native_resolution_m=None,
+        resampling_note="Pure stdlib math synthetic series tagged strictly data_kind='simulated' (SYNTHETIC).",
+        assumptions=[
+            "Generated deterministically on virtual_node (is_virtual=true) devices for testing and demonstration.",
+            "Never blended with observed hardware telemetry or presented as physical field measurements.",
+        ],
+        limitations=[
+            "SYNTHETIC demonstration data only; never use simulated profiles for irrigation or operational decisions.",
+        ],
+    ),
 )
 
 NOTICE_ATTRIBUTIONS: tuple[DatasetAttribution, ...] = (

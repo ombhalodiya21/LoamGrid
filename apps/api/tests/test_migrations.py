@@ -23,12 +23,13 @@ def _alembic_config() -> Config:
     return cfg
 
 
-def test_migrations_0001_to_0008_offline_upgrade_and_downgrade_sql() -> None:
+def test_migrations_0001_to_0009_offline_upgrade_and_downgrade_sql() -> None:
     cfg = _alembic_config()
     script = ScriptDirectory.from_config(cfg)
     revisions = list(script.walk_revisions("base", "head"))
     revision_ids = [rev.revision for rev in revisions]
     assert revision_ids == [
+        "0009_devices_and_sensor_readings",
         "0008_satellite_remote_sensing",
         "0007_soil_intelligence",
         "0006_weather_and_water_balance",
@@ -67,6 +68,8 @@ def test_migrations_0001_to_0008_offline_upgrade_and_downgrade_sql() -> None:
         "satellite_scenes",
         "raster_assets",
         "index_summaries",
+        "devices",
+        "sensor_readings",
     ):
         assert f"CREATE TABLE {expected_table}" in upgrade_sql
 
@@ -94,6 +97,15 @@ def test_migrations_0001_to_0008_offline_upgrade_and_downgrade_sql() -> None:
     assert "uq_satellite_scenes_parcel_item" in upgrade_sql
     assert "uq_raster_assets_scene_index_kind" in upgrade_sql
     assert "uq_index_summaries_scene_index" in upgrade_sql
+    assert "CREATE TYPE device_type" in upgrade_sql
+    assert "CREATE TYPE device_status" in upgrade_sql
+    assert "CREATE TYPE sensor_data_kind" in upgrade_sql
+    assert "CREATE TYPE sensor_metric_code" in upgrade_sql
+    assert "uq_devices_active_farm_code" in upgrade_sql
+    assert "uq_sensor_readings_dedupe" in upgrade_sql
+    assert "ix_sensor_readings_device_observed_desc" in upgrade_sql
+    assert "ix_sensor_readings_parcel_kind_metric_observed_desc" in upgrade_sql
+    assert "ix_sensor_readings_farm_observed_desc" in upgrade_sql
 
     downgrade_0005_buf = io.StringIO()
     with contextlib.redirect_stdout(downgrade_0005_buf):
@@ -157,8 +169,24 @@ def test_migrations_0001_to_0008_offline_upgrade_and_downgrade_sql() -> None:
     assert "DROP TYPE spectral_index_code" in downgrade_0008_sql
     assert "DROP TYPE satellite_scene_status" in downgrade_0008_sql
 
+    downgrade_0009_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_0009_buf):
+        command.downgrade(
+            _alembic_config(),
+            "0009_devices_and_sensor_readings:0008_satellite_remote_sensing",
+            sql=True,
+        )
+    downgrade_0009_sql = downgrade_0009_buf.getvalue()
 
-def test_migration_0008_live_round_trip_when_integration_enabled() -> None:
+    for expected_table in ("sensor_readings", "devices"):
+        assert f"DROP TABLE {expected_table}" in downgrade_0009_sql
+    assert "DROP TYPE sensor_metric_code" in downgrade_0009_sql
+    assert "DROP TYPE sensor_data_kind" in downgrade_0009_sql
+    assert "DROP TYPE device_status" in downgrade_0009_sql
+    assert "DROP TYPE device_type" in downgrade_0009_sql
+
+
+def test_migration_0009_live_round_trip_when_integration_enabled() -> None:
     if os.environ.get("LOAMGRID_RUN_INTEGRATION") != "1":
         pytest.skip("Set LOAMGRID_RUN_INTEGRATION=1 with live PostGIS to run live Alembic round-trip.")
 
@@ -173,19 +201,19 @@ def test_migration_0008_live_round_trip_when_integration_enabled() -> None:
     engine = create_db_engine(db_url)
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0008_satellite_remote_sensing"
+        assert rev == "0009_devices_and_sensor_readings"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
 
-    command.downgrade(cfg, "0007_soil_intelligence")
+    command.downgrade(cfg, "0008_satellite_remote_sensing")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0007_soil_intelligence"
+        assert rev == "0008_satellite_remote_sensing"
 
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0008_satellite_remote_sensing"
+        assert rev == "0009_devices_and_sensor_readings"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
     engine.dispose()

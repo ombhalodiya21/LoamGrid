@@ -15,6 +15,7 @@ import {
   apiClient,
   extractErrorMessage,
   type CropPresetSummary,
+  type DeviceItem,
   type ErrorEnvelope,
   type FarmFeatureSummary,
   type FarmQuotaStatusResponse,
@@ -289,6 +290,7 @@ function LivingMapWorkspaceInner({
   const [quotas, setQuotas] = React.useState<FarmQuotaStatusResponse | null>(null);
   const [parcels, setParcels] = React.useState<ParcelSummary[]>([]);
   const [features, setFeatures] = React.useState<FarmFeatureSummary[]>([]);
+  const [devices, setDevices] = React.useState<DeviceItem[]>([]);
   const [cropPresets, setCropPresets] = React.useState<CropPresetSummary[]>([]);
 
   const [selectedParcelId, setSelectedParcelId] = React.useState<string | null>(
@@ -432,6 +434,38 @@ function LivingMapWorkspaceInner({
     },
     [seasonYear],
   );
+
+  const loadDevices = React.useCallback(async (farmIdToLoad: string) => {
+    if (!farmIdToLoad) return;
+    try {
+      const res = await apiClient.GET("/api/v1/farms/{farm_id}/devices", {
+        params: { path: { farm_id: farmIdToLoad }, query: { limit: 100, offset: 0 } },
+      });
+      if (res.data?.items) {
+        setDevices(res.data.items);
+      }
+    } catch {
+      // Non-blocking background sensor pin sync.
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!resolvedFarmId) return;
+    let cancelled = false;
+    void apiClient
+      .GET("/api/v1/farms/{farm_id}/devices", {
+        params: { path: { farm_id: resolvedFarmId }, query: { limit: 100, offset: 0 } },
+      })
+      .then((res) => {
+        if (!cancelled && res.data?.items) {
+          setDevices(res.data.items);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedFarmId]);
 
   const loadSoilSamples = React.useCallback(async (parcelId: string) => {
     try {
@@ -923,6 +957,7 @@ function LivingMapWorkspaceInner({
                 parcels={parcels}
                 features={features}
                 soilSamples={selectedParcelSoilSamples}
+                devices={devices}
                 spectralOverlay={activeSpectralOverlay}
                 spectralControls={
                   selectedParcel && satelliteScenes.length > 0 && drawMode === "idle" ? (
@@ -1001,6 +1036,11 @@ function LivingMapWorkspaceInner({
                   onSoilSamplesChanged={() => {
                     if (selectedParcel) {
                       void loadSoilSamples(selectedParcel.id);
+                    }
+                  }}
+                  onDevicesChanged={() => {
+                    if (resolvedFarmId) {
+                      void loadDevices(resolvedFarmId);
                     }
                   }}
                   selectedSceneId={selectedScene?.id ?? null}
@@ -1094,6 +1134,11 @@ function LivingMapWorkspaceInner({
                     onSoilSamplesChanged={() => {
                       if (selectedParcel) {
                         void loadSoilSamples(selectedParcel.id);
+                      }
+                    }}
+                    onDevicesChanged={() => {
+                      if (resolvedFarmId) {
+                        void loadDevices(resolvedFarmId);
                       }
                     }}
                     selectedSceneId={selectedScene?.id ?? null}

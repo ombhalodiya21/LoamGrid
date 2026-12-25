@@ -27,7 +27,10 @@ from loamgrid_api.routers.providers import router as providers_router
 from loamgrid_api.routers.satellite import router as satellite_router
 from loamgrid_api.routers.seasons import router as seasons_router
 from loamgrid_api.routers.soil import router as soil_router
+from loamgrid_api.routers.telemetry import router as telemetry_router
 from loamgrid_api.routers.weather import router as weather_router
+from loamgrid_api.routers.ws import router as ws_router
+from loamgrid_api.services.ws_broker import WebSocketBroker
 from loamgrid_core.adapters.email import create_email_adapter
 from loamgrid_core.adapters.jobs import create_job_dispatcher
 from loamgrid_core.adapters.raster import create_raster_delivery_adapter
@@ -92,13 +95,21 @@ def create_app(
     )
 
     fastapi_app.state.settings = resolved_settings
+    fastapi_app.state.ws_broker = WebSocketBroker()
 
     fastapi_app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_settings.CORS_ALLOW_ORIGINS,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-LoamGrid-CSRF"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Request-ID",
+            "X-LoamGrid-CSRF",
+            "X-Device-Code",
+            "X-Device-Secret",
+        ],
     )
 
     @fastapi_app.middleware("http")
@@ -143,6 +154,8 @@ def create_app(
     fastapi_app.include_router(satellite_router)
     fastapi_app.include_router(weather_router)
     fastapi_app.include_router(soil_router)
+    fastapi_app.include_router(telemetry_router)
+    fastapi_app.include_router(ws_router)
     fastapi_app.include_router(demo_router)
 
     return fastapi_app

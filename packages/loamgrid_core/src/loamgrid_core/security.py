@@ -92,3 +92,38 @@ def decode_access_token(token: str, *, settings: Settings) -> dict[str, Any]:
     if not isinstance(payload, dict) or payload.get("type") != "access":
         raise jwt.InvalidTokenError("Token type must be 'access'.")
     return payload
+
+
+def create_ws_ticket(
+    *,
+    user_id: uuid.UUID | str,
+    settings: Settings,
+    ttl_seconds: int = 60,
+    now: datetime | None = None,
+) -> tuple[str, int]:
+    """Mint a short-lived single-use HS256 WebSocket ticket JWT."""
+    issued_at = now or datetime.now(UTC)
+    expires_at = issued_at + timedelta(seconds=ttl_seconds)
+
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "type": "ws_ticket",
+        "jti": str(uuid.uuid4()),
+        "iat": int(issued_at.timestamp()),
+        "exp": int(expires_at.timestamp()),
+    }
+    encoded = jwt.encode(payload, settings.effective_jwt_secret, algorithm="HS256")
+    return str(encoded), ttl_seconds
+
+
+def decode_ws_ticket(ticket: str, *, settings: Settings) -> dict[str, Any]:
+    """Decode and validate an HS256 WebSocket ticket JWT."""
+    payload = jwt.decode(
+        ticket,
+        settings.effective_jwt_secret,
+        algorithms=["HS256"],
+        options={"require": ["sub", "exp", "iat", "jti", "type"]},
+    )
+    if not isinstance(payload, dict) or payload.get("type") != "ws_ticket":
+        raise jwt.InvalidTokenError("Token type must be 'ws_ticket'.")
+    return payload

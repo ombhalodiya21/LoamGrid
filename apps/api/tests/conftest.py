@@ -33,6 +33,7 @@ from loamgrid_core.models.infra import Job, ProviderCache, ProviderCircuit, Prov
 from loamgrid_core.models.parcels import CropPreset, FarmFeature, Parcel, Season
 from loamgrid_core.models.satellite import IndexSummary, RasterAsset, SatelliteScene
 from loamgrid_core.models.soil import SoilEstimate, SoilLabResult, SoilSample
+from loamgrid_core.models.telemetry import Device, SensorReading
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 
 
@@ -104,6 +105,8 @@ for _model_cls in (
     SatelliteScene,
     RasterAsset,
     IndexSummary,
+    Device,
+    SensorReading,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -327,6 +330,8 @@ def test_context() -> Generator[
         SatelliteScene.__table__,
         RasterAsset.__table__,
         IndexSummary.__table__,
+        Device.__table__,
+        SensorReading.__table__,
     ):
         table.create(engine)
 

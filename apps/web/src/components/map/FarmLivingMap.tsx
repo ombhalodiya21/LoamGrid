@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type {
+  DeviceItem,
   FarmFeatureSummary,
   FarmSummary,
   ParcelSummary,
@@ -82,6 +83,7 @@ export interface FarmLivingMapProps {
   parcels: ParcelSummary[];
   features: FarmFeatureSummary[];
   soilSamples?: SoilSampleItem[];
+  devices?: DeviceItem[];
   spectralOverlay?: SpectralOverlayInput | null;
   spectralControls?: React.ReactNode;
   selectedParcelId: string | null;
@@ -118,6 +120,7 @@ const PARCEL_SOURCE_ID = "lg-parcels-source";
 const PARCEL_LABELS_SOURCE_ID = "lg-parcels-labels-source";
 const FEATURE_SOURCE_ID = "lg-features-source";
 const SOIL_SAMPLES_SOURCE_ID = "lg-soil-samples-source";
+const DEVICES_SOURCE_ID = "lg-sensor-pins-source";
 
 function buildParcelsFeatureCollection(
   parcels: ParcelSummary[],
@@ -247,6 +250,28 @@ function buildSoilSamplesFeatureCollection(
   };
 }
 
+function buildDevicesFeatureCollection(
+  devices: DeviceItem[],
+): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: "FeatureCollection",
+    features: devices.map((device) => ({
+      type: "Feature",
+      id: device.id,
+      properties: {
+        id: device.id,
+        deviceCode: device.device_code,
+        name: device.name,
+        isVirtual: device.is_virtual,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [device.longitude, device.latitude],
+      },
+    })),
+  };
+}
+
 function computeCollectionBounds(
   parcels: ParcelSummary[],
   features: FarmFeatureSummary[],
@@ -313,6 +338,7 @@ export function FarmLivingMap({
   parcels,
   features,
   soilSamples = [],
+  devices = [],
   spectralOverlay = null,
   spectralControls,
   selectedParcelId,
@@ -350,6 +376,7 @@ export function FarmLivingMap({
   const [showFeaturesLayer, setShowFeaturesLayer] = React.useState(true);
   const [showLabelsLayer, setShowLabelsLayer] = React.useState(true);
   const [showSoilSamplesLayer, setShowSoilSamplesLayer] = React.useState(true);
+  const [showSensorsLayer, setShowSensorsLayer] = React.useState(true);
   const [mapReady, setMapReady] = React.useState(false);
   const [webglUnavailable, setWebglUnavailable] = React.useState(false);
   const [contextLost, setContextLost] = React.useState(false);
@@ -369,6 +396,7 @@ export function FarmLivingMap({
     parcels,
     features,
     soilSamples,
+    devices,
     spectralOverlay,
     preferredUnits,
     editingParcelId,
@@ -379,6 +407,7 @@ export function FarmLivingMap({
     showFeaturesLayer,
     showLabelsLayer,
     showSoilSamplesLayer,
+    showSensorsLayer,
     fallbackCropText: tm("tooltipCropFallback"),
   });
 
@@ -395,6 +424,7 @@ export function FarmLivingMap({
       parcels,
       features,
       soilSamples,
+      devices,
       spectralOverlay,
       preferredUnits,
       editingParcelId,
@@ -405,6 +435,7 @@ export function FarmLivingMap({
       showFeaturesLayer,
       showLabelsLayer,
       showSoilSamplesLayer,
+      showSensorsLayer,
       fallbackCropText: tm("tooltipCropFallback"),
     };
   });
@@ -504,6 +535,7 @@ export function FarmLivingMap({
     );
     const featureFC = buildFeaturesFeatureCollection(data.features);
     const soilSamplesFC = buildSoilSamplesFeatureCollection(data.soilSamples);
+    const devicesFC = buildDevicesFeatureCollection(data.devices);
 
     const existingParcelSrc = map.getSource(PARCEL_SOURCE_ID) as
       | maplibregl.GeoJSONSource
@@ -553,6 +585,19 @@ export function FarmLivingMap({
       map.addSource(SOIL_SAMPLES_SOURCE_ID, {
         type: "geojson",
         data: soilSamplesFC,
+        promoteId: "id",
+      });
+    }
+
+    const existingDevicesSrc = map.getSource(DEVICES_SOURCE_ID) as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (existingDevicesSrc) {
+      existingDevicesSrc.setData(devicesFC);
+    } else {
+      map.addSource(DEVICES_SOURCE_ID, {
+        type: "geojson",
+        data: devicesFC,
         promoteId: "id",
       });
     }
@@ -850,6 +895,47 @@ export function FarmLivingMap({
     for (const layerId of ["lg-soil-samples-pin", "lg-soil-samples-core"]) {
       if (map.getLayer(layerId)) {
         map.setLayoutProperty(layerId, "visibility", soilVisibility);
+      }
+    }
+
+    if (!map.getLayer("lg-sensor-pins-ring")) {
+      map.addLayer({
+        id: "lg-sensor-pins-ring",
+        type: "circle",
+        source: DEVICES_SOURCE_ID,
+        paint: {
+          "circle-radius": 10,
+          "circle-color": "#FFFFFF",
+          "circle-stroke-width": 2.5,
+          "circle-stroke-color": [
+            "case",
+            ["boolean", ["get", "isVirtual"], false],
+            "#5B3E96",
+            "#155734",
+          ],
+        },
+      });
+    }
+    if (!map.getLayer("lg-sensor-pins-core")) {
+      map.addLayer({
+        id: "lg-sensor-pins-core",
+        type: "circle",
+        source: DEVICES_SOURCE_ID,
+        paint: {
+          "circle-radius": 3.5,
+          "circle-color": [
+            "case",
+            ["boolean", ["get", "isVirtual"], false],
+            "#5B3E96",
+            "#155734",
+          ],
+        },
+      });
+    }
+    const sensorsVisibility = data.showSensorsLayer ? "visible" : "none";
+    for (const layerId of ["lg-sensor-pins-ring", "lg-sensor-pins-core"]) {
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, "visibility", sensorsVisibility);
       }
     }
 
@@ -1247,6 +1333,7 @@ export function FarmLivingMap({
     parcels,
     features,
     soilSamples,
+    devices,
     spectralOverlay,
     selectedParcelId,
     selectedFeatureId,
@@ -1255,6 +1342,7 @@ export function FarmLivingMap({
     showFeaturesLayer,
     showLabelsLayer,
     showSoilSamplesLayer,
+    showSensorsLayer,
     basemap,
     drawMode,
     editingParcelId,
@@ -1577,6 +1665,15 @@ export function FarmLivingMap({
                   type="checkbox"
                   checked={showSoilSamplesLayer}
                   onChange={(e) => setShowSoilSamplesLayer(e.target.checked)}
+                  className="h-4 w-4 accent-(--lg-pine)"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center justify-between gap-2 py-1">
+                <span className="text-(--lg-ink-secondary)">{tm("layerSensors")}</span>
+                <input
+                  type="checkbox"
+                  checked={showSensorsLayer}
+                  onChange={(e) => setShowSensorsLayer(e.target.checked)}
                   className="h-4 w-4 accent-(--lg-pine)"
                 />
               </label>
