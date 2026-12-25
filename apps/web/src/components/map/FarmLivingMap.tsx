@@ -100,6 +100,7 @@ export interface FarmLivingMapProps {
   onFinishEditParcel: (parcelId: string, geometry: DrawnGeoJsonGeometry) => void;
   onFinishDrawFeature: (geometry: DrawnGeoJsonGeometry) => void;
   onCancelDraw: () => void;
+  onSpectralOverlayError?: () => void;
   focusParcelRequestKey?: number;
 }
 
@@ -330,6 +331,7 @@ export function FarmLivingMap({
   onFinishEditParcel,
   onFinishDrawFeature,
   onCancelDraw,
+  onSpectralOverlayError,
   focusParcelRequestKey,
 }: FarmLivingMapProps) {
   const tm = useTranslations("map");
@@ -341,6 +343,7 @@ export function FarmLivingMap({
   const hoveredParcelIdRef = React.useRef<string | null>(null);
   const fallbackAppliedRef = React.useRef(false);
   const spectralSignatureRef = React.useRef<string | null>(null);
+  const retriedSpectralSigRef = React.useRef<string | null>(null);
 
   const [basemap, setBasemap] = React.useState<BasemapMode>("map");
   const [showParcelsLayer, setShowParcelsLayer] = React.useState(true);
@@ -358,6 +361,7 @@ export function FarmLivingMap({
     onSelectFeature,
     onFinishDrawPolygon,
     onFinishDrawFeature,
+    onSpectralOverlayError,
     drawMode,
   });
 
@@ -384,6 +388,7 @@ export function FarmLivingMap({
       onSelectFeature,
       onFinishDrawPolygon,
       onFinishDrawFeature,
+      onSpectralOverlayError,
       drawMode,
     };
     latestDataRef.current = {
@@ -1059,10 +1064,28 @@ export function FarmLivingMap({
 
     map.on("error", (errEvent) => {
       if (disposed) return;
+      const errObj =
+        errEvent && typeof errEvent === "object"
+          ? (errEvent as { sourceId?: string; error?: { status?: number; message?: string } })
+          : null;
+      if (errObj?.sourceId === SPECTRAL_OVERLAY_SOURCE_ID) {
+        const status = errObj.error?.status;
+        const msg = String(errObj.error?.message ?? "");
+        const isExpiredOrAuth = status === 403 || /\b403\b|forbidden|expired/i.test(msg);
+        const currentSig = spectralSignatureRef.current;
+        if (
+          (isExpiredOrAuth || status === undefined) &&
+          currentSig &&
+          retriedSpectralSigRef.current !== currentSig
+        ) {
+          retriedSpectralSigRef.current = currentSig;
+          latestCallbacksRef.current.onSpectralOverlayError?.();
+        }
+        return;
+      }
+
       // Only fall back when the primary style itself fails to load (never on transient tile errors).
-      const hasSourceError = Boolean(
-        errEvent && typeof errEvent === "object" && "sourceId" in errEvent && errEvent.sourceId,
-      );
+      const hasSourceError = Boolean(errObj?.sourceId);
       if (!hasSourceError && !map.isStyleLoaded() && !fallbackAppliedRef.current) {
         fallbackAppliedRef.current = true;
         stopTerraDraw();
@@ -1200,7 +1223,7 @@ export function FarmLivingMap({
   // Toggle Map <-> Satellite basemap visibility inside the single composite style without calling setStyle()
   React.useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !map.getStyle() || (!mapReady && !map.isStyleLoaded())) return;
     ensureCompositeSatelliteLayers(
       map,
       basemap === "satellite",
@@ -1218,7 +1241,7 @@ export function FarmLivingMap({
   // Sync GeoJSON sources, selection, visibility, and units
   React.useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !map.getStyle() || (!mapReady && !map.isStyleLoaded())) return;
     syncSourcesAndLayers(map);
   }, [
     parcels,

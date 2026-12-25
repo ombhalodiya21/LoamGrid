@@ -17,6 +17,7 @@
     "test:e2e:enrichment": "playwright test e2e/enrichment-flow.spec.ts",
     "test:e2e:weather": "playwright test e2e/weather-flow.spec.ts",
     "test:e2e:soil": "playwright test e2e/soil-flow.spec.ts",
+    "test:e2e:satellite": "playwright test e2e/satellite-flow.spec.ts",
     "generate:api": "openapi-typescript ../../packages/contracts/openapi.json -o src/lib/api/generated.ts"
   },
   "dependencies": {

@@ -24,7 +24,7 @@ from sqlalchemy.pool import StaticPool
 from sqlalchemy.sql.elements import TextClause
 
 from loamgrid_core.adapters.jobs import JobDispatcher
-from loamgrid_core.adapters.storage import StorageAdapter, StorageHealth
+from loamgrid_core.adapters.storage import StorageAdapter, StorageHealth, StoredObjectInfo
 from loamgrid_core.config import Settings
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
 from loamgrid_core.models.farms import Farm, FarmMembership, FarmQuota
@@ -45,8 +45,11 @@ from loamgrid_core.models.satellite import (
 )
 from loamgrid_core.models.soil import SoilEstimate
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
+from loamgrid_core.providers.errors import sanitize_provider_error
+from loamgrid_core.providers.maintenance import sweep_orphaned_satellite_objects
 from loamgrid_core.security import hash_password
 from loamgrid_worker.handlers.satellite_discovery import handle_enrichment_satellite_discovery
+from loamgrid_worker.providers.planetary_computer import PlanetaryComputerProvider
 from loamgrid_worker.runner import JobRunner, WorkerContext
 
 
@@ -87,7 +90,7 @@ class InMemoryStorageAdapter(StorageAdapter):
     """In-memory StorageAdapter verifying worker uploads without SeaweedFS."""
 
     def __init__(self) -> None:
-        self.objects: dict[str, tuple[bytes, str]] = {}
+        self.objects: dict[str, tuple[bytes, str, datetime]] = {}
 
     def ensure_bucket(self) -> None:
         return None
@@ -98,7 +101,7 @@ class InMemoryStorageAdapter(StorageAdapter):
         data: bytes,
         content_type: str = "application/octet-stream",
     ) -> str:
-        self.objects[key] = (data, content_type)
+        self.objects[key] = (data, content_type, datetime.now(UTC))
         return key
 
     def get_bytes(self, key: str) -> bytes:
@@ -106,6 +109,13 @@ class InMemoryStorageAdapter(StorageAdapter):
 
     def delete_object(self, key: str) -> None:
         self.objects.pop(key, None)
+
+    def list_objects(self, prefix: str = "") -> list[StoredObjectInfo]:
+        return [
+            StoredObjectInfo(key=k, byte_size=len(v[0]), last_modified=v[2])
+            for k, v in self.objects.items()
+            if not prefix or k.startswith(prefix)
+        ]
 
     def presign_put(
         self,
@@ -589,3 +599,274 @@ def test_satellite_worker_handles_503_and_open_circuit_gracefully(
         parcel = db.get(Parcel, parcel_id)
         assert parcel is not None and parcel.status == ParcelStatus.ACTIVE
         assert json.loads(json.dumps(finished.result)) is None
+
+
+def test_mid_scene_s3_rollback_leaves_zero_orphan_objects(
+    sat_worker_db: tuple[sessionmaker[Session], Settings],
+    tmp_path: Path,
+) -> None:
+    session_factory, settings = sat_worker_db
+    farm_id, parcel_id, _ = _create_parcel_utm_aligned(session_factory)
+    clear_hrefs = _write_scene_geotiffs(tmp_path / "rollback", cloudy=False)
+
+    class _FailingStorage(InMemoryStorageAdapter):
+        def __init__(self) -> None:
+            super().__init__()
+            self.put_calls = 0
+
+        def put_bytes(
+            self,
+            key: str,
+            data: bytes,
+            content_type: str = "application/octet-stream",
+        ) -> str:
+            self.put_calls += 1
+            if self.put_calls == 4:
+                raise OSError("Simulated SeaweedFS write failure mid-scene")
+            return super().put_bytes(key, data, content_type=content_type)
+
+    storage = _FailingStorage()
+    dispatcher = JobDispatcher()
+    transport = httpx.MockTransport(
+        lambda _req: httpx.Response(
+            200,
+            json={
+                "type": "FeatureCollection",
+                "features": [
+                    _build_stac_item(
+                        "S2A_MSIL2A_20261222T053211_N0511_R105_T42QWF_20261222T084112",
+                        "2026-12-22T05:32:11Z",
+                        clear_hrefs,
+                        3.0,
+                    )
+                ],
+            },
+        )
+    )
+
+    with session_factory() as db:
+        job = dispatcher.enqueue(
+            db,
+            job_type="enrichment.satellite_discovery",
+            provider="planetary_computer",
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_id,
+            max_attempts=1,
+            payload={"parcel_id": str(parcel_id)},
+        )
+        db.commit()
+        job_id = job.id
+
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(settings=settings, storage_adapter=storage),
+        handlers={
+            "enrichment.satellite_discovery": lambda j, c: handle_enrichment_satellite_discovery(
+                j, c, stac_transport=transport
+            )
+        },
+    )
+    assert runner.drain(max_jobs=5) == 1
+
+    # All 3 prior uploads must be rolled back immediately and DB must have 0 scenes/assets
+    assert storage.objects == {}
+    with session_factory() as db:
+        finished = db.get(Job, job_id)
+        assert finished is not None
+        assert finished.status == JobStatus.DEAD_LETTER
+        assert finished.error_code == "OSError"
+        assert db.execute(select(SatelliteScene)).scalars().all() == []
+        assert db.execute(select(RasterAsset)).scalars().all() == []
+
+
+def test_orphan_sweeper_deletes_only_unreferenced_blobs_older_than_24h(
+    sat_worker_db: tuple[sessionmaker[Session], Settings],
+    tmp_path: Path,
+) -> None:
+    session_factory, settings = sat_worker_db
+    farm_id, parcel_id, _ = _create_parcel_utm_aligned(session_factory)
+    storage = InMemoryStorageAdapter()
+    dispatcher = JobDispatcher()
+    clear_hrefs = _write_scene_geotiffs(tmp_path / "sweep", cloudy=False)
+
+    transport = httpx.MockTransport(
+        lambda _req: httpx.Response(
+            200,
+            json={
+                "type": "FeatureCollection",
+                "features": [
+                    _build_stac_item(
+                        "S2A_MSIL2A_20261220T053211_N0511_R105_T42QWF_20261220T084112",
+                        "2026-12-20T05:32:11Z",
+                        clear_hrefs,
+                        3.0,
+                    )
+                ],
+            },
+        )
+    )
+
+    with session_factory() as db:
+        dispatcher.enqueue(
+            db,
+            job_type="enrichment.satellite_discovery",
+            provider="planetary_computer",
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_id,
+            payload={"parcel_id": str(parcel_id)},
+        )
+        db.commit()
+
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(settings=settings, storage_adapter=storage),
+        handlers={
+            "enrichment.satellite_discovery": lambda j, c: handle_enrichment_satellite_discovery(
+                j, c, stac_transport=transport
+            )
+        },
+    )
+    assert runner.drain(max_jobs=5) == 1
+    assert len(storage.objects) == 8
+
+    now = datetime.now(UTC)
+    old_orphan = f"satellite/{farm_id}/{parcel_id}/OLD_ORPHAN/ndvi.tif"
+    fresh_orphan = f"satellite/{farm_id}/{parcel_id}/FRESH_ORPHAN/ndvi.tif"
+    storage.objects[old_orphan] = (b"old", "image/tiff", now - timedelta(hours=30))
+    storage.objects[fresh_orphan] = (b"fresh", "image/tiff", now - timedelta(hours=2))
+
+    with session_factory() as db:
+        dry_res = sweep_orphaned_satellite_objects(
+            db, storage, prefix="satellite/", min_age_hours=24, dry_run=True, now=now
+        )
+        assert dry_res.orphan_candidates == 1
+        assert dry_res.deleted_objects == 0
+        assert old_orphan in storage.objects
+
+        live_res = sweep_orphaned_satellite_objects(
+            db, storage, prefix="satellite/", min_age_hours=24, dry_run=False, now=now
+        )
+        assert live_res.deleted_objects == 1
+        assert live_res.deleted_keys == [old_orphan]
+
+    assert old_orphan not in storage.objects
+    assert fresh_orphan in storage.objects
+    assert len(storage.objects) == 9  # 8 referenced + 1 fresh orphan (<24h)
+
+
+def test_sas_token_expiry_margin_and_secret_redaction(
+    sat_worker_db: tuple[sessionmaker[Session], Settings],
+) -> None:
+    session_factory, _settings = sat_worker_db
+    base_now = datetime(2026, 12, 25, 10, 0, 0, tzinfo=UTC)
+    clock = {"now": base_now}
+    sas_calls = {"count": 0}
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/sas/v1/token/sentinel-2-l2a"):
+            sas_calls["count"] += 1
+            exp_dt = clock["now"] + timedelta(minutes=10)
+            return httpx.Response(
+                200,
+                json={
+                    "msft:expiry": exp_dt.isoformat().replace("+00:00", "Z"),
+                    "token": f"se=2026-12-25T10%3A10%3A00Z&sig=SECRET_SIG_{sas_calls['count']}",
+                },
+            )
+        return httpx.Response(404)
+
+    with PlanetaryComputerProvider(
+        transport=httpx.MockTransport(_handler),
+        now_fn=lambda: clock["now"],
+    ) as provider:
+        tok1 = provider.get_sas_token(session_factory)
+        assert "SECRET_SIG_1" in tok1
+        assert sas_calls["count"] == 1
+
+        # 2 minutes later (8 min left > 5 min safety buffer): served from cache
+        clock["now"] = base_now + timedelta(minutes=2)
+        tok2 = provider.get_sas_token(session_factory)
+        assert tok2 == tok1
+        assert sas_calls["count"] == 1
+
+        # 6 minutes later (4 min left <= 5 min safety buffer): refreshes automatically
+        clock["now"] = base_now + timedelta(minutes=6)
+        tok3 = provider.get_sas_token(session_factory)
+        assert "SECRET_SIG_2" in tok3
+        assert sas_calls["count"] == 2
+
+    # Confirm signed URLs & bare SAS parameters are stripped by sanitize_provider_error
+    raw_err = (
+        "RasterioIOError opening https://planetarycomputer.blob.core.windows.net/sentinel2/B08.tif"
+        "?se=2026-12-25T10:10:00Z&sp=r&sv=2021-06-08&sig=SuperSecretAzureSig123! "
+        "and sig=BareSecretSig456"
+    )
+    sanitized = sanitize_provider_error(raw_err)
+    assert "SuperSecretAzureSig123" not in sanitized
+    assert "BareSecretSig456" not in sanitized
+    assert "se=" not in sanitized
+    assert "https://planetarycomputer.blob.core.windows.net/sentinel2/B08.tif" in sanitized
+
+
+def test_force_refresh_overwrites_deterministic_keys_without_quota_double_count(
+    sat_worker_db: tuple[sessionmaker[Session], Settings],
+    tmp_path: Path,
+) -> None:
+    session_factory, settings = sat_worker_db
+    # 1 MB ceiling: enough for 1 scene (~0.02 MB), would fail if force_refresh double-counted on tight cap
+    farm_id, parcel_id, _ = _create_parcel_utm_aligned(session_factory, max_storage_mb=1)
+    storage = InMemoryStorageAdapter()
+    dispatcher = JobDispatcher()
+    clear_hrefs = _write_scene_geotiffs(tmp_path / "refresh", cloudy=False)
+
+    transport = httpx.MockTransport(
+        lambda _req: httpx.Response(
+            200,
+            json={
+                "type": "FeatureCollection",
+                "features": [
+                    _build_stac_item(
+                        "S2A_MSIL2A_20261223T053211_N0511_R105_T42QWF_20261223T084112",
+                        "2026-12-23T05:32:11Z",
+                        clear_hrefs,
+                        2.0,
+                    )
+                ],
+            },
+        )
+    )
+
+    for force in (False, True):
+        with session_factory() as db:
+            dispatcher.enqueue(
+                db,
+                job_type="enrichment.satellite_discovery",
+                provider="planetary_computer",
+                farm_id=farm_id,
+                resource_type="parcel",
+                resource_id=parcel_id,
+                payload={"parcel_id": str(parcel_id), "force_refresh": force},
+            )
+            db.commit()
+
+        runner = JobRunner(
+            session_factory=session_factory,
+            context=WorkerContext(settings=settings, storage_adapter=storage),
+            handlers={
+                "enrichment.satellite_discovery": lambda j, c: handle_enrichment_satellite_discovery(
+                    j, c, stac_transport=transport
+                )
+            },
+        )
+        assert runner.drain(max_jobs=5) == 1
+
+    with session_factory() as db:
+        assets = list(
+            db.execute(select(RasterAsset).where(RasterAsset.parcel_id == parcel_id))
+            .scalars()
+            .all()
+        )
+        assert len(assets) == 8
+        assert len(storage.objects) == 8

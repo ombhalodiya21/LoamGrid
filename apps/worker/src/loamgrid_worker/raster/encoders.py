@@ -149,6 +149,7 @@ def encode_masked_cog_bytes(
             compress="DEFLATE",
         ) as dst:
             dst.write(filled, 1)
+            del filled
             dst.update_tags(1, index_code=index_code.upper())
             if width >= 64 and height >= 64:
                 dst.build_overviews([2], Resampling.average)
@@ -224,10 +225,14 @@ def encode_overlay_webp_bytes(
     ]
 
     rgba = _colorize_rgba(dst_array, index_code)
+    del dst_array
     img = Image.fromarray(rgba, mode="RGBA")
+    del rgba
     buf = io.BytesIO()
     img.save(buf, format="WEBP", lossless=True, method=4)
+    img.close()
     payload = buf.getvalue()
+    buf.close()
 
     checksum = hashlib.sha256(payload).hexdigest()
     return EncodedRasterAsset(

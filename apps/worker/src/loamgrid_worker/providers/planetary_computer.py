@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from loamgrid_core.providers.base_client import BaseProviderClient
 from loamgrid_core.providers.cache_keys import stac_discovery_cache_key
+from loamgrid_core.providers.cache_service import ProviderCacheService
 from loamgrid_core.providers.policies import get_provider_policy
 
 PLANETARY_COMPUTER_STAC_SEARCH_URL = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
@@ -213,7 +214,12 @@ class PlanetaryComputerProvider:
         *,
         force_refresh: bool = False,
     ) -> str:
-        """Fetch and cache the Planetary Computer SAS token for 30 minutes."""
+        """Fetch and cache the Planetary Computer SAS token with a 5-minute safety margin."""
+        safety_margin_s = 300
+        now_utc = self._now_fn()
+        if now_utc.tzinfo is None:
+            now_utc = now_utc.replace(tzinfo=UTC)
+
         res = self._client.fetch_json(
             db_target,
             cache_key=SAS_TOKEN_CACHE_KEY,
@@ -222,6 +228,51 @@ class PlanetaryComputerProvider:
             ttl_seconds=SAS_TOKEN_TTL_SECONDS,
             force_refresh=force_refresh,
         )
+
+        def _parse_expiry_ttl(payload: dict[str, Any]) -> tuple[datetime | None, int]:
+            raw_expiry = payload.get("msft:expiry") or payload.get("expiry")
+            if not isinstance(raw_expiry, str) or not raw_expiry.strip():
+                return None, SAS_TOKEN_TTL_SECONDS
+            try:
+                expiry_dt = _parse_iso_datetime(raw_expiry)
+            except ValueError:
+                return None, SAS_TOKEN_TTL_SECONDS
+            remaining = int((expiry_dt - now_utc).total_seconds())
+            return expiry_dt, remaining
+
+        expiry_dt, remaining_seconds = _parse_expiry_ttl(res.data)
+        if res.from_cache and expiry_dt is not None and remaining_seconds <= safety_margin_s:
+            res = self._client.fetch_json(
+                db_target,
+                cache_key=SAS_TOKEN_CACHE_KEY,
+                method="GET",
+                url=PLANETARY_COMPUTER_SAS_TOKEN_URL,
+                ttl_seconds=SAS_TOKEN_TTL_SECONDS,
+                force_refresh=True,
+            )
+            now_utc = self._now_fn()
+            if now_utc.tzinfo is None:
+                now_utc = now_utc.replace(tzinfo=UTC)
+            expiry_dt, remaining_seconds = _parse_expiry_ttl(res.data)
+
+        if not res.from_cache and expiry_dt is not None:
+            safe_ttl = max(60, remaining_seconds - safety_margin_s)
+            cache_svc = ProviderCacheService(now_fn=self._now_fn)
+            self._client._run_db_tx(  # noqa: SLF001
+                db_target,
+                lambda s: cache_svc.set_cached(
+                    s,
+                    cache_key=SAS_TOKEN_CACHE_KEY,
+                    provider="planetary_computer",
+                    payload=res.data,
+                    status_code=res.status_code,
+                    ttl_seconds=safe_ttl,
+                    metadata_json={"method": "GET"},
+                    now=res.fetched_at,
+                    commit=True,
+                ),
+            )
+
         token = res.data.get("token")
         return str(token).strip() if isinstance(token, str) else ""
 
@@ -229,13 +280,19 @@ class PlanetaryComputerProvider:
         self,
         db_target: Session | sessionmaker[Session],
         item: StacSceneCandidate,
+        *,
+        force_refresh_sas: bool = False,
     ) -> SignedBandAssets:
         """Attach SAS tokens to remote Azure asset hrefs while keeping local paths untouched."""
         has_remote_href = any(
             str(asset.get("href", "")).startswith(("http://", "https://"))
             for asset in item.raw_assets.values()
         )
-        token = self.get_sas_token(db_target) if has_remote_href else ""
+        token = (
+            self.get_sas_token(db_target, force_refresh=force_refresh_sas)
+            if has_remote_href
+            else ""
+        )
 
         band_hrefs: dict[str, str] = {}
         band_raster_meta: dict[str, tuple[float | None, float | None]] = {}

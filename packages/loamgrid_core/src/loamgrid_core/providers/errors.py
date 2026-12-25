@@ -9,7 +9,7 @@ _URL_QUERY_RE = re.compile(r"(https?://[^\s?]+)\?[^\s\"'<>)\]]+", re.IGNORECASE)
 _RELATIVE_QUERY_RE = re.compile(r"([A-Za-z0-9_./~-]+)\?[^\s\"'<>)\]]+")
 _BEARER_RE = re.compile(r"\bBearer\s+[A-Za-z0-9._\-+/=]+", re.IGNORECASE)
 _SECRET_PARAM_RE = re.compile(
-    r"\b(api[_-]?key|token|secret|password|auth)\s*[:=]\s*[^\s,;\"']+",
+    r"\b(api[_-]?key|token|secret|password|auth|sig|se|skoid|sktid|skt|ske|sks|skv|sr|sp|sv|st|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)\s*[:=]\s*[^\s,;\"'&]+",
     re.IGNORECASE,
 )
 

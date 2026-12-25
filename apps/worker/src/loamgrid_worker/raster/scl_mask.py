@@ -53,23 +53,39 @@ def scale_s2_reflectance(
 ) -> npt.NDArray[np.float32]:
     """Convert Sentinel-2 L2A DN integers into surface reflectance in [0.0, 1.0].
 
-    Applies STAC `raster:bands` scale/offset when provided; otherwise applies
-    ESA Processing Baseline 04.00+ (-1000 DN offset / 10000) when baseline >= 4.0,
-    or DN / 10000 for pre-04.00 scenes. DN == 0 is treated as NoData (np.nan).
+    Handles all 4 real-world Sentinel-2 STAC metadata shapes:
+    1. STAC `raster:bands` provides reflectance-space `offset` (e.g. -0.1) & `scale` (0.0001):
+       reflectance = DN * scale + offset
+    2. STAC `raster:bands` provides DN-space `offset` (e.g. -1000) & `scale` (0.0001):
+       reflectance = (DN + offset) * scale
+    3. STAC omits `offset` on PB >= 04.00:
+       reflectance = (DN - 1000.0) * scale
+    4. Legacy pre-PB 04.00 scenes:
+       reflectance = DN * scale (no -1000 subtraction)
+
+    DN == 0 is always masked as np.nan BEFORE offset subtraction.
     """
     arr = np.asarray(raw_dn, dtype=np.float32)
-    nodata_mask = np.isnan(arr) | (arr == 0.0)
+    nodata_mask = np.isnan(arr) | (arr == np.float32(0.0))
+    arr_valid = np.where(nodata_mask, np.float32(np.nan), arr)
 
-    if band_scale is not None and band_offset is not None:
-        scaled = arr * np.float32(band_scale) + np.float32(band_offset)
-    elif band_scale is not None:
-        scaled = arr * np.float32(band_scale)
+    effective_scale = (
+        np.float32(band_scale) if band_scale is not None else np.float32(0.0001)
+    )
+
+    if band_offset is not None:
+        if abs(band_offset) > 1.0:
+            # DN-space offset (e.g., -1000.0 before multiplying by 0.0001)
+            scaled = (arr_valid + np.float32(band_offset)) * effective_scale
+        else:
+            # Reflectance-space offset (e.g., -0.1 added after multiplying by 0.0001)
+            scaled = arr_valid * effective_scale + np.float32(band_offset)
     else:
         baseline_ver = parse_processing_baseline_version(processing_baseline)
         if baseline_ver is not None and baseline_ver >= 4.0:
-            scaled = (arr - np.float32(1000.0)) / np.float32(10000.0)
+            scaled = (arr_valid - np.float32(1000.0)) * effective_scale
         else:
-            scaled = arr / np.float32(10000.0)
+            scaled = arr_valid * effective_scale
 
     scaled = np.clip(scaled, np.float32(0.0), np.float32(1.0))
     scaled = np.where(nodata_mask, np.float32(np.nan), scaled)

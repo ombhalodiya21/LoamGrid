@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import struct
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -35,7 +36,6 @@ from loamgrid_worker.providers.planetary_computer import (
 from loamgrid_worker.raster import (
     SCL_EXCLUDED_CLASSES,
     SCL_MASK_VERSION,
-    EncodedRasterAsset,
     ProcessedSceneResult,
     encode_masked_cog_bytes,
     encode_overlay_webp_bytes,
@@ -46,6 +46,49 @@ if TYPE_CHECKING:
     from loamgrid_worker.runner import WorkerContext
 
 logger = logging.getLogger(__name__)
+
+
+class _SceneStorageQuotaExceeded(Exception):
+    """Internal control-flow signal when a scene would exceed farm max_storage_mb."""
+
+
+@dataclass(frozen=True, slots=True)
+class _UploadedAssetMeta:
+    """Lightweight metadata for an already-uploaded raster asset (bytes released)."""
+
+    index_code: str
+    asset_kind: RasterAssetKind
+    object_key: str
+    mime_type: str
+    byte_size: int
+    sha256_checksum: str
+    crs_epsg: int
+    native_resolution_m: int
+    output_resolution_m: int
+    resampling_method: str
+    bounds_wgs84: list[float]
+    width_px: int
+    height_px: int
+    nodata_value: float | None
+    color_ramp_version: str | None
+
+
+def _rollback_uploaded_keys(storage_adapter: Any, keys: list[str]) -> None:
+    """Best-effort deletion of S3 keys uploaded during an aborted scene."""
+    for key in reversed(keys):
+        try:
+            storage_adapter.delete_object(key)
+        except Exception as cleanup_exc:  # noqa: BLE001
+            logger.warning(
+                "Best-effort S3 rollback failed for key %s (%s)",
+                key,
+                type(cleanup_exc).__name__,
+            )
+
+
+def _is_sas_forbidden_error(exc: BaseException) -> bool:
+    msg = str(exc).lower()
+    return "403" in msg or "forbidden" in msg or "authenticationfailed" in msg
 
 
 def _decode_wkb_polygon_geojson(raw: bytes) -> dict[str, Any] | None:
@@ -119,7 +162,7 @@ def _upsert_scene_and_outputs(
     min_valid_fraction: float,
     retrieved_at: datetime,
     is_stale_cache: bool,
-    encoded_assets: list[tuple[str, RasterAssetKind, str, EncodedRasterAsset]],
+    uploaded_assets: list[_UploadedAssetMeta],
 ) -> uuid.UUID:
     dialect_name = session.bind.dialect.name if session.bind is not None else "postgresql"
     insert_fn = sqlite_insert if dialect_name == "sqlite" else pg_insert
@@ -243,29 +286,28 @@ def _upsert_scene_and_outputs(
         )
 
     asset_rows: list[dict[str, Any]] = []
-    for index_code, asset_kind, object_key, encoded in encoded_assets:
-        summary_spec = processed.indices[index_code]  # type: ignore[index]
+    for asset_meta in uploaded_assets:
         asset_rows.append(
             {
                 "id": uuid.uuid4(),
                 "scene_id": scene.id,
                 "parcel_id": parcel_id,
                 "farm_id": farm_id,
-                "index_code": SpectralIndexCode(index_code),
-                "asset_kind": asset_kind,
-                "object_key": object_key,
-                "mime_type": encoded.mime_type,
-                "byte_size": encoded.byte_size,
-                "sha256_checksum": encoded.sha256_checksum,
-                "crs_epsg": encoded.crs_epsg,
-                "native_resolution_m": summary_spec.native_resolution_m,
-                "output_resolution_m": 10,
-                "resampling_method": summary_spec.resampling_method,
-                "bounds_wgs84": encoded.bounds_wgs84,
-                "width_px": encoded.width_px,
-                "height_px": encoded.height_px,
-                "nodata_value": encoded.nodata_value,
-                "color_ramp_version": encoded.color_ramp_version,
+                "index_code": SpectralIndexCode(asset_meta.index_code),
+                "asset_kind": asset_meta.asset_kind,
+                "object_key": asset_meta.object_key,
+                "mime_type": asset_meta.mime_type,
+                "byte_size": asset_meta.byte_size,
+                "sha256_checksum": asset_meta.sha256_checksum,
+                "crs_epsg": asset_meta.crs_epsg,
+                "native_resolution_m": asset_meta.native_resolution_m,
+                "output_resolution_m": asset_meta.output_resolution_m,
+                "resampling_method": asset_meta.resampling_method,
+                "bounds_wgs84": asset_meta.bounds_wgs84,
+                "width_px": asset_meta.width_px,
+                "height_px": asset_meta.height_px,
+                "nodata_value": asset_meta.nodata_value,
+                "color_ramp_version": asset_meta.color_ramp_version,
                 "created_at": now_utc,
                 "updated_at": now_utc,
             }
@@ -401,6 +443,15 @@ def handle_enrichment_satellite_discovery(
             .scalars()
             .all()
         )
+        existing_bytes_rows = session.execute(
+            select(SatelliteScene.stac_item_id, func.coalesce(func.sum(RasterAsset.byte_size), 0))
+            .outerjoin(RasterAsset, RasterAsset.scene_id == SatelliteScene.id)
+            .where(SatelliteScene.parcel_id == parcel_uuid)
+            .group_by(SatelliteScene.stac_item_id)
+        ).all()
+        existing_bytes_by_item: dict[str, int] = {
+            str(item_id): int(total_b or 0) for item_id, total_b in existing_bytes_rows
+        }
 
         quota_row = session.execute(
             select(FarmQuota).where(FarmQuota.farm_id == farm_id)
@@ -454,16 +505,148 @@ def handle_enrichment_satellite_discovery(
             progress = 35 + int(((idx + 1) / max(1, total_items)) * 55)
             ctx.update_progress(job.id, progress_pct=progress, stage_label="processing_scenes")
 
+            effective_farm_bytes = max(
+                0,
+                current_farm_bytes - existing_bytes_by_item.get(candidate.stac_item_id, 0),
+            )
+            uploaded_object_keys: list[str] = []
+            uploaded_assets: list[_UploadedAssetMeta] = []
+            scene_bytes = 0
+
+            def _upload_index(
+                summary: Any,
+                crs: Any,
+                transform: Any,
+                *,
+                _item_id: str = candidate.stac_item_id,
+                _base_bytes: int = effective_farm_bytes,
+                _uploaded_keys: list[str] = uploaded_object_keys,
+                _uploaded_assets: list[_UploadedAssetMeta] = uploaded_assets,
+            ) -> None:
+                nonlocal scene_bytes
+                code = summary.index_code
+
+                cog_key = f"satellite/{farm_id}/{parcel_uuid}/{_item_id}/{code}.tif"
+                cog_asset = encode_masked_cog_bytes(
+                    summary.array,
+                    transform=transform,
+                    crs=crs,
+                    index_code=code,
+                )
+                if (_base_bytes + scene_bytes + cog_asset.byte_size) > max_storage_bytes:
+                    del cog_asset
+                    raise _SceneStorageQuotaExceeded()
+                ctx.storage_adapter.put_bytes(
+                    cog_key,
+                    cog_asset.content,
+                    content_type=cog_asset.mime_type,
+                )
+                _uploaded_keys.append(cog_key)
+                scene_bytes += cog_asset.byte_size
+                _uploaded_assets.append(
+                    _UploadedAssetMeta(
+                        index_code=code,
+                        asset_kind=RasterAssetKind.COG_FLOAT32,
+                        object_key=cog_key,
+                        mime_type=cog_asset.mime_type,
+                        byte_size=cog_asset.byte_size,
+                        sha256_checksum=cog_asset.sha256_checksum,
+                        crs_epsg=cog_asset.crs_epsg,
+                        native_resolution_m=summary.native_resolution_m,
+                        output_resolution_m=summary.output_resolution_m,
+                        resampling_method=summary.resampling_method,
+                        bounds_wgs84=cog_asset.bounds_wgs84,
+                        width_px=cog_asset.width_px,
+                        height_px=cog_asset.height_px,
+                        nodata_value=cog_asset.nodata_value,
+                        color_ramp_version=cog_asset.color_ramp_version,
+                    )
+                )
+                del cog_asset
+
+                webp_key = f"satellite/{farm_id}/{parcel_uuid}/{_item_id}/{code}_overlay.webp"
+                webp_asset = encode_overlay_webp_bytes(
+                    summary.array,
+                    src_transform=transform,
+                    src_crs=crs,
+                    index_code=code,
+                )
+                if (_base_bytes + scene_bytes + webp_asset.byte_size) > max_storage_bytes:
+                    del webp_asset
+                    raise _SceneStorageQuotaExceeded()
+                ctx.storage_adapter.put_bytes(
+                    webp_key,
+                    webp_asset.content,
+                    content_type=webp_asset.mime_type,
+                )
+                _uploaded_keys.append(webp_key)
+                scene_bytes += webp_asset.byte_size
+                _uploaded_assets.append(
+                    _UploadedAssetMeta(
+                        index_code=code,
+                        asset_kind=RasterAssetKind.OVERLAY_WEBP,
+                        object_key=webp_key,
+                        mime_type=webp_asset.mime_type,
+                        byte_size=webp_asset.byte_size,
+                        sha256_checksum=webp_asset.sha256_checksum,
+                        crs_epsg=webp_asset.crs_epsg,
+                        native_resolution_m=summary.native_resolution_m,
+                        output_resolution_m=summary.output_resolution_m,
+                        resampling_method=summary.resampling_method,
+                        bounds_wgs84=webp_asset.bounds_wgs84,
+                        width_px=webp_asset.width_px,
+                        height_px=webp_asset.height_px,
+                        nodata_value=webp_asset.nodata_value,
+                        color_ramp_version=webp_asset.color_ramp_version,
+                    )
+                )
+                del webp_asset
+
             try:
                 signed = provider.sign_asset_hrefs(ctx.session_factory, candidate)
-                processed = process_sentinel2_scene(
-                    parcel_geojson,
-                    signed.band_hrefs,
-                    processing_baseline=candidate.processing_baseline,
-                    band_raster_meta=signed.band_raster_meta,
-                    min_valid_fraction=min_valid_fraction,
+                try:
+                    processed = process_sentinel2_scene(
+                        parcel_geojson,
+                        signed.band_hrefs,
+                        processing_baseline=candidate.processing_baseline,
+                        band_raster_meta=signed.band_raster_meta,
+                        min_valid_fraction=min_valid_fraction,
+                        on_index_ready=_upload_index,
+                    )
+                except _SceneStorageQuotaExceeded:
+                    raise
+                except Exception as exc:
+                    if not uploaded_object_keys and _is_sas_forbidden_error(exc):
+                        signed = provider.sign_asset_hrefs(
+                            ctx.session_factory,
+                            candidate,
+                            force_refresh_sas=True,
+                        )
+                        processed = process_sentinel2_scene(
+                            parcel_geojson,
+                            signed.band_hrefs,
+                            processing_baseline=candidate.processing_baseline,
+                            band_raster_meta=signed.band_raster_meta,
+                            min_valid_fraction=min_valid_fraction,
+                            on_index_ready=_upload_index,
+                        )
+                    else:
+                        raise
+            except _SceneStorageQuotaExceeded:
+                _rollback_uploaded_keys(ctx.storage_adapter, uploaded_object_keys)
+                storage_quota_reached = True
+                logger.info(
+                    "Farm %s reached max_storage_mb (%s MB); halting further raster uploads cleanly.",
+                    farm_id,
+                    max_storage_mb,
                 )
-            except Exception as exc:  # noqa: BLE001
+                break
+            except Exception as exc:
+                if uploaded_object_keys:
+                    # Mid-scene encode or S3 upload failed after partial uploads: roll back S3 keys
+                    # and propagate the original exception without masking it.
+                    _rollback_uploaded_keys(ctx.storage_adapter, uploaded_object_keys)
+                    raise
                 logger.warning(
                     "Failed processing Sentinel-2 scene %s for parcel %s: %s",
                     candidate.stac_item_id,
@@ -486,6 +669,8 @@ def handle_enrichment_satellite_discovery(
                 continue
 
             if processed.status == "unavailable_cloudy":
+                if uploaded_object_keys:
+                    _rollback_uploaded_keys(ctx.storage_adapter, uploaded_object_keys)
                 with ctx.session_factory() as session:
                     _upsert_scene_and_outputs(
                         session,
@@ -496,67 +681,32 @@ def handle_enrichment_satellite_discovery(
                         min_valid_fraction=min_valid_fraction,
                         retrieved_at=search_bundle.retrieved_at,
                         is_stale_cache=search_bundle.is_stale_cache,
-                        encoded_assets=[],
+                        uploaded_assets=[],
                     )
                     session.commit()
                 scenes_unavailable_cloudy += 1
                 continue
 
-            assert processed.transform is not None and processed.crs is not None
-            encoded_assets: list[tuple[str, RasterAssetKind, str, EncodedRasterAsset]] = []
-            for code, summary in processed.indices.items():
-                cog_key = f"satellite/{farm_id}/{parcel_uuid}/{candidate.stac_item_id}/{code}.tif"
-                cog_asset = encode_masked_cog_bytes(
-                    summary.array,
-                    transform=processed.transform,
-                    crs=processed.crs,
-                    index_code=code,
-                )
-                encoded_assets.append((code, RasterAssetKind.COG_FLOAT32, cog_key, cog_asset))
+            try:
+                with ctx.session_factory() as session:
+                    _upsert_scene_and_outputs(
+                        session,
+                        parcel_id=parcel_uuid,
+                        farm_id=farm_id,
+                        candidate=candidate,
+                        processed=processed,
+                        min_valid_fraction=min_valid_fraction,
+                        retrieved_at=search_bundle.retrieved_at,
+                        is_stale_cache=search_bundle.is_stale_cache,
+                        uploaded_assets=uploaded_assets,
+                    )
+                    session.commit()
+            except Exception:
+                _rollback_uploaded_keys(ctx.storage_adapter, uploaded_object_keys)
+                raise
 
-                webp_key = (
-                    f"satellite/{farm_id}/{parcel_uuid}/{candidate.stac_item_id}/{code}_overlay.webp"
-                )
-                webp_asset = encode_overlay_webp_bytes(
-                    summary.array,
-                    src_transform=processed.transform,
-                    src_crs=processed.crs,
-                    index_code=code,
-                )
-                encoded_assets.append((code, RasterAssetKind.OVERLAY_WEBP, webp_key, webp_asset))
-
-            scene_bytes = sum(item[3].byte_size for item in encoded_assets)
-            if (current_farm_bytes + scene_bytes) > max_storage_bytes:
-                storage_quota_reached = True
-                logger.info(
-                    "Farm %s reached max_storage_mb (%s MB); halting further raster uploads cleanly.",
-                    farm_id,
-                    max_storage_mb,
-                )
-                break
-
-            for _, _, object_key, encoded in encoded_assets:
-                ctx.storage_adapter.put_bytes(
-                    object_key,
-                    encoded.content,
-                    content_type=encoded.mime_type,
-                )
-
-            with ctx.session_factory() as session:
-                _upsert_scene_and_outputs(
-                    session,
-                    parcel_id=parcel_uuid,
-                    farm_id=farm_id,
-                    candidate=candidate,
-                    processed=processed,
-                    min_valid_fraction=min_valid_fraction,
-                    retrieved_at=search_bundle.retrieved_at,
-                    is_stale_cache=search_bundle.is_stale_cache,
-                    encoded_assets=encoded_assets,
-                )
-                session.commit()
-
-            current_farm_bytes += scene_bytes
+            current_farm_bytes = effective_farm_bytes + scene_bytes
+            existing_bytes_by_item[candidate.stac_item_id] = scene_bytes
             bytes_uploaded += scene_bytes
             scenes_ready += 1
 
