@@ -19,9 +19,6 @@ jobs:
     name: Build & Deploy OpenNext Web App
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: apps/web
     steps:
       - name: Check Cloudflare secret configuration
         id: config
@@ -55,10 +52,12 @@ jobs:
 
       - name: Install web dependencies
         if: steps.config.outputs.configured == 'true'
+        working-directory: apps/web
         run: npm ci
 
       - name: Build OpenNext Cloudflare bundle
         if: steps.config.outputs.configured == 'true'
+        working-directory: apps/web
         env:
           NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
           NEXT_PUBLIC_VECTOR_STYLE_URL: ${{ vars.NEXT_PUBLIC_VECTOR_STYLE_URL }}
@@ -68,6 +67,7 @@ jobs:
 
       - name: Deploy to Cloudflare Workers
         if: steps.config.outputs.configured == 'true'
+        working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
