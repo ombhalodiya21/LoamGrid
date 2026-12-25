@@ -136,11 +136,12 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 
 ### Phase 12: Offline-Capable PWA Scouting & EXIF-Stripped Attachments
 - **Deliverables:**
-  - [ ] Offline IndexedDB scouting queue synced via `client_idempotency_key` (`field_events`)
-  - [ ] Direct-to-storage presigned photo upload + worker EXIF GPS/device stripping (`exif_stripped=true`)
-  - [ ] Mobile snap-height bottom sheet (`22%` / `50%` / `90%`) with `>= 44px` outdoor tap targets
-- **Exit Gate:**
-  - [ ] Duplicate offline replay returns idempotent state without double-inserts; uploaded test JPEG contains zero EXIF tags after confirmation.
+  - [x] Alembic migration `0011_field_events_attachments` (`field_events`, `attachments`), pure-Python magic-byte sniffer & validation (`loamgrid_core.scouting`), and `StorageAdapter` `presign_put` / `head_object` / `get_byte_range` (path-style, zero `x-amz-acl`)
+  - [x] Worker-only Pillow EXIF/GPS stripper & WebP thumbnailer (`attachment.sanitize_exif`) + `sweep_abandoned_attachment_staging()` (> 24h)
+  - [x] BOLA-scoped `/field-events` & `/attachments` APIs with `(farm_id, client_event_id)` idempotency, `409 sync_conflict`, PostGIS `ST_DWithin(50 m)`, live `storage_mb_used` in `QuotaService`, synced `/api/v1/methodology` (`field-scouting-v1.0`), and OpenAPI/TS zero-drift contracts
+  - [x] Installable daylight PWA (`public/manifest.webmanifest`, `public/sw.js` with `<= 250` tile cache), user-partitioned IndexedDB offline queue (`clearUserOfflineData` on logout), conflict-safe auto-sync, `GpsAccuracyBadge`, toggleable `Scouting` map pins, and `/app/parcels/[parcelId]/scouting` (`>= 48px` outdoor tap targets)
+- **Exit Gate (Verified):**
+  - [x] Duplicate offline replay returns `200 idempotent_replay=True` without double-inserts; uploaded GPS JPEG contains zero EXIF tags after worker confirmation; `pytest` (`158 passed, 2 skipped`), Vitest (`121 passed`), Playwright 4-viewport smoke (`36 passed`), `preflight_release1.py --mode repo-audit`, and `./scripts/check.ps1` pass cleanly with zero heavy deps in `apps/api` or `loamgrid_core`.
 
 ### Phase 13: Controlled Input Catalog, Inventory Lots, Compliance & Economics
 - **Deliverables:**

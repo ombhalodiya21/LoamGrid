@@ -107,6 +107,15 @@ class InMemoryStorageAdapter(StorageAdapter):
     def get_bytes(self, key: str) -> bytes:
         return self.objects[key][0]
 
+    def head_object(self, key: str) -> dict[str, object] | None:
+        item = self.objects.get(key)
+        if item is None:
+            return None
+        return {"content_length": len(item[0]), "content_type": item[1], "etag": "mem"}
+
+    def get_byte_range(self, key: str, num_bytes: int = 32) -> bytes:
+        return self.objects[key][0][:num_bytes]
+
     def delete_object(self, key: str) -> None:
         self.objects.pop(key, None)
 
@@ -121,8 +130,10 @@ class InMemoryStorageAdapter(StorageAdapter):
         self,
         key: str,
         content_type: str = "application/octet-stream",
+        max_bytes: int | None = None,
         expires_in: int = 300,
     ) -> str:
+        _ = max_bytes
         return f"http://localhost:8333/{key}?exp={expires_in}&ct={content_type}"
 
     def presign_get(

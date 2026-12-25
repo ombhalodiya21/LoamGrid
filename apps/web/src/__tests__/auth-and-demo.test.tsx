@@ -1013,4 +1013,54 @@ describe("Phase 4 Auth, Open-Redirect, Public Demo & Profile", () => {
     expect(await screen.findByText("Profile preferences updated")).toBeInTheDocument();
     expect(document.cookie).toContain("loamgrid_locale=en");
   });
+
+  it("preserves offline user identity on network refresh error while offline, and clears it on 401", async () => {
+    mockPathname = "/app/parcels/p1/scouting";
+    setSessionHintCookie(true);
+    window.localStorage.setItem(
+      "loamgrid_offline_user_hint",
+      JSON.stringify({
+        id: "00000000-0000-0000-0000-000000000009",
+        email: "scout@example.org",
+        display_name: "Field Scout",
+        email_verified_at: "2026-12-20T00:00:00Z",
+        preferred_units: "metric",
+        currency_code: "USD",
+        locale: "en",
+        created_at: "2026-12-20T00:00:00Z",
+      }),
+    );
+
+    const onLineSpy = vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+
+    function Probe() {
+      const { status, user, accessToken } = useAuth();
+      return (
+        <div data-testid="offline-auth-probe">
+          {`${status}:${user?.email ?? "none"}:${accessToken ?? "null"}`}
+        </div>
+      );
+    }
+
+    const { unmount } = renderApp(<Probe />);
+    expect(
+      await screen.findByText("authenticated:scout@example.org:null"),
+    ).toBeInTheDocument();
+    expect(window.localStorage.getItem("loamgrid_offline_user_hint")).not.toBeNull();
+    unmount();
+
+    onLineSpy.mockRestore();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { code: "unauthenticated", message: "Revoked", request_id: "r1", details: {} },
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    renderApp(<Probe />);
+    expect(await screen.findByText("unauthenticated:none:null")).toBeInTheDocument();
+    expect(window.localStorage.getItem("loamgrid_offline_user_hint")).toBeNull();
+  });
 });

@@ -1516,6 +1516,56 @@ for (const vp of VIEWPORTS) {
           }),
         });
       });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/field-events*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              items: [
+                {
+                  id: "99999999-9999-4999-8999-999999999999",
+                  farm_id: smokeFarmId,
+                  parcel_id: smokeParcelId,
+                  season_id: null,
+                  client_event_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                  version: 1,
+                  category: "scouting",
+                  severity: "moderate",
+                  title: "Smoke Field Rust Check",
+                  notes: "Verified at headland.",
+                  tags: ["rust"],
+                  longitude: -93.625,
+                  latitude: 41.587,
+                  within_parcel_boundary: true,
+                  gps_accuracy_m: 7,
+                  location_source: "gps_live",
+                  observed_at: "2026-12-25T09:00:00Z",
+                  synced_at: "2026-12-25T09:00:01Z",
+                  created_by_user_id: smokeUserId,
+                  updated_by_user_id: smokeUserId,
+                  attachments: [],
+                  created_at: "2026-12-25T09:00:01Z",
+                  updated_at: "2026-12-25T09:00:01Z",
+                },
+              ],
+              total: 1,
+              limit: 100,
+              offset: 0,
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              data_kind: "observed",
+              epistemic_badge: "MEASURED",
+              source_name: "LoamGrid Field Scouting Log",
+              method_version: "field-scouting-v1.0",
+              spatial_resolution_m: null,
+              resampling_method: null,
+            },
+          }),
+        });
+      });
       await page.route("**/api/v1/ws/ticket", async (route) => {
         await route.fulfill({
           status: 200,
@@ -1681,6 +1731,27 @@ for (const vp of VIEWPORTS) {
       }
       await assertZeroHorizontalOverflow(page, `/app/research @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/research @ ${vp.name}`);
+
+      await page.goto(`/app/parcels/${smokeParcelId}/scouting`, { waitUntil: "load" });
+      await expect(
+        page.getByRole("heading", { name: /Smoke North Block · Field Scouting/i }).filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(
+        page.getByTestId("offline-status-banner").filter({ visible: true }).first(),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Smoke Field Rust Check").filter({ visible: true }).first(),
+      ).toBeVisible();
+      await expect(
+        page.getByText("±7 m · High GPS").filter({ visible: true }).first(),
+      ).toBeVisible();
+      const submitBtnBox = await page
+        .getByRole("button", { name: "Save field note" })
+        .boundingBox();
+      expect(submitBtnBox).not.toBeNull();
+      expect(submitBtnBox!.height).toBeGreaterThanOrEqual(48);
+      await assertZeroHorizontalOverflow(page, `/app/parcels/[id]/scouting @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/parcels/[id]/scouting @ ${vp.name}`);
 
       guard.assertClean();
     });

@@ -105,6 +105,19 @@ def _run_maintenance_safely(runner: JobRunner) -> None:
     except Exception as exc:  # noqa: BLE001
         logger.warning("Orphaned export object sweep skipped due to %s", type(exc).__name__)
 
+    try:
+        att_swept = runner.sweep_abandoned_attachment_staging()
+        if att_swept.expired_pending_rows > 0 or att_swept.deleted_objects > 0:
+            logger.info(
+                "Swept abandoned staging attachments "
+                "(expired_rows=%s, scanned=%s, deleted=%s)",
+                att_swept.expired_pending_rows,
+                att_swept.scanned_objects,
+                att_swept.deleted_objects,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Abandoned attachment staging sweep skipped due to %s", type(exc).__name__)
+
 
 def run_poll(interval: float) -> int:
     """Continuously poll PostgreSQL jobs until SIGTERM or SIGINT."""

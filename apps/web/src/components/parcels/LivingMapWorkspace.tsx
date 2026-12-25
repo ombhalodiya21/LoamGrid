@@ -20,6 +20,7 @@ import {
   type FarmFeatureSummary,
   type FarmQuotaStatusResponse,
   type FarmSummary,
+  type FieldEventItem,
   type ParcelDetailResponse,
   type ParcelSummary,
   type SatelliteSceneDetailResponse,
@@ -303,6 +304,10 @@ function LivingMapWorkspaceInner({
     parcelId: string;
     items: SoilSampleItem[];
   } | null>(null);
+  const [scoutingEventsState, setScoutingEventsState] = React.useState<{
+    parcelId: string;
+    items: FieldEventItem[];
+  } | null>(null);
   const [satelliteScenesState, setSatelliteScenesState] = React.useState<{
     parcelId: string;
     items: SatelliteSceneItem[];
@@ -480,6 +485,19 @@ function LivingMapWorkspaceInner({
     }
   }, []);
 
+  const loadScoutingEvents = React.useCallback(async (parcelId: string) => {
+    try {
+      const res = await apiClient.GET("/api/v1/parcels/{parcel_id}/field-events", {
+        params: { path: { parcel_id: parcelId }, query: { limit: 100, offset: 0 } },
+      });
+      if (res.data?.data?.items) {
+        setScoutingEventsState({ parcelId, items: res.data.data.items });
+      }
+    } catch {
+      // Non-blocking background scouting pin sync.
+    }
+  }, []);
+
   React.useEffect(() => {
     if (!selectedParcelId) return;
     let cancelled = false;
@@ -500,6 +518,19 @@ function LivingMapWorkspaceInner({
       .then((res) => {
         if (!cancelled && res.data?.data?.items) {
           setSoilSamplesState({
+            parcelId: selectedParcelId,
+            items: res.data.data.items,
+          });
+        }
+      })
+      .catch(() => null);
+    void apiClient
+      .GET("/api/v1/parcels/{parcel_id}/field-events", {
+        params: { path: { parcel_id: selectedParcelId }, query: { limit: 100, offset: 0 } },
+      })
+      .then((res) => {
+        if (!cancelled && res.data?.data?.items) {
+          setScoutingEventsState({
             parcelId: selectedParcelId,
             items: res.data.data.items,
           });
@@ -547,6 +578,11 @@ function LivingMapWorkspaceInner({
   const selectedParcelSoilSamples =
     selectedParcelId && soilSamplesState?.parcelId === selectedParcelId
       ? soilSamplesState.items
+      : [];
+
+  const selectedParcelScoutingEvents =
+    selectedParcelId && scoutingEventsState?.parcelId === selectedParcelId
+      ? scoutingEventsState.items
       : [];
 
   const satelliteScenes = React.useMemo(
@@ -958,6 +994,7 @@ function LivingMapWorkspaceInner({
                 features={features}
                 soilSamples={selectedParcelSoilSamples}
                 devices={devices}
+                scoutingEvents={selectedParcelScoutingEvents}
                 spectralOverlay={activeSpectralOverlay}
                 spectralControls={
                   selectedParcel && satelliteScenes.length > 0 && drawMode === "idle" ? (
@@ -1041,6 +1078,11 @@ function LivingMapWorkspaceInner({
                   onDevicesChanged={() => {
                     if (resolvedFarmId) {
                       void loadDevices(resolvedFarmId);
+                    }
+                  }}
+                  onFieldEventsChanged={() => {
+                    if (selectedParcel) {
+                      void loadScoutingEvents(selectedParcel.id);
                     }
                   }}
                   selectedSceneId={selectedScene?.id ?? null}
@@ -1139,6 +1181,11 @@ function LivingMapWorkspaceInner({
                     onDevicesChanged={() => {
                       if (resolvedFarmId) {
                         void loadDevices(resolvedFarmId);
+                      }
+                    }}
+                    onFieldEventsChanged={() => {
+                      if (selectedParcel) {
+                        void loadScoutingEvents(selectedParcel.id);
                       }
                     }}
                     selectedSceneId={selectedScene?.id ?? null}

@@ -16,6 +16,7 @@ from loamgrid_api.errors import AppError
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm, FarmMembership
 from loamgrid_core.models.parcels import FarmFeature, Parcel, Season
+from loamgrid_core.models.scouting import Attachment, FieldEvent
 from loamgrid_core.models.soil import SoilSample
 
 
@@ -55,6 +56,29 @@ class AuthorizedSoilSampleContext:
     """Verified physical soil sample, parent parcel, farm, active membership, and user."""
 
     sample: SoilSample
+    parcel: Parcel
+    farm: Farm
+    membership: FarmMembership
+    user: User
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizedFieldEventContext:
+    """Verified field scouting event, parent parcel, farm, active membership, and user."""
+
+    event: FieldEvent
+    parcel: Parcel
+    farm: Farm
+    membership: FarmMembership
+    user: User
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizedAttachmentContext:
+    """Verified scouting attachment, parent event, parcel, farm, membership, and user."""
+
+    attachment: Attachment
+    event: FieldEvent
     parcel: Parcel
     farm: Farm
     membership: FarmMembership
@@ -156,6 +180,66 @@ def require_soil_sample_permission(
         farm, membership = authorize_farm_access(session, user.id, parcel.farm_id, permission)
         return AuthorizedSoilSampleContext(
             sample=sample,
+            parcel=parcel,
+            farm=farm,
+            membership=membership,
+            user=user,
+        )
+
+    return _dependency
+
+
+def require_field_event_permission(
+    permission: FarmPermission,
+) -> Callable[..., AuthorizedFieldEventContext]:
+    """Resolve field event & parent parcel, verify non-archived, and enforce BOLA."""
+
+    def _dependency(
+        event_id: uuid.UUID,
+        user: User = Depends(require_verified_user),
+        session: Session = Depends(get_db_session),
+    ) -> AuthorizedFieldEventContext:
+        event_row = session.get(FieldEvent, event_id)
+        if event_row is None or event_row.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Field event not found.")
+        parcel = session.get(Parcel, event_row.parcel_id)
+        if parcel is None or parcel.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Parcel not found.")
+        farm, membership = authorize_farm_access(session, user.id, parcel.farm_id, permission)
+        return AuthorizedFieldEventContext(
+            event=event_row,
+            parcel=parcel,
+            farm=farm,
+            membership=membership,
+            user=user,
+        )
+
+    return _dependency
+
+
+def require_attachment_permission(
+    permission: FarmPermission,
+) -> Callable[..., AuthorizedAttachmentContext]:
+    """Resolve attachment, parent event & parcel, verify non-archived, and enforce BOLA."""
+
+    def _dependency(
+        attachment_id: uuid.UUID,
+        user: User = Depends(require_verified_user),
+        session: Session = Depends(get_db_session),
+    ) -> AuthorizedAttachmentContext:
+        att = session.get(Attachment, attachment_id)
+        if att is None or att.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Attachment not found.")
+        event_row = session.get(FieldEvent, att.field_event_id)
+        if event_row is None or event_row.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Field event not found.")
+        parcel = session.get(Parcel, event_row.parcel_id)
+        if parcel is None or parcel.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Parcel not found.")
+        farm, membership = authorize_farm_access(session, user.id, parcel.farm_id, permission)
+        return AuthorizedAttachmentContext(
+            attachment=att,
+            event=event_row,
             parcel=parcel,
             farm=farm,
             membership=membership,

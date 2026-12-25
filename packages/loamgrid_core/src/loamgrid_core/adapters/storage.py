@@ -88,6 +88,12 @@ class StorageAdapter(ABC):
     def get_bytes(self, key: str) -> bytes: ...
 
     @abstractmethod
+    def head_object(self, key: str) -> dict[str, Any] | None: ...
+
+    @abstractmethod
+    def get_byte_range(self, key: str, num_bytes: int = 32) -> bytes: ...
+
+    @abstractmethod
     def delete_object(self, key: str) -> None: ...
 
     @abstractmethod
@@ -98,6 +104,7 @@ class StorageAdapter(ABC):
         self,
         key: str,
         content_type: str = "application/octet-stream",
+        max_bytes: int | None = None,
         expires_in: int = 300,
     ) -> str: ...
 
@@ -220,6 +227,41 @@ class S3StorageAdapter(StorageAdapter):
         body = response["Body"]
         return bytes(body.read())
 
+    def head_object(self, key: str) -> dict[str, Any] | None:
+        """Fetch object metadata without downloading payload; return None when 404."""
+        try:
+            response = self._internal_client.head_object(Bucket=self.bucket, Key=key)
+        except ClientError as exc:
+            code = str(exc.response.get("Error", {}).get("Code", ""))
+            status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if code in {"404", "NoSuchKey", "NotFound"} or status == 404:
+                return None
+            raise
+        return {
+            "content_length": int(response.get("ContentLength") or 0),
+            "content_type": str(response.get("ContentType") or ""),
+            "etag": str(response.get("ETag") or "").strip('"'),
+        }
+
+    def get_byte_range(self, key: str, num_bytes: int = 32) -> bytes:
+        """Read only the first num_bytes of an object for lightweight header sniffing."""
+        if num_bytes <= 0:
+            return b""
+        try:
+            response = self._internal_client.get_object(
+                Bucket=self.bucket,
+                Key=key,
+                Range=f"bytes=0-{num_bytes - 1}",
+            )
+        except ClientError as exc:
+            code = str(exc.response.get("Error", {}).get("Code", ""))
+            status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if code in {"InvalidRange"} or status == 416:
+                return b""
+            raise
+        body = response["Body"]
+        return bytes(body.read())[:num_bytes]
+
     def delete_object(self, key: str) -> None:
         self._internal_client.delete_object(Bucket=self.bucket, Key=key)
 
@@ -257,8 +299,12 @@ class S3StorageAdapter(StorageAdapter):
         self,
         key: str,
         content_type: str = "application/octet-stream",
+        max_bytes: int | None = None,
         expires_in: int = 300,
     ) -> str:
+        # max_bytes is verified on finalize via head_object so browser PUTs stay header-clean
+        # without requiring Content-Length signing or unsupported x-amz-acl parameters.
+        _ = max_bytes
         return str(
             self._signing_client.generate_presigned_url(
                 ClientMethod="put_object",

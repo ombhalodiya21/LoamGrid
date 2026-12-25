@@ -89,6 +89,11 @@ class Settings(BaseSettings):
     EXPORT_MAX_UNCOMPRESSED_MB: int = Field(default=25, ge=1, le=250)
     EXPORT_MAX_ROWS_PER_DOMAIN: int = Field(default=50_000, ge=1, le=500_000)
 
+    ATTACHMENT_MAX_BYTES: int = Field(default=10_485_760, ge=1024, le=104_857_600)
+    ATTACHMENT_MAX_PER_EVENT: int = Field(default=5, ge=1, le=20)
+    ATTACHMENT_PRESIGN_PUT_TTL_SECONDS: int = Field(default=300, ge=30, le=3600)
+    ATTACHMENT_STAGING_TTL_HOURS: int = Field(default=24, ge=1, le=168)
+
     CORS_ALLOW_ORIGINS: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     @field_validator("DATABASE_URL", "DATABASE_DIRECT_URL")

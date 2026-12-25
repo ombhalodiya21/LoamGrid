@@ -13,6 +13,7 @@ from loamgrid_core.adapters.storage import StorageAdapter
 from loamgrid_core.models.exports import ExportStatus, ResearchExport
 from loamgrid_core.models.infra import ProviderCache, ProviderRateWindow
 from loamgrid_core.models.satellite import RasterAsset
+from loamgrid_core.models.scouting import Attachment, AttachmentStatus
 from loamgrid_core.models.telemetry import SensorDataKind, SensorReading
 from loamgrid_core.models.weather import WeatherGranularity, WeatherRecord
 
@@ -45,6 +46,18 @@ class ResearchExportPruneResult:
 
     expired_count: int
     deleted_objects: int
+
+
+@dataclass(frozen=True, slots=True)
+class AttachmentStagingSweepResult:
+    """Summary counts returned by sweep_abandoned_attachment_staging."""
+
+    prefix: str
+    expired_pending_rows: int
+    scanned_objects: int
+    deleted_objects: int
+    deleted_keys: list[str] = field(default_factory=list)
+    dry_run: bool = False
 
 
 def prune_expired_provider_records(
@@ -278,6 +291,100 @@ def sweep_orphaned_export_objects(
         scanned_objects=len(stored_objects),
         referenced_objects=len(referenced_keys),
         orphan_candidates=len(orphan_keys),
+        deleted_objects=len(deleted_keys),
+        deleted_keys=deleted_keys,
+        dry_run=dry_run,
+    )
+
+
+def sweep_abandoned_attachment_staging(
+    db: Session,
+    storage: StorageAdapter,
+    *,
+    max_age_hours: int = 24,
+    prefix: str = "staging/attachments/",
+    dry_run: bool = False,
+    now: datetime | None = None,
+    commit: bool = True,
+) -> AttachmentStagingSweepResult:
+    """Expire stale pending_upload attachment rows and delete abandoned staging/ S3 blobs."""
+    resolved_now = now or datetime.now(UTC)
+    if resolved_now.tzinfo is None:
+        resolved_now = resolved_now.replace(tzinfo=UTC)
+
+    cutoff = resolved_now - timedelta(hours=max(0, max_age_hours))
+
+    stale_rows = list(
+        db.execute(
+            select(Attachment).where(
+                Attachment.status == AttachmentStatus.PENDING_UPLOAD,
+                Attachment.created_at <= cutoff,
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    deleted_keys: list[str] = []
+    deleted_set: set[str] = set()
+    expired_count = 0
+
+    for row in stale_rows:
+        staging_key = row.staging_object_key
+        if not dry_run:
+            if staging_key:
+                try:
+                    storage.delete_object(staging_key)
+                    deleted_keys.append(staging_key)
+                    deleted_set.add(staging_key)
+                except Exception:  # noqa: BLE001
+                    pass
+            row.status = AttachmentStatus.REJECTED
+            row.rejection_reason = "upload_expired"
+            row.staging_object_key = None
+        expired_count += 1
+
+    if not dry_run:
+        if commit:
+            db.commit()
+        else:
+            db.flush()
+
+    active_staging_keys = set(
+        db.execute(
+            select(Attachment.staging_object_key).where(
+                Attachment.staging_object_key.is_not(None),
+                Attachment.archived_at.is_(None),
+                Attachment.status.in_(
+                    (AttachmentStatus.PENDING_UPLOAD, AttachmentStatus.PROCESSING_EXIF)
+                ),
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    stored_objects = storage.list_objects(prefix=prefix)
+    for obj in stored_objects:
+        if obj.key in active_staging_keys or obj.key in deleted_set:
+            continue
+        obj_dt = (
+            obj.last_modified.replace(tzinfo=UTC)
+            if obj.last_modified.tzinfo is None
+            else obj.last_modified.astimezone(UTC)
+        )
+        if obj_dt <= cutoff and not dry_run:
+            try:
+                storage.delete_object(obj.key)
+                deleted_keys.append(obj.key)
+                deleted_set.add(obj.key)
+            except Exception:  # noqa: BLE001
+                pass
+
+    return AttachmentStagingSweepResult(
+        prefix=prefix,
+        expired_pending_rows=expired_count,
+        scanned_objects=len(stored_objects),
         deleted_objects=len(deleted_keys),
         deleted_keys=deleted_keys,
         dry_run=dry_run,
