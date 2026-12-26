@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -330,6 +330,7 @@ def compute_water_balance_series(
     taw_source: str = "default_uncalibrated",
     as_of_date: date | None = None,
     expected_harvest_date: date | None = None,
+    irrigation_by_date: Mapping[date, float] | None = None,
 ) -> WaterBalanceSeriesResult:
     """Compute daily ET0, Kc, ETc, effective rain, net balance, and cumulative deficit."""
     active_taw_mm = taw_mm if taw_mm is not None else default_taw_mm
@@ -443,6 +444,11 @@ def compute_water_balance_series(
                     crop_preset.kc_end,
                     crop_preset.stage_days_json,
                 )
+            logged_irr_missing = (
+                round(float(irrigation_by_date.get(target_date, 0.0)), 2)
+                if irrigation_by_date is not None
+                else 0.0
+            )
             rows.append(
                 DailyWaterBalanceRow(
                     balance_date=target_date,
@@ -454,7 +460,7 @@ def compute_water_balance_series(
                     crop_stage=stage_missing,
                     precip_mm=None,
                     effective_precip_mm=None,
-                    irrigation_mm=0.0,
+                    irrigation_mm=logged_irr_missing,
                     daily_balance_mm=None,
                     cumulative_deficit_mm=None,
                     status="insufficient_inputs",
@@ -463,6 +469,12 @@ def compute_water_balance_series(
                 )
             )
             continue
+
+        day_irrigation_mm = round(
+            float(day.irrigation_mm or 0.0)
+            + (float(irrigation_by_date.get(day.local_date, 0.0)) if irrigation_by_date is not None else 0.0),
+            2,
+        )
 
         doy = day.local_date.timetuple().tm_yday
         et0_res = compute_daily_et0(
@@ -518,7 +530,7 @@ def compute_water_balance_series(
                     crop_stage=None,
                     precip_mm=day.precip_mm,
                     effective_precip_mm=p_eff,
-                    irrigation_mm=day.irrigation_mm,
+                    irrigation_mm=day_irrigation_mm,
                     daily_balance_mm=None,
                     cumulative_deficit_mm=None,
                     status="insufficient_inputs",
@@ -552,7 +564,7 @@ def compute_water_balance_series(
                     crop_stage=crop_stage,
                     precip_mm=day.precip_mm,
                     effective_precip_mm=p_eff,
-                    irrigation_mm=day.irrigation_mm,
+                    irrigation_mm=day_irrigation_mm,
                     daily_balance_mm=None,
                     cumulative_deficit_mm=None,
                     status="insufficient_inputs",
@@ -580,7 +592,7 @@ def compute_water_balance_series(
                     crop_stage=crop_stage,
                     precip_mm=day.precip_mm,
                     effective_precip_mm=p_eff,
-                    irrigation_mm=day.irrigation_mm,
+                    irrigation_mm=day_irrigation_mm,
                     daily_balance_mm=None,
                     cumulative_deficit_mm=None,
                     status="insufficient_inputs",
@@ -590,7 +602,7 @@ def compute_water_balance_series(
             )
             continue
 
-        daily_bal = round(p_eff + day.irrigation_mm - etc_mm, 3)
+        daily_bal = round(p_eff + day_irrigation_mm - etc_mm, 3)
         running_deficit_mm = min(active_taw_mm, max(0.0, running_deficit_mm - daily_bal))
         cum_def = round(running_deficit_mm, 3)
         latest_deficit = cum_def
@@ -606,7 +618,7 @@ def compute_water_balance_series(
                 crop_stage=crop_stage,
                 precip_mm=day.precip_mm,
                 effective_precip_mm=p_eff,
-                irrigation_mm=day.irrigation_mm,
+                irrigation_mm=day_irrigation_mm,
                 daily_balance_mm=daily_bal,
                 cumulative_deficit_mm=cum_def,
                 status="computed",

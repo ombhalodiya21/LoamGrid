@@ -5,7 +5,15 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, FlaskConical, LayoutGrid, Map, Settings, Users } from "lucide-react";
+import {
+  BookOpen,
+  ClipboardList,
+  FlaskConical,
+  LayoutGrid,
+  Map,
+  Settings,
+  Users,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useFarms } from "@/lib/workspace/farm-context";
 import { useMethodology } from "@/components/methodology/MethodologyDrawer";
@@ -20,7 +28,7 @@ import { cn } from "@/lib/utils";
 interface NavSlot {
   id: string;
   label: string;
-  mobileLabel: string;
+  mobileLabel?: string;
   href: string;
   active: boolean;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
@@ -33,10 +41,58 @@ export function AppLeftRail() {
   const { openMethodology, isOpen: methodologyOpen } = useMethodology();
 
   const isFarmRoute = /^\/app\/farms\/[^/]+(?:\/|$)/i.test(pathname ?? "");
+  const isOperationsRoute = /^\/app\/operations(?:\/|$)/i.test(pathname ?? "");
   const isResearchRoute = /^\/app\/research(?:\/|$)/i.test(pathname ?? "");
+  const isSettingsRoute = /^\/app\/settings(?:\/|$)/i.test(pathname ?? "");
   const mapHref = activeFarmId ? `/app/farms/${activeFarmId}` : "/app";
 
-  const navSlots: NavSlot[] = [
+  const desktopSlots: NavSlot[] = [
+    {
+      id: "overview",
+      label: t("railOverview"),
+      href: "/app",
+      active: pathname === "/app",
+      icon: LayoutGrid,
+    },
+    {
+      id: "map",
+      label: t("railMapParcels"),
+      href: mapHref,
+      active: isFarmRoute,
+      icon: Map,
+    },
+    {
+      id: "operations",
+      label: t("railOperations"),
+      href: "/app/operations",
+      active: isOperationsRoute,
+      icon: ClipboardList,
+    },
+    {
+      id: "research",
+      label: t("railResearch"),
+      href: "/app/research",
+      active: isResearchRoute,
+      icon: FlaskConical,
+    },
+    {
+      id: "members",
+      label: t("railMembersQuotas"),
+      href: "/app/settings/members",
+      active: pathname === "/app/settings/members",
+      icon: Users,
+    },
+    {
+      id: "profile",
+      label: t("railProfileUnits"),
+      href: "/app/settings/profile",
+      active: pathname === "/app/settings/profile",
+      icon: Settings,
+    },
+  ];
+
+  // Mobile keeps strictly 5 touch-safe bottom tabs (>= 44px height, zero clipping)
+  const mobileSlots: NavSlot[] = [
     {
       id: "overview",
       label: t("railOverview"),
@@ -54,6 +110,14 @@ export function AppLeftRail() {
       icon: Map,
     },
     {
+      id: "operations",
+      label: t("railOperations"),
+      mobileLabel: t("railMobileOperations"),
+      href: "/app/operations",
+      active: isOperationsRoute,
+      icon: ClipboardList,
+    },
+    {
       id: "research",
       label: t("railResearch"),
       mobileLabel: t("railMobileResearch"),
@@ -62,19 +126,11 @@ export function AppLeftRail() {
       icon: FlaskConical,
     },
     {
-      id: "members",
-      label: t("railMembersQuotas"),
-      mobileLabel: t("railMobileMembers"),
-      href: "/app/settings/members",
-      active: pathname === "/app/settings/members",
-      icon: Users,
-    },
-    {
-      id: "profile",
+      id: "settings",
       label: t("railProfileUnits"),
-      mobileLabel: t("railMobileProfile"),
+      mobileLabel: t("railMobileSettings"),
       href: "/app/settings/profile",
-      active: pathname === "/app/settings/profile",
+      active: isSettingsRoute,
       icon: Settings,
     },
   ];
@@ -87,7 +143,7 @@ export function AppLeftRail() {
         className="hidden lg:sticky lg:top-14 lg:flex lg:h-[calc(100dvh-56px)] lg:w-16 lg:shrink-0 lg:flex-col lg:items-center lg:justify-between lg:border-r lg:border-(--lg-border) lg:bg-(--lg-surface) lg:py-3"
       >
         <nav aria-label={t("leftRailAriaLabel")} className="flex flex-col items-center gap-2">
-          {navSlots.map((slot) => {
+          {desktopSlots.map((slot) => {
             const Icon = slot.icon;
             return (
               <Tooltip key={slot.id}>
@@ -147,7 +203,7 @@ export function AppLeftRail() {
         data-testid="mobile-bottom-nav"
         className="fixed inset-x-0 bottom-0 z-(--lg-z-sticky) flex h-16 items-center justify-around border-t border-(--lg-border) bg-(--lg-surface) px-1 lg:hidden"
       >
-        {navSlots.map((slot) => {
+        {mobileSlots.map((slot) => {
           const Icon = slot.icon;
           return (
             <Link

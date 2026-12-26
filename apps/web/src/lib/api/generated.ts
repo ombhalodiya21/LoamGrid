@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive an application log, restore lot balance, and recompute water balance */
+        delete: operations["delete_application_log_api_v1_applications__application_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attachments/{attachment_id}": {
         parameters: {
             query?: never;
@@ -189,6 +206,42 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive a farm input catalog item */
+        delete: operations["delete_catalog_item_api_v1_catalog__item_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update a farm input catalog item */
+        patch: operations["update_catalog_item_api_v1_catalog__item_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/costs/{cost_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive an operational cost entry */
+        delete: operations["delete_cost_entry_api_v1_costs__cost_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update an operational cost entry */
+        patch: operations["update_cost_entry_api_v1_costs__cost_id__patch"];
         trace?: never;
     };
     "/api/v1/crop-presets": {
@@ -383,6 +436,59 @@ export interface paths {
         patch: operations["update_farm_api_v1_farms__farm_id__patch"];
         trace?: never;
     };
+    "/api/v1/farms/{farm_id}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List application logs across a farm */
+        get: operations["list_farm_applications_api_v1_farms__farm_id__applications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active farm input catalog items */
+        get: operations["list_farm_catalog_api_v1_farms__farm_id__catalog_get"];
+        put?: never;
+        /** Create a farm input catalog item */
+        post: operations["create_farm_catalog_item_api_v1_farms__farm_id__catalog_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List farm operational cost entries */
+        get: operations["list_farm_costs_api_v1_farms__farm_id__costs_get"];
+        put?: never;
+        /** Record a direct farm or parcel cost entry */
+        post: operations["create_farm_cost_api_v1_farms__farm_id__costs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms/{farm_id}/devices": {
         parameters: {
             query?: never;
@@ -395,6 +501,23 @@ export interface paths {
         put?: never;
         /** Register a physical sensor or virtual simulator node (50 m PostGIS parcel proximity) */
         post: operations["create_device_api_v1_farms__farm_id__devices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/economics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Return currency-isolated farm or parcel economics ledger summary */
+        get: operations["get_farm_economics_api_v1_farms__farm_id__economics_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -430,6 +553,41 @@ export interface paths {
         put?: never;
         /** Create a permanent farm infrastructure feature (Point, LineString, or Polygon) */
         post: operations["create_farm_feature_api_v1_farms__farm_id__features_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/harvests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List harvest records across a farm */
+        get: operations["list_farm_harvests_api_v1_farms__farm_id__harvests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/inventory-lots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active farm inventory stock lots */
+        get: operations["list_farm_inventory_lots_api_v1_farms__farm_id__inventory_lots_get"];
+        put?: never;
+        /** Receive a new inventory lot for a cataloged input */
+        post: operations["create_farm_inventory_lot_api_v1_farms__farm_id__inventory_lots_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -646,6 +804,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/harvests/{harvest_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive a harvest record */
+        delete: operations["delete_harvest_record_api_v1_harvests__harvest_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -661,6 +836,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory-lots/{lot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive an inventory lot */
+        delete: operations["delete_inventory_lot_api_v1_inventory_lots__lot_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update inventory lot details or remaining quantity */
+        patch: operations["update_inventory_lot_api_v1_inventory_lots__lot_id__patch"];
         trace?: never;
     };
     "/api/v1/invitations/accept": {
@@ -785,6 +978,41 @@ export interface paths {
         patch: operations["update_parcel_api_v1_parcels__parcel_id__patch"];
         trace?: never;
     };
+    "/api/v1/parcels/{parcel_id}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List application logs for a parcel */
+        get: operations["list_parcel_applications_api_v1_parcels__parcel_id__applications_get"];
+        put?: never;
+        /** Log a parcel application with atomic lot drawdown, PHI/REI math, and FAO-56 irrigation sync */
+        post: operations["create_parcel_application_api_v1_parcels__parcel_id__applications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/applied-nutrients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sum logged fertilizer N, P2O5, and K2O kg/ha for a parcel */
+        get: operations["get_parcel_applied_nutrients_api_v1_parcels__parcel_id__applied_nutrients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parcels/{parcel_id}/disease-screening": {
         parameters: {
             query?: never;
@@ -848,6 +1076,24 @@ export interface paths {
         get: operations["get_parcel_gdd_api_v1_parcels__parcel_id__gdd_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/harvests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List harvest records for a parcel */
+        get: operations["list_parcel_harvests_api_v1_parcels__parcel_id__harvests_get"];
+        put?: never;
+        /** Record a parcel harvest with moisture adjustment, yield, revenue, and PHI warning check */
+        post: operations["create_parcel_harvest_api_v1_parcels__parcel_id__harvests_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1252,6 +1498,120 @@ export interface components {
              */
             status: "accepted";
         };
+        /** ApplicationLogListData */
+        ApplicationLogListData: {
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Items */
+            items?: components["schemas"]["ApplicationLogSchema"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /** Total */
+            total: number;
+        };
+        /** ApplicationLogSchema */
+        ApplicationLogSchema: {
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /**
+             * Applied Local Date
+             * Format: date
+             */
+            applied_local_date: string;
+            /** Area Treated Ha */
+            area_treated_ha: string;
+            /** Auto Cost Entry Id */
+            auto_cost_entry_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id?: string | null;
+            /** Earliest Reentry At */
+            earliest_reentry_at?: string | null;
+            /** Earliest Safe Harvest Date */
+            earliest_safe_harvest_date?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Item Id */
+            input_item_id?: string | null;
+            /** Input Item Name */
+            input_item_name?: string | null;
+            /** Inventory Batch Code */
+            inventory_batch_code?: string | null;
+            /** Inventory Lot Id */
+            inventory_lot_id?: string | null;
+            /** Irrigation Mm */
+            irrigation_mm?: string | null;
+            /** Lot Deducted Quantity */
+            lot_deducted_quantity: string;
+            /** Notes */
+            notes?: string | null;
+            operation_type: components["schemas"]["OperationType"];
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Parcel Name */
+            parcel_name?: string | null;
+            /** Quantity Total */
+            quantity_total?: string | null;
+            /** Rate Per Ha */
+            rate_per_ha?: string | null;
+            /** Safety Interval Disclaimer */
+            safety_interval_disclaimer?: string | null;
+            /** Season Id */
+            season_id?: string | null;
+            unit?: components["schemas"]["MeasurementUnit"] | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Weather Snapshot Note */
+            weather_snapshot_note?: string | null;
+        };
+        /** AppliedNutrientsData */
+        AppliedNutrientsData: {
+            /** Applied K2O Kg Ha */
+            applied_k2o_kg_ha: string;
+            /** Applied N Kg Ha */
+            applied_n_kg_ha: string;
+            /** Applied P2O5 Kg Ha */
+            applied_p2o5_kg_ha: string;
+            /** Fertilizer Application Count */
+            fertilizer_application_count: number;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Season Id */
+            season_id?: string | null;
+            /** Skipped Non Mass Entries */
+            skipped_non_mass_entries?: string[];
+        };
         /** ArchiveDeviceResponse */
         ArchiveDeviceResponse: {
             /**
@@ -1355,6 +1715,21 @@ export interface components {
              * @constant
              */
             status: "archived";
+        };
+        /** ArchiveResourceResponse */
+        ArchiveResourceResponse: {
+            /** Archived */
+            archived: boolean;
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /**
          * ArchiveSeasonResponse
@@ -1493,6 +1868,130 @@ export interface components {
          * @enum {string}
          */
         CircuitState: "closed" | "open" | "half_open";
+        /**
+         * CostCategory
+         * @description Farm operational cost ledger categories.
+         * @enum {string}
+         */
+        CostCategory: "seed" | "fertilizer" | "crop_protection" | "irrigation" | "labor" | "machinery" | "fuel" | "land_lease" | "harvest_transport" | "other";
+        /** CostEntryListResponse */
+        CostEntryListResponse: {
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Items */
+            items?: components["schemas"]["CostEntrySchema"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** CostEntrySchema */
+        CostEntrySchema: {
+            /** Amount */
+            amount: string;
+            /** Application Log Id */
+            application_log_id?: string | null;
+            /** Auto Generated */
+            auto_generated: boolean;
+            category: components["schemas"]["CostCategory"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id?: string | null;
+            /** Currency Code */
+            currency_code: string;
+            /** Description */
+            description: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Incurred On
+             * Format: date
+             */
+            incurred_on: string;
+            /** Notes */
+            notes?: string | null;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /** Parcel Name */
+            parcel_name?: string | null;
+            /** Season Id */
+            season_id?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** CreateApplicationLogRequest */
+        CreateApplicationLogRequest: {
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /** Area Treated Ha */
+            area_treated_ha?: (number | string) | null;
+            /**
+             * Auto Record Cost
+             * @default true
+             */
+            auto_record_cost: boolean;
+            /** Input Item Id */
+            input_item_id?: string | null;
+            /** Inventory Lot Id */
+            inventory_lot_id?: string | null;
+            /** Notes */
+            notes?: string | null;
+            operation_type: components["schemas"]["OperationType"];
+            /** Quantity Total */
+            quantity_total?: (number | string) | null;
+            /** Season Id */
+            season_id?: string | null;
+            unit?: components["schemas"]["MeasurementUnit"] | null;
+            /** Weather Snapshot Note */
+            weather_snapshot_note?: string | null;
+        };
+        /** CreateCostEntryRequest */
+        CreateCostEntryRequest: {
+            /** Amount */
+            amount: number | string;
+            category: components["schemas"]["CostCategory"];
+            /**
+             * Currency Code
+             * @default USD
+             */
+            currency_code: string;
+            /** Description */
+            description: string;
+            /**
+             * Incurred On
+             * Format: date
+             */
+            incurred_on: string;
+            /** Notes */
+            notes?: string | null;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /** Season Id */
+            season_id?: string | null;
+        };
         /** CreateDeviceRequest */
         CreateDeviceRequest: {
             /** Device Code */
@@ -1573,6 +2072,87 @@ export interface components {
             tags?: string[];
             /** Title */
             title: string;
+        };
+        /** CreateHarvestRecordRequest */
+        CreateHarvestRecordRequest: {
+            /** Buyer Or Lot Note */
+            buyer_or_lot_note?: string | null;
+            /** Crop Name */
+            crop_name: string;
+            /** Currency Code */
+            currency_code?: string | null;
+            /** Gross Quantity Kg */
+            gross_quantity_kg: number | string;
+            /** Harvested Area Ha */
+            harvested_area_ha?: (number | string) | null;
+            /**
+             * Harvested At
+             * Format: date
+             */
+            harvested_at: string;
+            /** Moisture Pct */
+            moisture_pct?: (number | string) | null;
+            /** Notes */
+            notes?: string | null;
+            /** Sale Price Per Kg */
+            sale_price_per_kg?: (number | string) | null;
+            /** Season Id */
+            season_id?: string | null;
+            /** Standard Moisture Pct */
+            standard_moisture_pct?: (number | string) | null;
+        };
+        /** CreateInputCatalogRequest */
+        CreateInputCatalogRequest: {
+            /** Active Ingredient */
+            active_ingredient?: string | null;
+            /** Brand */
+            brand?: string | null;
+            category: components["schemas"]["InputCategory"];
+            /** K2O Pct */
+            k2o_pct?: (number | string) | null;
+            /** N Pct */
+            n_pct?: (number | string) | null;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+            /** P2O5 Pct */
+            p2o5_pct?: (number | string) | null;
+            /** Phi Days */
+            phi_days?: number | null;
+            /** Rei Hours */
+            rei_hours?: number | null;
+            unit: components["schemas"]["MeasurementUnit"];
+        };
+        /** CreateInventoryLotRequest */
+        CreateInventoryLotRequest: {
+            /** Batch Code */
+            batch_code: string;
+            /**
+             * Currency Code
+             * @default USD
+             */
+            currency_code: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Input Item Id
+             * Format: uuid
+             */
+            input_item_id: string;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Purchased At
+             * Format: date
+             */
+            purchased_at: string;
+            /** Quantity Initial */
+            quantity_initial: number | string;
+            /** Supplier Name */
+            supplier_name?: string | null;
+            /** Unit Cost */
+            unit_cost?: (number | string) | null;
         };
         /**
          * CreateInvitationRequest
@@ -1749,6 +2329,38 @@ export interface components {
             message: string;
             /** Row Number */
             row_number: number;
+        };
+        /** CurrencyEconomicsItem */
+        CurrencyEconomicsItem: {
+            /** Breakeven Yield T Ha */
+            breakeven_yield_t_ha?: string | null;
+            /** Cost By Category */
+            cost_by_category?: {
+                [key: string]: string;
+            };
+            /** Cost Per Ha */
+            cost_per_ha?: string | null;
+            /** Currency Code */
+            currency_code: string;
+            /** Margin Per Ha */
+            margin_per_ha?: string | null;
+            /** Missing Inputs */
+            missing_inputs?: string[];
+            /** Net Margin */
+            net_margin?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "computed" | "insufficient_inputs";
+            /** Total Cost */
+            total_cost: string;
+            /** Total Gross Revenue */
+            total_gross_revenue?: string | null;
+            /** Total Harvested T */
+            total_harvested_t?: string | null;
+            /** Weighted Yield T Ha */
+            weighted_yield_t_ha?: string | null;
         };
         /**
          * DataKind
@@ -2310,6 +2922,39 @@ export interface components {
          * @enum {string}
          */
         ExportStatus: "queued" | "running" | "succeeded" | "failed" | "expired";
+        /** FarmEconomicsData */
+        FarmEconomicsData: {
+            /** Cost Entries Count */
+            cost_entries_count: number;
+            /** Currencies */
+            currencies?: components["schemas"]["CurrencyEconomicsItem"][];
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Harvest Records Count */
+            harvest_records_count: number;
+            /** Missing Inputs */
+            missing_inputs?: string[];
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /** Season Id */
+            season_id?: string | null;
+            /** Season Year */
+            season_year?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "computed" | "insufficient_inputs";
+            /** Total Area Ha */
+            total_area_ha: string;
+            /** Total Harvested T */
+            total_harvested_t?: string | null;
+            /** Weighted Yield T Ha */
+            weighted_yield_t_ha?: string | null;
+        };
         /**
          * FarmFeatureCategory
          * @description Permanent non-crop farm infrastructure categories.
@@ -2841,6 +3486,91 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HarvestRecordListResponse */
+        HarvestRecordListResponse: {
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Items */
+            items?: components["schemas"]["HarvestRecordSchema"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /** Total */
+            total: number;
+        };
+        /** HarvestRecordSchema */
+        HarvestRecordSchema: {
+            /** Buyer Or Lot Note */
+            buyer_or_lot_note?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id?: string | null;
+            /** Crop Name */
+            crop_name: string;
+            /** Currency Code */
+            currency_code?: string | null;
+            /** Dry Quantity Kg */
+            dry_quantity_kg?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Gross Quantity Kg */
+            gross_quantity_kg: string;
+            /** Gross Revenue */
+            gross_revenue?: string | null;
+            /** Harvested Area Ha */
+            harvested_area_ha: string;
+            /**
+             * Harvested At
+             * Format: date
+             */
+            harvested_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Moisture Pct */
+            moisture_pct?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Parcel Name */
+            parcel_name?: string | null;
+            /** Phi Warning Flag */
+            phi_warning_flag: boolean;
+            /** Phi Warning Message */
+            phi_warning_message?: string | null;
+            /** Sale Price Per Kg */
+            sale_price_per_kg?: string | null;
+            /** Season Id */
+            season_id?: string | null;
+            /** Standard Moisture Pct */
+            standard_moisture_pct?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Yield T Ha */
+            yield_t_ha: string;
+        };
         /** HealthResponse */
         HealthResponse: {
             /** Adapters */
@@ -3026,6 +3756,144 @@ export interface components {
             /** Variety */
             variety?: string | null;
         };
+        /** InputCatalogItemSchema */
+        InputCatalogItemSchema: {
+            /** Active Ingredient */
+            active_ingredient?: string | null;
+            /** Brand */
+            brand?: string | null;
+            category: components["schemas"]["InputCategory"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** K2O Pct */
+            k2o_pct?: string | null;
+            /** N Pct */
+            n_pct?: string | null;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+            /** P2O5 Pct */
+            p2o5_pct?: string | null;
+            /** Phi Days */
+            phi_days?: number | null;
+            /** Rei Hours */
+            rei_hours?: number | null;
+            unit: components["schemas"]["MeasurementUnit"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** InputCatalogListResponse */
+        InputCatalogListResponse: {
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Items */
+            items?: components["schemas"]["InputCatalogItemSchema"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * InputCategory
+         * @description Controlled farm input catalog categories.
+         * @enum {string}
+         */
+        InputCategory: "seed" | "fertilizer" | "crop_protection" | "soil_amendment" | "irrigation_water" | "fuel_energy" | "other";
+        /** InventoryLotListResponse */
+        InventoryLotListResponse: {
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Items */
+            items?: components["schemas"]["InventoryLotSchema"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** InventoryLotSchema */
+        InventoryLotSchema: {
+            /** Batch Code */
+            batch_code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id?: string | null;
+            /** Currency Code */
+            currency_code: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            input_item_category: components["schemas"]["InputCategory"];
+            /**
+             * Input Item Id
+             * Format: uuid
+             */
+            input_item_id: string;
+            /** Input Item Name */
+            input_item_name: string;
+            input_item_unit: components["schemas"]["MeasurementUnit"];
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Purchased At
+             * Format: date
+             */
+            purchased_at: string;
+            /** Quantity Initial */
+            quantity_initial: string;
+            /** Quantity Remaining */
+            quantity_remaining: string;
+            /** Supplier Name */
+            supplier_name?: string | null;
+            /** Unit Cost */
+            unit_cost?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /**
          * InvitationPreviewResponse
          * @description Scanner-safe read-only invitation metadata returned before explicit acceptance.
@@ -3190,6 +4058,12 @@ export interface components {
             status: "logged_out";
         };
         /**
+         * MeasurementUnit
+         * @description Canonical measurement units for farm inputs and applications.
+         * @enum {string}
+         */
+        MeasurementUnit: "kg" | "g" | "l" | "ml" | "m3" | "mm" | "bag" | "unit";
+        /**
          * MembershipStatus
          * @description Membership lifecycle state within a farm.
          * @enum {string}
@@ -3315,6 +4189,12 @@ export interface components {
              */
             start: string;
         };
+        /**
+         * OperationType
+         * @description Field application or agronomic operation type.
+         * @enum {string}
+         */
+        OperationType: "fertilization" | "spraying" | "irrigation" | "seeding" | "tillage" | "amendment" | "other";
         /**
          * ParcelDetailResponse
          * @description Full parcel detail including multi-year seasons and geometry provenance.
@@ -3590,6 +4470,21 @@ export interface components {
             spatial_resolution_m?: number | null;
             uncertainty: components["schemas"]["UncertaintySpec"];
         };
+        /** ProvenancedResponse[ApplicationLogListData] */
+        ProvenancedResponse_ApplicationLogListData_: {
+            data: components["schemas"]["ApplicationLogListData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[ApplicationLogSchema] */
+        ProvenancedResponse_ApplicationLogSchema_: {
+            data: components["schemas"]["ApplicationLogSchema"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[AppliedNutrientsData] */
+        ProvenancedResponse_AppliedNutrientsData_: {
+            data: components["schemas"]["AppliedNutrientsData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
         /** ProvenancedResponse[DemoAdvisoryData] */
         ProvenancedResponse_DemoAdvisoryData_: {
             data: components["schemas"]["DemoAdvisoryData"];
@@ -3623,6 +4518,11 @@ export interface components {
         /** ProvenancedResponse[DiseaseScreeningData] */
         ProvenancedResponse_DiseaseScreeningData_: {
             data: components["schemas"]["DiseaseScreeningData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[FarmEconomicsData] */
+        ProvenancedResponse_FarmEconomicsData_: {
+            data: components["schemas"]["FarmEconomicsData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
         /** ProvenancedResponse[FieldEventItem] */
@@ -4807,6 +5707,24 @@ export interface components {
             /** Value */
             value?: number | components["schemas"]["UncertaintyBounds"] | null;
         };
+        /** UpdateCostEntryRequest */
+        UpdateCostEntryRequest: {
+            /** Amount */
+            amount?: (number | string) | null;
+            category?: components["schemas"]["CostCategory"] | null;
+            /** Currency Code */
+            currency_code?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Incurred On */
+            incurred_on?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /** Season Id */
+            season_id?: string | null;
+        };
         /** UpdateDeviceRequest */
         UpdateDeviceRequest: {
             /** Latitude */
@@ -4873,6 +5791,48 @@ export interface components {
             tags?: string[] | null;
             /** Title */
             title?: string | null;
+        };
+        /** UpdateInputCatalogRequest */
+        UpdateInputCatalogRequest: {
+            /** Active Ingredient */
+            active_ingredient?: string | null;
+            /** Brand */
+            brand?: string | null;
+            category?: components["schemas"]["InputCategory"] | null;
+            /** K2O Pct */
+            k2o_pct?: (number | string) | null;
+            /** N Pct */
+            n_pct?: (number | string) | null;
+            /** Name */
+            name?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** P2O5 Pct */
+            p2o5_pct?: (number | string) | null;
+            /** Phi Days */
+            phi_days?: number | null;
+            /** Rei Hours */
+            rei_hours?: number | null;
+            unit?: components["schemas"]["MeasurementUnit"] | null;
+        };
+        /** UpdateInventoryLotRequest */
+        UpdateInventoryLotRequest: {
+            /** Batch Code */
+            batch_code?: string | null;
+            /** Currency Code */
+            currency_code?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Purchased At */
+            purchased_at?: string | null;
+            /** Quantity Remaining */
+            quantity_remaining?: (number | string) | null;
+            /** Supplier Name */
+            supplier_name?: string | null;
+            /** Unit Cost */
+            unit_cost?: (number | string) | null;
         };
         /**
          * UpdateMemberRequest
@@ -5199,6 +6159,64 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    delete_application_log_api_v1_applications__application_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveResourceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_attachment_api_v1_attachments__attachment_id__delete: {
         parameters: {
             query?: never;
@@ -5748,6 +6766,255 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_catalog_item_api_v1_catalog__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveResourceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_catalog_item_api_v1_catalog__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInputCatalogRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputCatalogItemSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_cost_entry_api_v1_costs__cost_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cost_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveResourceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_cost_entry_api_v1_costs__cost_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cost_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCostEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostEntrySchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6675,6 +7942,329 @@ export interface operations {
             };
         };
     };
+    list_farm_applications_api_v1_farms__farm_id__applications_get: {
+        parameters: {
+            query?: {
+                parcel_id?: string | null;
+                season_id?: string | null;
+                operation_type?: components["schemas"]["OperationType"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ApplicationLogListData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_farm_catalog_api_v1_farms__farm_id__catalog_get: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["InputCategory"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputCatalogListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_farm_catalog_item_api_v1_farms__farm_id__catalog_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInputCatalogRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputCatalogItemSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_farm_costs_api_v1_farms__farm_id__costs_get: {
+        parameters: {
+            query?: {
+                parcel_id?: string | null;
+                season_id?: string | null;
+                category?: components["schemas"]["CostCategory"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostEntryListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_farm_cost_api_v1_farms__farm_id__costs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCostEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostEntrySchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_farm_devices_api_v1_farms__farm_id__devices_get: {
         parameters: {
             query?: {
@@ -6805,6 +8395,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_farm_economics_api_v1_farms__farm_id__economics_get: {
+        parameters: {
+            query?: {
+                parcel_id?: string | null;
+                season_year?: number | null;
+                season_id?: string | null;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_FarmEconomicsData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -6962,6 +8614,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_farm_harvests_api_v1_farms__farm_id__harvests_get: {
+        parameters: {
+            query?: {
+                parcel_id?: string | null;
+                season_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestRecordListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_farm_inventory_lots_api_v1_farms__farm_id__inventory_lots_get: {
+        parameters: {
+            query?: {
+                input_item_id?: string | null;
+                include_empty?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryLotListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_farm_inventory_lot_api_v1_farms__farm_id__inventory_lots_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInventoryLotRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryLotSchema"];
                 };
             };
             /** @description Unauthorized */
@@ -8223,6 +10063,64 @@ export interface operations {
             };
         };
     };
+    delete_harvest_record_api_v1_harvests__harvest_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harvest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveResourceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -8257,6 +10155,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    delete_inventory_lot_api_v1_inventory_lots__lot_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveResourceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_inventory_lot_api_v1_inventory_lots__lot_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInventoryLotRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryLotSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
@@ -8847,6 +10865,200 @@ export interface operations {
             };
         };
     };
+    list_parcel_applications_api_v1_parcels__parcel_id__applications_get: {
+        parameters: {
+            query?: {
+                season_id?: string | null;
+                operation_type?: components["schemas"]["OperationType"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ApplicationLogListData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_parcel_application_api_v1_parcels__parcel_id__applications_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApplicationLogRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ApplicationLogSchema_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_parcel_applied_nutrients_api_v1_parcels__parcel_id__applied_nutrients_get: {
+        parameters: {
+            query?: {
+                season_id?: string | null;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_AppliedNutrientsData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_parcel_disease_screening_api_v1_parcels__parcel_id__disease_screening_get: {
         parameters: {
             query?: never;
@@ -9140,6 +11352,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProvenancedResponse_GddData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_parcel_harvests_api_v1_parcels__parcel_id__harvests_get: {
+        parameters: {
+            query?: {
+                season_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestRecordListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_parcel_harvest_api_v1_parcels__parcel_id__harvests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHarvestRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestRecordSchema"];
                 };
             };
             /** @description Unauthorized */

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from collections import defaultdict
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -23,6 +24,7 @@ from loamgrid_core.agromet.gdd import compute_gdd_series
 from loamgrid_core.agromet.series import select_best_daily_series
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.infra import Job
+from loamgrid_core.models.operations import ApplicationLog, OperationType
 from loamgrid_core.models.parcels import CropPreset, Parcel, Season, SeasonStatus
 from loamgrid_core.models.weather import (
     WaterBalance,
@@ -362,6 +364,20 @@ def handle_enrichment_weather_sync(
                 .scalars()
                 .all()
             )
+            irr_rows = session.execute(
+                select(ApplicationLog.applied_local_date, ApplicationLog.irrigation_mm).where(
+                    ApplicationLog.parcel_id == parcel_uuid,
+                    ApplicationLog.archived_at.is_(None),
+                    ApplicationLog.operation_type == OperationType.IRRIGATION,
+                    ApplicationLog.irrigation_mm.is_not(None),
+                )
+            ).all()
+            irrigation_by_date: dict[date, float] = defaultdict(float)
+            for local_d, irr_mm in irr_rows:
+                if irr_mm is not None:
+                    irrigation_by_date[local_d] = round(
+                        irrigation_by_date[local_d] + float(irr_mm), 2
+                    )
 
         # Pick 1 canonical record per local_date using shared precedence resolver
         ordered_records = select_best_daily_series(stored_daily)
@@ -408,6 +424,7 @@ def handle_enrichment_weather_sync(
             preset_params,
             as_of_date=today_local,
             expected_harvest_date=active_season.expected_harvest_date,
+            irrigation_by_date=dict(irrigation_by_date),
         )
         gdd_res = compute_gdd_series(
             daily_inputs,

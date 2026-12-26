@@ -12,6 +12,7 @@ import {
 } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
 import { DataPanel, type DataPanelStatus } from "@/components/epistemic/DataPanel";
+import { SettingsSubNav } from "@/components/workspace/SettingsSubNav";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/ui/form-field";
@@ -147,6 +148,7 @@ export default function ProfileSettingsPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
+      <SettingsSubNav />
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-(--lg-ink-primary)">
           {t("title")}

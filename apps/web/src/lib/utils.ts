@@ -100,3 +100,42 @@ export function formatGdd(
   }
   return `${Math.round(gddC).toLocaleString("en-US")} °C-d`;
 }
+
+const T_HA_PER_SHORT_TON_ACRE = 2.2417023;
+
+export function parseDecimalNumber(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const num = typeof value === "number" ? value : Number.parseFloat(String(value));
+  return Number.isFinite(num) ? num : null;
+}
+
+export function formatCurrency(
+  amount: string | number | null | undefined,
+  currencyCode = "USD",
+): string {
+  const num = parseDecimalNumber(amount);
+  if (num === null) return "—";
+  const code = (currencyCode || "USD").trim().toUpperCase();
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(num);
+  } catch {
+    return `${code} ${num.toFixed(2)}`;
+  }
+}
+
+export function formatYield(
+  tHa: string | number | null | undefined,
+  units: UnitPreference = "metric",
+): string {
+  const num = parseDecimalNumber(tHa);
+  if (num === null) return "—";
+  if (units === "imperial") {
+    return `${(num / T_HA_PER_SHORT_TON_ACRE).toFixed(2)} short tons/ac`;
+  }
+  return `${num.toFixed(2)} t/ha`;
+}

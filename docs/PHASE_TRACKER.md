@@ -143,12 +143,14 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] Duplicate offline replay returns `200 idempotent_replay=True` without double-inserts; uploaded GPS JPEG contains zero EXIF tags after worker confirmation; `pytest` (`158 passed, 2 skipped`), Vitest (`121 passed`), Playwright 4-viewport smoke (`36 passed`), `preflight_release1.py --mode repo-audit`, and `./scripts/check.ps1` pass cleanly with zero heavy deps in `apps/api` or `loamgrid_core`.
 
-### Phase 13: Controlled Input Catalog, Inventory Lots, Compliance & Economics
+### Phase 13: Input Catalog, Inventory Lots, Application Logs, Costs & Harvests
 - **Deliverables:**
-  - [ ] `input_catalog` (PHI/REI intervals), `inventory_lots` stock deduction on spray/fertilization events, compliance journal CSV export
-  - [ ] `cost_items`, `harvests`, gross margin/ha, cost/kg, and Water Use Efficiency (WUE) gated on required inputs
-- **Exit Gate:**
-  - [ ] Missing harvest or cost inputs return `INSUFFICIENT_INPUTS`; compliance journal accurately computes `phi_clear_at` and `rei_clear_at`.
+  - [x] Alembic migration `0012_operations_inventory_econ` (`input_catalog`, `inventory_lots`, `application_logs`, `cost_entries`, `harvest_records`) and pure-Python `Decimal` stdlib accounting + PHI/REI label-interval math (`loamgrid_core.operations`, `farm-economics-v1.0`)
+  - [x] Row-locked inventory lot drawdown (`SELECT ... FOR UPDATE`) & archive-reversal service, auto-generated `CostEntry`, live Phase 8.5 FAO-56 `irrigation_mm` water-balance bridge, and applied NPK `kg/ha` bridge for Phase 9 `NutrientBalanceCard`
+  - [x] BOLA-scoped `/catalog`, `/inventory-lots`, `/applications`, `/applied-nutrients`, `/costs`, `/harvests`, and currency-isolated `/economics` APIs with synced `/api/v1/methodology` and OpenAPI/TS zero-drift contracts
+  - [x] Daylight `/app/operations` workspace (6-slot desktop + 5-slot mobile `AppLeftRail`), `ParcelOperationsTab`, `SeasonEconomicsCard` (`LoamGridChart`), and 1-click applied NPK pre-fill in `NutrientBalanceCard`
+- **Exit Gate (Verified):**
+  - [x] Missing harvest/price inputs return `INSUFFICIENT_INPUTS`; multi-currency entries stay strictly isolated; `pytest` (`169 passed, 2 skipped`), Vitest (`128 passed`), Playwright 4-viewport smoke (`36 passed`), `preflight_release1.py --mode repo-audit`, and `./scripts/check.ps1` pass cleanly with zero heavy deps in `apps/api` or `loamgrid_core`.
 
 ### Phase 14: Cooperative Invitations, Screening Advisories & Task Delegation
 - **Deliverables:**
