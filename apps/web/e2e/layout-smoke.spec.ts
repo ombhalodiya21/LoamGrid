@@ -973,6 +973,13 @@ for (const vp of VIEWPORTS) {
           body: JSON.stringify({ items: [], total: 0 }),
         });
       });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/seasons*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ items: [], total: 0 }),
+        });
+      });
       await page.route(`**/api/v1/parcels/${smokeParcelId}/jobs*`, async (route) => {
         await route.fulfill({
           status: 200,
@@ -1752,6 +1759,121 @@ for (const vp of VIEWPORTS) {
       expect(submitBtnBox!.height).toBeGreaterThanOrEqual(48);
       await assertZeroHorizontalOverflow(page, `/app/parcels/[id]/scouting @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/parcels/[id]/scouting @ ${vp.name}`);
+
+      await page.route(`**/api/v1/farms/${smokeFarmId}/catalog*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            farm_id: smokeFarmId,
+            items: [],
+            total: 0,
+            limit: 200,
+            offset: 0,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/inventory-lots*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            farm_id: smokeFarmId,
+            items: [],
+            total: 0,
+            limit: 200,
+            offset: 0,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/applications*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              farm_id: smokeFarmId,
+              parcel_id: null,
+              items: [],
+              total: 0,
+              limit: 100,
+              offset: 0,
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              data_kind: "observed",
+              epistemic_badge: "MEASURED",
+              method_version: "farm-operations-v1.0",
+            },
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/costs*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            farm_id: smokeFarmId,
+            items: [],
+            total: 0,
+            limit: 100,
+            offset: 0,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/harvests*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            farm_id: smokeFarmId,
+            parcel_id: null,
+            items: [],
+            total: 0,
+            limit: 100,
+            offset: 0,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/economics*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              farm_id: smokeFarmId,
+              parcel_id: null,
+              season_id: null,
+              season_year: null,
+              total_area_ha: "10.0000",
+              status: "insufficient_inputs",
+              missing_inputs: ["cost_entries", "harvest_records"],
+              cost_entries_count: 0,
+              harvest_records_count: 0,
+              total_harvested_t: null,
+              weighted_yield_t_ha: null,
+              currencies: [],
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              data_kind: "observed",
+              epistemic_badge: "INSUFFICIENT_INPUTS",
+              method_version: "farm-economics-v1.0",
+              missing_inputs: ["cost_entries", "harvest_records"],
+            },
+          }),
+        });
+      });
+
+      await page.goto("/app/operations", { waitUntil: "load" });
+      await expect(
+        page
+          .getByRole("heading", { name: "Operations, Inventory & Economics" })
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await assertZeroHorizontalOverflow(page, `/app/operations @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/operations @ ${vp.name}`);
 
       guard.assertClean();
     });

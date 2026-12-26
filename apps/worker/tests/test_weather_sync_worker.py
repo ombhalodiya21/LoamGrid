@@ -28,6 +28,7 @@ from loamgrid_core.models.infra import (
     ProviderCircuit,
     ProviderRateWindow,
 )
+from loamgrid_core.models.operations import ApplicationLog, InputCatalogItem, InventoryLot
 from loamgrid_core.models.parcels import CropPreset, Parcel, ParcelStatus, Season, SeasonStatus
 from loamgrid_core.models.weather import (
     WaterBalance,
@@ -114,6 +115,9 @@ def weather_worker_db() -> Generator[tuple[sessionmaker[Session], Settings], Non
         Season.__table__,
         WeatherRecord.__table__,
         WaterBalance.__table__,
+        InputCatalogItem.__table__,
+        InventoryLot.__table__,
+        ApplicationLog.__table__,
     ):
         table.create(engine)
 

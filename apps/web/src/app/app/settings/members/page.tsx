@@ -26,6 +26,7 @@ import {
 } from "@/lib/workspace/constants";
 import { CreateFarmDialog } from "@/components/workspace/CreateFarmDialog";
 import { QuotaUsageCard } from "@/components/workspace/QuotaUsageCard";
+import { SettingsSubNav } from "@/components/workspace/SettingsSubNav";
 import { DataPanel, type DataPanelStatus } from "@/components/epistemic/DataPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -434,6 +435,7 @@ function MembersSettingsInner() {
 
   return (
     <div className="space-y-6">
+      <SettingsSubNav />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-(--lg-ink-primary)">

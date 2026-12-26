@@ -3,7 +3,7 @@
 "use client";
 
 import * as React from "react";
-import { FileWarning, Sprout } from "lucide-react";
+import { ClipboardList, FileWarning, Sprout } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   apiClient,
@@ -15,6 +15,7 @@ import {
 } from "@/lib/api/client";
 import { normalizeProvenance } from "@/lib/api/provenance";
 import type { PreferredUnitSystem } from "@/lib/map/units";
+import { parseDecimalNumber } from "@/lib/utils";
 import { EpistemicBadge } from "@/components/epistemic/EpistemicBadge";
 import { ProvenanceStrip } from "@/components/epistemic/ProvenanceStrip";
 import { Button } from "@/components/ui/button";
@@ -64,8 +65,45 @@ export function NutrientBalanceCard({
   const [appliedP, setAppliedP] = React.useState("");
   const [appliedK, setAppliedK] = React.useState("");
   const [loading, setLoading] = React.useState(false);
+  const [loadingLogs, setLoadingLogs] = React.useState(false);
+  const [logsNotice, setLogsNotice] = React.useState<{
+    count: number;
+    skipped: string[];
+  } | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [response, setResponse] = React.useState<NutrientBalanceResponse | null>(null);
+
+  async function handleLoadFromLogs() {
+    setLoadingLogs(true);
+    setErrorMsg(null);
+    setLogsNotice(null);
+    try {
+      const res = await apiClient.GET("/api/v1/parcels/{parcel_id}/applied-nutrients", {
+        params: { path: { parcel_id: parcel.id } },
+      });
+      if (res.data) {
+        const d = res.data.data;
+        const fromKgHa = (raw: string | number): string => {
+          const val = parseDecimalNumber(raw) ?? 0;
+          const converted = preferredUnits === "imperial" ? val / KG_HA_PER_LB_ACRE : val;
+          return converted.toFixed(1);
+        };
+        setAppliedN(fromKgHa(d.applied_n_kg_ha));
+        setAppliedP(fromKgHa(d.applied_p2o5_kg_ha));
+        setAppliedK(fromKgHa(d.applied_k2o_kg_ha));
+        setLogsNotice({
+          count: d.fertilizer_application_count,
+          skipped: d.skipped_non_mass_entries ?? [],
+        });
+        return;
+      }
+      setErrorMsg(extractErrorMessage(res.error, t("loadedFromLogsError")));
+    } catch (err) {
+      setErrorMsg(extractErrorMessage(err, t("loadedFromLogsError")));
+    } finally {
+      setLoadingLogs(false);
+    }
+  }
 
   async function evaluateBalance(event?: React.FormEvent) {
     event?.preventDefault();
@@ -219,12 +257,37 @@ export function NutrientBalanceCard({
             </FormField>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={loadingLogs || loading}
+              onClick={() => void handleLoadFromLogs()}
+            >
+              <ClipboardList className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+              {loadingLogs ? t("loadingFromLogsButton") : t("loadFromLogsButton")}
+            </Button>
             <Button type="submit" variant="secondary" size="sm" disabled={loading}>
               <Sprout className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
               {loading ? t("computingButton") : t("computeButton")}
             </Button>
           </div>
+          {logsNotice ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-(--lg-badge-measured-border) bg-(--lg-badge-measured-bg) px-2.5 py-1.5 text-[11px] text-(--lg-badge-measured-text)">
+              <EpistemicBadge badge="MEASURED" />
+              <span>
+                {logsNotice.count > 0
+                  ? t("loadedFromLogsNote", { count: logsNotice.count })
+                  : t("loadedFromLogsEmpty")}
+              </span>
+              {logsNotice.skipped.length > 0 ? (
+                <span className="text-(--lg-ink-secondary)">
+                  ({logsNotice.skipped.join("; ")})
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </form>
 
         {data?.status === "insufficient_inputs" ? (

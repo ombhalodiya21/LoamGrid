@@ -175,6 +175,36 @@ export type PresignAttachmentRequest = components["schemas"]["PresignAttachmentR
 export type PresignAttachmentResponse = components["schemas"]["PresignAttachmentResponse"];
 export type AttachmentDownloadResponse = components["schemas"]["AttachmentDownloadResponse"];
 export type DeleteAttachmentResponse = components["schemas"]["DeleteAttachmentResponse"];
+export type InputCategory = components["schemas"]["InputCategory"];
+export type MeasurementUnit = components["schemas"]["MeasurementUnit"];
+export type OperationType = components["schemas"]["OperationType"];
+export type CostCategory = components["schemas"]["CostCategory"];
+export type ArchiveResourceResponse = components["schemas"]["ArchiveResourceResponse"];
+export type InputCatalogItemSchema = components["schemas"]["InputCatalogItemSchema"];
+export type InputCatalogListResponse = components["schemas"]["InputCatalogListResponse"];
+export type CreateInputCatalogRequest = components["schemas"]["CreateInputCatalogRequest"];
+export type UpdateInputCatalogRequest = components["schemas"]["UpdateInputCatalogRequest"];
+export type InventoryLotSchema = components["schemas"]["InventoryLotSchema"];
+export type InventoryLotListResponse = components["schemas"]["InventoryLotListResponse"];
+export type CreateInventoryLotRequest = components["schemas"]["CreateInventoryLotRequest"];
+export type UpdateInventoryLotRequest = components["schemas"]["UpdateInventoryLotRequest"];
+export type ApplicationLogSchema = components["schemas"]["ApplicationLogSchema"];
+export type ApplicationLogListData = components["schemas"]["ApplicationLogListData"];
+export type ApplicationLogListResponse = components["schemas"]["ProvenancedResponse_ApplicationLogListData_"];
+export type ApplicationLogResponse = components["schemas"]["ProvenancedResponse_ApplicationLogSchema_"];
+export type CreateApplicationLogRequest = components["schemas"]["CreateApplicationLogRequest"];
+export type AppliedNutrientsData = components["schemas"]["AppliedNutrientsData"];
+export type AppliedNutrientsResponse = components["schemas"]["ProvenancedResponse_AppliedNutrientsData_"];
+export type CostEntrySchema = components["schemas"]["CostEntrySchema"];
+export type CostEntryListResponse = components["schemas"]["CostEntryListResponse"];
+export type CreateCostEntryRequest = components["schemas"]["CreateCostEntryRequest"];
+export type UpdateCostEntryRequest = components["schemas"]["UpdateCostEntryRequest"];
+export type HarvestRecordSchema = components["schemas"]["HarvestRecordSchema"];
+export type HarvestRecordListResponse = components["schemas"]["HarvestRecordListResponse"];
+export type CreateHarvestRecordRequest = components["schemas"]["CreateHarvestRecordRequest"];
+export type CurrencyEconomicsItem = components["schemas"]["CurrencyEconomicsItem"];
+export type FarmEconomicsData = components["schemas"]["FarmEconomicsData"];
+export type FarmEconomicsResponse = components["schemas"]["ProvenancedResponse_FarmEconomicsData_"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

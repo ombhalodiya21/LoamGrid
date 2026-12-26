@@ -31,6 +31,13 @@ from loamgrid_core.models.farms import (
     FarmQuota,
 )
 from loamgrid_core.models.infra import Job, ProviderCache, ProviderCircuit, ProviderRateWindow
+from loamgrid_core.models.operations import (
+    ApplicationLog,
+    CostEntry,
+    HarvestRecord,
+    InputCatalogItem,
+    InventoryLot,
+)
 from loamgrid_core.models.parcels import CropPreset, FarmFeature, Parcel, Season
 from loamgrid_core.models.satellite import IndexSummary, RasterAsset, SatelliteScene
 from loamgrid_core.models.scouting import Attachment, FieldEvent
@@ -112,6 +119,11 @@ for _model_cls in (
     ResearchExport,
     FieldEvent,
     Attachment,
+    InputCatalogItem,
+    InventoryLot,
+    ApplicationLog,
+    CostEntry,
+    HarvestRecord,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -395,6 +407,11 @@ def test_context() -> Generator[
         ResearchExport.__table__,
         FieldEvent.__table__,
         Attachment.__table__,
+        InputCatalogItem.__table__,
+        InventoryLot.__table__,
+        ApplicationLog.__table__,
+        CostEntry.__table__,
+        HarvestRecord.__table__,
     ):
         table.create(engine)
 

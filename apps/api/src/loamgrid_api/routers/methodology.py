@@ -370,6 +370,32 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
             ),
         ],
     ),
+    MethodologyFormula(
+        id="farm_economics",
+        name="Currency-Isolated Farm Economics, Irrigation & Label Safety Ledger",
+        category="field_operations",
+        formula=(
+            "Irrigation_mm = m3 / (10 * ha) = L / (10000 * ha); "
+            "Net_Margin = Revenue - Costs (per currency_code); "
+            "Dry_Weight = Gross * (100 - M_actual) / (100 - M_std)"
+        ),
+        method_version="farm-economics-v1.0",
+        data_kind=DataKind.OBSERVED,
+        native_resolution_m=None,
+        resampling_note=None,
+        assumptions=[
+            "All monetary amounts and lot balances use exact Decimal arithmetic (ROUND_HALF_UP).",
+            "Different currency codes are strictly isolated and never summed or auto-converted.",
+            "Missing harvest sale prices or records trigger INSUFFICIENT_INPUTS without zero substitution.",
+            "Logged irrigations flow directly into FAO-56 water balance irrigation_mm on farm local dates.",
+        ],
+        limitations=[
+            (
+                "PHI and REI intervals are informational values computed from user-entered label inputs; "
+                "always verify physical product labels and local agricultural regulations."
+            ),
+        ],
+    ),
 )
 
 NOTICE_ATTRIBUTIONS: tuple[DatasetAttribution, ...] = (

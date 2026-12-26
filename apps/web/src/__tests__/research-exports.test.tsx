@@ -395,9 +395,9 @@ describe("Phase 15A Research Workspace & Provenance Exports", () => {
     expect(mobileLinks.map((el) => el.textContent?.trim())).toEqual([
       "Overview",
       "Map",
+      "Operations",
       "Research",
-      "Members",
-      "Profile",
+      "Settings",
     ]);
     for (const link of mobileLinks) {
       expect(link.className).toContain("min-h-11");
