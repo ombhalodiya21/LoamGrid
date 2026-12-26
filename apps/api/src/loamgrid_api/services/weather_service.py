@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -51,7 +50,6 @@ from loamgrid_core.agromet.spray_windows import (
 )
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.infra import Job
-from loamgrid_core.models.operations import ApplicationLog, OperationType
 from loamgrid_core.models.parcels import CropPreset, Parcel, Season, SeasonStatus
 from loamgrid_core.models.weather import (
     WaterBalance,
@@ -60,6 +58,7 @@ from loamgrid_core.models.weather import (
     WeatherGranularity,
     WeatherRecord,
 )
+from loamgrid_core.operations.irrigation_bridge import load_parcel_daily_irrigation_mm
 from loamgrid_core.provenance import (
     DataKind,
     EpistemicBadge,
@@ -98,19 +97,7 @@ def _load_parcel_irrigation_by_date(
     parcel_id: uuid.UUID,
 ) -> dict[date, float]:
     """Sum non-archived logged irrigation depths (mm) by farm local date for a parcel."""
-    rows = db.execute(
-        select(ApplicationLog.applied_local_date, ApplicationLog.irrigation_mm).where(
-            ApplicationLog.parcel_id == parcel_id,
-            ApplicationLog.archived_at.is_(None),
-            ApplicationLog.operation_type == OperationType.IRRIGATION,
-            ApplicationLog.irrigation_mm.is_not(None),
-        )
-    ).all()
-    totals: dict[date, float] = defaultdict(float)
-    for local_d, irr_mm in rows:
-        if irr_mm is not None:
-            totals[local_d] = round(totals[local_d] + float(irr_mm), 2)
-    return dict(totals)
+    return load_parcel_daily_irrigation_mm(db, parcel_id)
 
 
 def _latest_weather_job(db: Session, parcel_id: uuid.UUID) -> Job | None:
@@ -731,7 +718,7 @@ def get_parcel_water_balance(
             if preset is not None
             else None
         )
-        irrigation_by_date = _load_parcel_irrigation_by_date(db, parcel_id=parcel.id)
+        irrigation_by_date = load_parcel_daily_irrigation_mm(db, parcel.id)
         wb_res = compute_water_balance_series(
             weather_inputs,
             season.sowing_date if season else None,
@@ -1286,7 +1273,7 @@ def recompute_parcel_season_water_balance(
         for rec in ordered_records
     ]
 
-    irrigation_by_date = _load_parcel_irrigation_by_date(db, parcel_id=parcel.id)
+    irrigation_by_date = load_parcel_daily_irrigation_mm(db, parcel.id)
     wb_res = compute_water_balance_series(
         daily_inputs,
         season.sowing_date,

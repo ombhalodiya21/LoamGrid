@@ -24,7 +24,7 @@ export function SettingsSubNav() {
         href="/app/settings/profile"
         aria-current={isProfile ? "page" : undefined}
         className={cn(
-          "inline-flex min-h-9 items-center gap-1.5 rounded-[8px] px-3 text-xs font-medium transition-colors duration-150",
+          "inline-flex min-h-11 items-center gap-1.5 rounded-[8px] px-3 text-xs font-medium transition-colors duration-150 lg:min-h-9",
           isProfile
             ? "bg-(--lg-pine-soft) text-(--lg-pine)"
             : "text-(--lg-ink-secondary) hover:bg-(--lg-surface-muted) hover:text-(--lg-ink-primary)",
@@ -37,7 +37,7 @@ export function SettingsSubNav() {
         href="/app/settings/members"
         aria-current={isMembers ? "page" : undefined}
         className={cn(
-          "inline-flex min-h-9 items-center gap-1.5 rounded-[8px] px-3 text-xs font-medium transition-colors duration-150",
+          "inline-flex min-h-11 items-center gap-1.5 rounded-[8px] px-3 text-xs font-medium transition-colors duration-150 lg:min-h-9",
           isMembers
             ? "bg-(--lg-pine-soft) text-(--lg-pine)"
             : "text-(--lg-ink-secondary) hover:bg-(--lg-surface-muted) hover:text-(--lg-ink-primary)",

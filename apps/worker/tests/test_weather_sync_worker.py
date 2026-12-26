@@ -816,3 +816,151 @@ def test_open_meteo_hourly_utc_to_ist_and_america_new_york_dst_boundaries(
     assert "GMT" in seen_timezones
     assert len(bundle.hourly_rows) == 2
     assert bundle.hourly_rows[1].observed_at.astimezone(ZoneInfo("Asia/Kolkata")).hour == 0
+
+
+def test_weather_sync_preserves_logged_parcel_irrigation_mm(
+    weather_worker_db: tuple[sessionmaker[Session], Settings],
+) -> None:
+    """Scheduled or manual worker weather sync MUST preserve logged ApplicationLog irrigation_mm."""
+    from decimal import Decimal
+
+    from loamgrid_core.models.operations import MeasurementUnit, OperationType
+
+    session_factory, settings = weather_worker_db
+    today = datetime.now(UTC).date()
+    sowing_date = today - timedelta(days=10)
+    irr_date = today - timedelta(days=2)
+    farm_id, parcel_id = _seed_parcel_with_optional_season(
+        session_factory,
+        sowing_date=sowing_date,
+        with_preset=True,
+    )
+
+    with session_factory() as db:
+        season = db.execute(
+            select(Season).where(Season.parcel_id == parcel_id)
+        ).scalar_one()
+        db.add(
+            ApplicationLog(
+                farm_id=farm_id,
+                parcel_id=parcel_id,
+                season_id=season.id,
+                operation_type=OperationType.IRRIGATION,
+                applied_at=datetime(irr_date.year, irr_date.month, irr_date.day, 6, 0, tzinfo=UTC),
+                applied_local_date=irr_date,
+                quantity_total=Decimal("25.0000"),
+                unit=MeasurementUnit.MM,
+                area_treated_ha=Decimal("12.4000"),
+                irrigation_mm=Decimal("25.00"),
+            )
+        )
+        db.commit()
+
+    def _om_handler(request: httpx.Request) -> httpx.Response:
+        if "archive-api.open-meteo.com" in str(request.url):
+            arch_days = [(sowing_date + timedelta(days=i)).isoformat() for i in range(4)]
+            return httpx.Response(
+                200,
+                json={
+                    "elevation": 138.0,
+                    "daily": {
+                        "time": arch_days,
+                        "temperature_2m_max": [27.0] * len(arch_days),
+                        "temperature_2m_min": [12.0] * len(arch_days),
+                        "temperature_2m_mean": [19.5] * len(arch_days),
+                        "relative_humidity_2m_mean": [55.0] * len(arch_days),
+                        "relative_humidity_2m_max": [75.0] * len(arch_days),
+                        "relative_humidity_2m_min": [35.0] * len(arch_days),
+                        "precipitation_sum": [0.0] * len(arch_days),
+                        "wind_speed_10m_max": [4.0] * len(arch_days),
+                        "wind_speed_10m_mean": [2.2] * len(arch_days),
+                        "shortwave_radiation_sum": [17.0] * len(arch_days),
+                    },
+                },
+            )
+        f_days = [(today + timedelta(days=i)).isoformat() for i in range(-7, 3)]
+        return httpx.Response(
+            200,
+            json={
+                "elevation": 138.0,
+                "daily": {
+                    "time": f_days,
+                    "temperature_2m_max": [26.0] * len(f_days),
+                    "temperature_2m_min": [11.5] * len(f_days),
+                    "temperature_2m_mean": [18.8] * len(f_days),
+                    "relative_humidity_2m_mean": [52.0] * len(f_days),
+                    "relative_humidity_2m_max": [74.0] * len(f_days),
+                    "relative_humidity_2m_min": [32.0] * len(f_days),
+                    "precipitation_sum": [0.0] * len(f_days),
+                    "precipitation_probability_max": [5.0] * len(f_days),
+                    "wind_speed_10m_max": [4.0] * len(f_days),
+                    "wind_speed_10m_mean": [2.3] * len(f_days),
+                    "shortwave_radiation_sum": [16.9] * len(f_days),
+                },
+                "hourly": {"time": []},
+            },
+        )
+
+    dispatcher = JobDispatcher()
+    with session_factory() as db:
+        job = dispatcher.enqueue(
+            db,
+            job_type="enrichment.weather_sync",
+            provider="open_meteo",
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_id,
+            payload={"parcel_id": str(parcel_id), "force_refresh": True},
+        )
+        db.commit()
+        job_id = job.id
+
+    om_transport = httpx.MockTransport(_om_handler)
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(settings=settings, storage_adapter=MagicMock()),
+        handlers={
+            "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
+                j, c, open_meteo_transport=om_transport
+            )
+        },
+    )
+    assert runner.drain(max_jobs=5) == 1
+
+    with session_factory() as db:
+        done_job = db.get(Job, job_id)
+        assert done_job is not None and done_job.status == JobStatus.SUCCEEDED
+
+        irr_wb = db.execute(
+            select(WaterBalance).where(
+                WaterBalance.parcel_id == parcel_id,
+                WaterBalance.balance_date == irr_date,
+            )
+        ).scalar_one()
+        assert irr_wb.irrigation_mm == 25.0
+        assert irr_wb.status == WaterBalanceStatus.COMPUTED
+
+        # Re-run worker sync a second time (conflict-update path) -> irrigation_mm stays 25.0
+        job2 = dispatcher.enqueue(
+            db,
+            job_type="enrichment.weather_sync",
+            provider="open_meteo",
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_id,
+            payload={"parcel_id": str(parcel_id), "force_refresh": True},
+        )
+        db.commit()
+        job2_id = job2.id
+
+    assert runner.drain(max_jobs=5) == 1
+    with session_factory() as db:
+        done_job2 = db.get(Job, job2_id)
+        assert done_job2 is not None and done_job2.status == JobStatus.SUCCEEDED
+        irr_wb_after = db.execute(
+            select(WaterBalance).where(
+                WaterBalance.parcel_id == parcel_id,
+                WaterBalance.balance_date == irr_date,
+            )
+        ).scalar_one()
+        assert irr_wb_after.irrigation_mm == 25.0

@@ -681,6 +681,23 @@ export interface paths {
         patch: operations["update_farm_member_api_v1_farms__farm_id__members__member_id__patch"];
         trace?: never;
     };
+    "/api/v1/farms/{farm_id}/operations/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Return active PHI/REI safety windows and low-stock or expiring inventory lots */
+        get: operations["get_farm_operations_alerts_api_v1_farms__farm_id__operations_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms/{farm_id}/parcels": {
         parameters: {
             query?: never;
@@ -1498,8 +1515,55 @@ export interface components {
              */
             status: "accepted";
         };
+        /** ActivePhiAlertItem */
+        ActivePhiAlertItem: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /** Days Remaining */
+            days_remaining: number;
+            /**
+             * Earliest Safe Harvest Date
+             * Format: date
+             */
+            earliest_safe_harvest_date: string;
+            /** Input Item Name */
+            input_item_name?: string | null;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Parcel Name */
+            parcel_name?: string | null;
+        };
+        /** ActiveReiAlertItem */
+        ActiveReiAlertItem: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Earliest Reentry At
+             * Format: date-time
+             */
+            earliest_reentry_at: string;
+            /** Input Item Name */
+            input_item_name?: string | null;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Parcel Name */
+            parcel_name?: string | null;
+        };
         /** ApplicationLogListData */
         ApplicationLogListData: {
+            alerts?: components["schemas"]["OperationsAlertsSummary"] | null;
             /**
              * Farm Id
              * Format: uuid
@@ -1607,6 +1671,8 @@ export interface components {
              * Format: uuid
              */
             parcel_id: string;
+            /** Scope Note */
+            scope_note?: string | null;
             /** Season Id */
             season_id?: string | null;
             /** Skipped Non Mass Entries */
@@ -2342,6 +2408,16 @@ export interface components {
             cost_per_ha?: string | null;
             /** Currency Code */
             currency_code: string;
+            /**
+             * Direct Parcel Cost
+             * @default 0.00
+             */
+            direct_parcel_cost: string;
+            /**
+             * Farm Overhead Cost
+             * @default 0.00
+             */
+            farm_overhead_cost: string;
             /** Margin Per Ha */
             margin_per_ha?: string | null;
             /** Missing Inputs */
@@ -2909,6 +2985,33 @@ export interface components {
          */
         ErrorEnvelope: {
             error: components["schemas"]["ErrorDetail"];
+        };
+        /** ExpiringLotAlertItem */
+        ExpiringLotAlertItem: {
+            /** Batch Code */
+            batch_code: string;
+            /** Days Until Expiry */
+            days_until_expiry: number;
+            /**
+             * Expires At
+             * Format: date
+             */
+            expires_at: string;
+            /**
+             * Input Item Id
+             * Format: uuid
+             */
+            input_item_id: string;
+            /** Input Item Name */
+            input_item_name: string;
+            /**
+             * Lot Id
+             * Format: uuid
+             */
+            lot_id: string;
+            /** Quantity Remaining */
+            quantity_remaining: string;
+            unit: components["schemas"]["MeasurementUnit"];
         };
         /**
          * ExportFormat
@@ -4057,6 +4160,30 @@ export interface components {
              */
             status: "logged_out";
         };
+        /** LowStockLotAlertItem */
+        LowStockLotAlertItem: {
+            /** Batch Code */
+            batch_code: string;
+            /**
+             * Input Item Id
+             * Format: uuid
+             */
+            input_item_id: string;
+            /** Input Item Name */
+            input_item_name: string;
+            /**
+             * Lot Id
+             * Format: uuid
+             */
+            lot_id: string;
+            /** Quantity Initial */
+            quantity_initial: string;
+            /** Quantity Remaining */
+            quantity_remaining: string;
+            /** Remaining Fraction */
+            remaining_fraction: string;
+            unit: components["schemas"]["MeasurementUnit"];
+        };
         /**
          * MeasurementUnit
          * @description Canonical measurement units for farm inputs and applications.
@@ -4195,6 +4322,17 @@ export interface components {
          * @enum {string}
          */
         OperationType: "fertilization" | "spraying" | "irrigation" | "seeding" | "tillage" | "amendment" | "other";
+        /** OperationsAlertsSummary */
+        OperationsAlertsSummary: {
+            /** Active Phi */
+            active_phi?: components["schemas"]["ActivePhiAlertItem"][];
+            /** Active Rei */
+            active_rei?: components["schemas"]["ActiveReiAlertItem"][];
+            /** Expiring Lots */
+            expiring_lots?: components["schemas"]["ExpiringLotAlertItem"][];
+            /** Low Stock Lots */
+            low_stock_lots?: components["schemas"]["LowStockLotAlertItem"][];
+        };
         /**
          * ParcelDetailResponse
          * @description Full parcel detail including multi-year seasons and geometry provenance.
@@ -5827,6 +5965,8 @@ export interface components {
             notes?: string | null;
             /** Purchased At */
             purchased_at?: string | null;
+            /** Quantity Initial */
+            quantity_initial?: (number | string) | null;
             /** Quantity Remaining */
             quantity_remaining?: (number | string) | null;
             /** Supplier Name */
@@ -9325,6 +9465,66 @@ export interface operations {
             };
         };
     };
+    get_farm_operations_alerts_api_v1_farms__farm_id__operations_alerts_get: {
+        parameters: {
+            query?: {
+                parcel_id?: string | null;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationsAlertsSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_farm_parcels_api_v1_farms__farm_id__parcels_get: {
         parameters: {
             query?: {
@@ -10261,6 +10461,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

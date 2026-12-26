@@ -139,3 +139,43 @@ def test_safety_intervals_and_mixed_currency_isolation() -> None:
     assert usd.weighted_yield_t_ha == Decimal("5.0000")
     # Breakeven yield = cost_per_ha ($200/ha) / price_per_t ($300/t) = 0.6667 t/ha
     assert usd.breakeven_yield_t_ha == Decimal("0.6667")
+
+
+def test_moisture_bounds_and_zero_division_guards() -> None:
+    # standard_moisture_pct == 100 or > 95 must raise ValueError cleanly (never ZeroDivisionError)
+    for bad_std in (Decimal("100"), Decimal("95.01"), Decimal("-1")):
+        with pytest.raises(ValueError, match="standard_moisture_pct"):
+            compute_moisture_adjusted_weight(Decimal("1000"), Decimal("14"), bad_std)
+    with pytest.raises(ValueError, match="moisture_pct"):
+        compute_moisture_adjusted_weight(Decimal("1000"), Decimal("96"), Decimal("14"))
+
+    # Zero area, zero harvested mass, and zero sale price return None cleanly without DivisionByZero
+    costs = [
+        CostLedgerInput(category="fertilizer", amount=Decimal("100.00"), currency_code="USD", is_overhead=False),
+        CostLedgerInput(category="land_lease", amount=Decimal("50.00"), currency_code="USD", is_overhead=True),
+    ]
+    zero_price_harvests = [
+        HarvestLedgerInput(
+            harvested_area_ha=Decimal("2.0"),
+            effective_quantity_kg=Decimal("0.00"),
+            sale_price_per_kg=Decimal("0.00"),
+            gross_revenue=Decimal("0.00"),
+            currency_code="USD",
+        )
+    ]
+    zero_area_breakdowns = compute_currency_economics_summary(
+        costs, zero_price_harvests, Decimal("0.0000")
+    )
+    assert len(zero_area_breakdowns) == 1
+    b = zero_area_breakdowns[0]
+    assert b.status == "insufficient_inputs"
+    assert b.direct_parcel_cost == Decimal("100.00")
+    assert b.farm_overhead_cost == Decimal("50.00")
+    assert b.total_cost == Decimal("150.00")
+    assert b.cost_per_ha is None
+    assert b.margin_per_ha is None
+    assert b.weighted_yield_t_ha is None
+    assert b.breakeven_yield_t_ha is None
+    assert "parcel.area_ha" in b.missing_inputs
+    assert "harvest_records.effective_quantity_kg" in b.missing_inputs
+    assert "harvest_records.sale_price_per_kg" in b.missing_inputs

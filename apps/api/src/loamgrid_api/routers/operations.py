@@ -49,6 +49,7 @@ from loamgrid_api.schemas.operations import (
     InputCatalogListResponse,
     InventoryLotListResponse,
     InventoryLotSchema,
+    OperationsAlertsSummary,
     UpdateCostEntryRequest,
     UpdateInputCatalogRequest,
     UpdateInventoryLotRequest,
@@ -253,6 +254,7 @@ def create_farm_inventory_lot(
         401: {"model": ErrorEnvelope},
         403: {"model": ErrorEnvelope},
         404: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
         422: {"model": ErrorEnvelope},
     },
     summary="Update inventory lot details or remaining quantity",
@@ -364,6 +366,28 @@ def list_farm_applications(
         operation_type=operation_type,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get(
+    "/farms/{farm_id}/operations/alerts",
+    response_model=OperationsAlertsSummary,
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+    },
+    summary="Return active PHI/REI safety windows and low-stock or expiring inventory lots",
+)
+def get_farm_operations_alerts(
+    parcel_id: uuid.UUID | None = Query(default=None),
+    ctx: AuthorizedFarmContext = Depends(require_farm_permission(FarmPermission.FARM_READ)),
+    session: Session = Depends(get_db_session),
+) -> OperationsAlertsSummary:
+    return operations_service.get_farm_operations_alerts(
+        session,
+        farm_id=ctx.farm.id,
+        parcel_id=parcel_id,
     )
 
 

@@ -345,3 +345,229 @@ def test_economics_phi_warning_cross_farm_rejection_and_4_role_bola(
     meth = client.get("/api/v1/methodology").json()
     versions = {f["method_version"] for f in meth["formulas"]}
     assert "farm-economics-v1.0" in versions
+
+
+def test_agronomist_priced_lot_auto_cost_lifecycle_overhead_separation_and_alerts(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    from datetime import timedelta
+
+    from loamgrid_core.models.operations import CostEntry
+
+    client, session_factory, _email, settings = test_context
+
+    _admin_id, admin_token = _create_user(
+        session_factory, settings, email="agro-life-admin@example.org", display_name="Admin"
+    )
+    agro_id, agro_token = _create_user(
+        session_factory, settings, email="agro-life-agro@example.org", display_name="Agronomist"
+    )
+
+    farm_id = client.post(
+        "/api/v1/farms",
+        headers=_headers(admin_token),
+        json={"name": "Agronomist Lifecycle Farm", "country_code": "US", "timezone": "UTC"},
+    ).json()["id"]
+
+    with session_factory() as db:
+        db.add(
+            FarmMembership(
+                farm_id=uuid.UUID(farm_id),
+                user_id=agro_id,
+                role=FarmRole.AGRONOMIST,
+                status=MembershipStatus.ACTIVE,
+            )
+        )
+        db.commit()
+
+    p1 = client.post(
+        f"/api/v1/farms/{farm_id}/parcels",
+        headers=_headers(admin_token),
+        json={"name": "Parcel One", "boundary": PARCEL_POLY},
+    ).json()
+    p1_id = p1["id"]
+    p1_area = Decimal(str(p1["area_ha"]))
+
+    # Second parcel with identical area so farm_area = 2 * p1_area
+    p2_poly = {
+        "type": "Polygon",
+        "coordinates": [
+            [
+                [70.820, 22.300],
+                [70.830, 22.300],
+                [70.830, 22.310],
+                [70.820, 22.310],
+                [70.820, 22.300],
+            ]
+        ],
+    }
+    p2 = client.post(
+        f"/api/v1/farms/{farm_id}/parcels",
+        headers=_headers(admin_token),
+        json={"name": "Parcel Two", "boundary": p2_poly},
+    ).json()
+    farm_area = p1_area + Decimal(str(p2["area_ha"]))
+
+    # Catalog item with PHI=14d, REI=12h & expiring/low-stock lot
+    today = datetime.now(UTC).date()
+    item_id = client.post(
+        f"/api/v1/farms/{farm_id}/catalog",
+        headers=_headers(admin_token),
+        json={
+            "name": "Copper Fungicide",
+            "category": "crop_protection",
+            "unit": "l",
+            "phi_days": 14,
+            "rei_hours": 12,
+        },
+    ).json()["id"]
+
+    lot_id = client.post(
+        f"/api/v1/farms/{farm_id}/inventory-lots",
+        headers=_headers(admin_token),
+        json={
+            "input_item_id": item_id,
+            "batch_code": "COP-26",
+            "quantity_initial": "10.0000",
+            "unit_cost": "20.00",
+            "currency_code": "USD",
+            "purchased_at": today.isoformat(),
+            "expires_at": (today + timedelta(days=7)).isoformat(),
+        },
+    ).json()["id"]
+
+    # 1. Agronomist logs priced-lot application (9.0 L of 10.0 L -> 10% remaining = low stock!)
+    #    Applied 1 hour ago -> both PHI (14d) and REI (12h) are active right now!
+    applied_recent = (datetime.now(UTC) - timedelta(hours=1)).replace(microsecond=0).isoformat()
+    agro_app = client.post(
+        f"/api/v1/parcels/{p1_id}/applications",
+        headers=_headers(agro_token),
+        json={
+            "operation_type": "spraying",
+            "input_item_id": item_id,
+            "inventory_lot_id": lot_id,
+            "applied_at": applied_recent,
+            "quantity_total": "9.0000",
+            "unit": "l",
+            "area_treated_ha": "2.0000",
+            "auto_record_cost": True,
+        },
+    )
+    assert agro_app.status_code == 201
+    app_data = agro_app.json()["data"]
+    app_id = app_data["id"]
+    auto_cost_id = app_data["auto_cost_entry_id"]
+    assert auto_cost_id is not None
+
+    # Lot deducted to 1.0000 L; auto CostEntry ($180.00) created
+    lots_now = client.get(
+        f"/api/v1/farms/{farm_id}/inventory-lots",
+        headers=_headers(admin_token),
+    ).json()["items"]
+    assert Decimal(lots_now[0]["quantity_remaining"]) == Decimal("1.0000")
+
+    # Direct cost writes remain 403 for agronomist
+    assert (
+        client.post(
+            f"/api/v1/farms/{farm_id}/costs",
+            headers=_headers(agro_token),
+            json={
+                "category": "other",
+                "description": "Blocked direct",
+                "incurred_on": today.isoformat(),
+                "amount": "10.00",
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        client.patch(
+            f"/api/v1/costs/{auto_cost_id}",
+            headers=_headers(agro_token),
+            json={"description": "Blocked edit"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.delete(
+            f"/api/v1/costs/{auto_cost_id}",
+            headers=_headers(agro_token),
+        ).status_code
+        == 403
+    )
+
+    # Pre-Phase-14 alerts summary surfaces active PHI, active REI, low-stock (<= 15%), and expiring lot
+    alerts_resp = client.get(
+        f"/api/v1/farms/{farm_id}/operations/alerts",
+        headers=_headers(agro_token),
+    )
+    assert alerts_resp.status_code == 200
+    alerts = alerts_resp.json()
+    assert len(alerts["active_phi"]) == 1
+    assert len(alerts["active_rei"]) == 1
+    assert len(alerts["low_stock_lots"]) == 1
+    assert alerts["low_stock_lots"][0]["batch_code"] == "COP-26"
+    assert len(alerts["expiring_lots"]) == 1
+
+    # Add farm-wide overhead cost ($400.00, parcel_id=None) + priced harvest on Parcel 1 ($1000.00)
+    client.post(
+        f"/api/v1/farms/{farm_id}/costs",
+        headers=_headers(admin_token),
+        json={
+            "parcel_id": None,
+            "category": "land_lease",
+            "description": "Annual farm lease",
+            "incurred_on": today.isoformat(),
+            "amount": "400.00",
+            "currency_code": "USD",
+        },
+    )
+    client.post(
+        f"/api/v1/parcels/{p1_id}/harvests",
+        headers=_headers(admin_token),
+        json={
+            "harvested_at": (today + timedelta(days=20)).isoformat(),
+            "crop_name": "Wheat",
+            "harvested_area_ha": "2.0",
+            "gross_quantity_kg": "2000.00",
+            "sale_price_per_kg": "0.50",
+            "currency_code": "USD",
+        },
+    )
+
+    # Farm-wide economics separates direct ($180) vs overhead ($400) and sums to $580 over farm_area
+    farm_econ = client.get(
+        f"/api/v1/farms/{farm_id}/economics",
+        headers=_headers(admin_token),
+    ).json()
+    f_usd = farm_econ["data"]["currencies"][0]
+    assert Decimal(f_usd["direct_parcel_cost"]) == Decimal("180.00")
+    assert Decimal(f_usd["farm_overhead_cost"]) == Decimal("400.00")
+    assert Decimal(f_usd["total_cost"]) == Decimal("580.00")
+    assert Decimal(f_usd["cost_per_ha"]) == (Decimal("580.00") / farm_area).quantize(Decimal("0.01"))
+
+    # Parcel-scoped economics excludes farm overhead ($180 only, divided by p1_area) and discloses exclusion
+    p1_econ = client.get(
+        f"/api/v1/farms/{farm_id}/economics?parcel_id={p1_id}",
+        headers=_headers(admin_token),
+    ).json()
+    p1_usd = p1_econ["data"]["currencies"][0]
+    assert Decimal(p1_usd["direct_parcel_cost"]) == Decimal("180.00")
+    assert Decimal(p1_usd["farm_overhead_cost"]) == Decimal("0.00")
+    assert Decimal(p1_usd["total_cost"]) == Decimal("180.00")
+    assert Decimal(p1_usd["cost_per_ha"]) == (Decimal("180.00") / p1_area).quantize(Decimal("0.01"))
+    assert any("farm-level overhead costs" in a for a in p1_econ["provenance"]["assumptions"])
+
+    # 2. Agronomist archives the priced-lot application -> lot restores to 10.0000 and auto CostEntry archives cleanly
+    agro_del = client.delete(f"/api/v1/applications/{app_id}", headers=_headers(agro_token))
+    assert agro_del.status_code == 200
+
+    lots_restored = client.get(
+        f"/api/v1/farms/{farm_id}/inventory-lots",
+        headers=_headers(admin_token),
+    ).json()["items"]
+    assert Decimal(lots_restored[0]["quantity_remaining"]) == Decimal("10.0000")
+
+    with session_factory() as db:
+        cost_obj = db.get(CostEntry, uuid.UUID(auto_cost_id))
+        assert cost_obj is not None and cost_obj.archived_at is not None

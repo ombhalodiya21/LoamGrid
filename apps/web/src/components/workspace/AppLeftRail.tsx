@@ -127,9 +127,9 @@ export function AppLeftRail() {
     },
     {
       id: "settings",
-      label: t("railProfileUnits"),
+      label: t("railMobileSettings"),
       mobileLabel: t("railMobileSettings"),
-      href: "/app/settings/profile",
+      href: "/app/settings",
       active: isSettingsRoute,
       icon: Settings,
     },

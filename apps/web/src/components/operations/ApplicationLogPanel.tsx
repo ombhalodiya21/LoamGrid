@@ -118,7 +118,7 @@ export function ApplicationLogPanel({
 
   const [typeFilter, setTypeFilter] = React.useState<string>("all");
   const [parcelId, setParcelId] = React.useState<string>(fixedParcelId ?? "");
-  const [seasonId, setSeasonId] = React.useState<string>("");
+  const [seasonIdOverride, setSeasonIdOverride] = React.useState<string | null>(null);
   const [operationType, setOperationType] = React.useState<OperationType>("fertilization");
   const [inputItemId, setInputItemId] = React.useState<string>("");
   const [lotId, setLotId] = React.useState<string>("");
@@ -139,6 +139,10 @@ export function ApplicationLogPanel({
   const selectedParcel = parcels.find((p) => p.id === effectiveParcelId) ?? null;
   const effectiveAreaStr = areaTreated || (selectedParcel ? selectedParcel.area_ha.toFixed(4) : "");
   const availableSeasons = seasonsByParcel[effectiveParcelId] ?? [];
+  const activeSeasonDefaultId =
+    availableSeasons.find((s) => s.status === "active")?.id ?? "";
+  const effectiveSeasonId =
+    seasonIdOverride !== null ? seasonIdOverride : activeSeasonDefaultId;
 
   const selectedLot = lots.find((l) => l.id === lotId) ?? null;
   const resolvedInputId = selectedLot ? selectedLot.input_item_id : inputItemId;
@@ -235,7 +239,7 @@ export function ApplicationLogPanel({
       const res = await apiClient.POST("/api/v1/parcels/{parcel_id}/applications", {
         params: { path: { parcel_id: effectiveParcelId } },
         body: {
-          season_id: seasonId || null,
+          season_id: effectiveSeasonId || null,
           operation_type: operationType,
           input_item_id: resolvedInputId || null,
           inventory_lot_id: lotId || null,
@@ -287,7 +291,7 @@ export function ApplicationLogPanel({
   }
 
   return (
-    <Card>
+    <Card className="min-w-0 max-w-full overflow-hidden">
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -463,7 +467,7 @@ export function ApplicationLogPanel({
                     onChange={(e) => {
                       setParcelId(e.target.value);
                       setAreaTreated("");
-                      setSeasonId("");
+                      setSeasonIdOverride(null);
                     }}
                     className="flex h-9 w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-sm text-(--lg-ink-primary)"
                   >
@@ -495,8 +499,8 @@ export function ApplicationLogPanel({
                 <FormField label={t("seasonLabel")} htmlFor="app-season">
                   <select
                     id="app-season"
-                    value={seasonId}
-                    onChange={(e) => setSeasonId(e.target.value)}
+                    value={effectiveSeasonId}
+                    onChange={(e) => setSeasonIdOverride(e.target.value)}
                     className="flex h-9 w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-sm text-(--lg-ink-primary)"
                   >
                     <option value="">{t("noSeasonOption")}</option>
