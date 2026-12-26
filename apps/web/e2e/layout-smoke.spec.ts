@@ -681,6 +681,24 @@ for (const vp of VIEWPORTS) {
       guard.assertClean();
     });
 
+    test("renders public /methodology documentation page cleanly without auth", async ({
+      page,
+    }) => {
+      const guard = attachConsoleGuards(page);
+      await installApiMocks(page);
+      await page.goto("/methodology", { waitUntil: "networkidle" });
+
+      await expect(
+        page.getByRole("heading", {
+          name: /LoamGrid Methodology & Provenance Specification/i,
+        }),
+      ).toBeVisible();
+      await expect(page.getByText(/Copernicus Sentinel-2 L2A/i).first()).toBeVisible();
+      await assertZeroHorizontalOverflow(page, `/methodology @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/methodology @ ${vp.name}`);
+      guard.assertClean();
+    });
+
     test("renders /design-system cleanly and opens ProvenancePopover without clipping", async ({
       page,
     }) => {
@@ -1059,6 +1077,17 @@ for (const vp of VIEWPORTS) {
         });
       });
 
+      await page.route(`**/api/v1/farms/${smokeFarmId}/research/experiments*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            items: [],
+            total: 0,
+          }),
+        });
+      });
+
       await page.route(`**/api/v1/farms/${smokeFarmId}/parcels*`, async (route) => {
         await route.fulfill({
           status: 200,
@@ -1263,6 +1292,37 @@ for (const vp of VIEWPORTS) {
               epistemic_badge: "INSUFFICIENT_INPUTS",
               method_version: "gdd-capped-v1.0",
               missing_inputs: ["season.sowing_date"],
+            },
+          }),
+        });
+      });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/calibrations*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              parcel_id: smokeParcelId,
+              effective: {
+                is_calibrated: false,
+                calibration_id: null,
+                calibration_source: "default_uncalibrated",
+                taw_mm: 100.0,
+                root_depth_m: null,
+                kc_ini_override: null,
+                kc_mid_override: null,
+                kc_end_override: null,
+                soil_sample_id: null,
+                season_id: null,
+              },
+              active_calibration: null,
+              history: [],
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              epistemic_badge: "ESTIMATED",
+              method_version: "calibration-override-v1.0",
+              missing_inputs: [],
             },
           }),
         });

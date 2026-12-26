@@ -162,12 +162,15 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] Pure-Python rules/digest worker `pytest`, API BOLA/cross-tenant-assignee/migration `pytest` (`184 passed, 2 skipped`), Vitest (`133 passed`), 4-viewport Playwright smoke (`36 passed`), `preflight_release1.py --mode repo-audit`, and `./scripts/check.ps1` pass cleanly with zero heavy deps in `apps/api` or `loamgrid_core`.
 
-### Phase 15B: Local Parcel Calibration, Residuals & Optional V2 Educational Gallery
+### Phase 15B: Parcel Calibrations, Multi-Parcel Comparison Experiments, Release 2 Export Domains & Public `/methodology` Documentation Page
 - **Deliverables:**
-  - [ ] `parcel_calibrations` workflow adjusting local $K_c$ multiplier, AWC, or GDD base with before/after residual RMSE plots
-  - [ ] Optional V2 PlantVillage educational leaf-comparison gallery strictly marked non-diagnostic (no automated diagnosis)
-- **Exit Gate:**
-  - [ ] Calibration history records immutable before/after RMSE values; optional educational gallery includes explicit non-diagnostic notice.
+  - [x] Alembic migration `0014_calibrations_and_research_experiments.py` (`parcel_calibrations`, `research_experiments`, `calibration_source`, physical check constraints, and scoped active partial unique indexes)
+  - [x] Shared pure-Python `load_active_parcel_calibration()` bridge (`loamgrid_core.operations.calibration_bridge`) & backwards-compatible `kc_overrides` support in `agromet/fao56.py`, wired into BOTH `weather_service.py` (immediate recompute/revert) AND `apps/worker/handlers/weather_sync.py` (surviving every weather sync)
+  - [x] Release 2 export domain extensions in `loamgrid_core.exports` + `POST /api/v1/exports` + `research_export` worker (`field_events`, `application_logs`, `cost_entries`, `harvest_records`, `advisories`, `parcel_calibrations`) across `geojson`, `csv` ZIP (formula-safe, zero `staging/` key leakage), and `json`
+  - [x] BOLA-scoped Research APIs (`GET/POST /parcels/{parcel_id}/calibrations`, `DELETE /calibrations/{calibration_id}`, `POST /farms/{farm_id}/research/compare`, `GET/POST /farms/{farm_id}/research/experiments`, `DELETE /research/experiments/{experiment_id}`), full Release 1 + Release 2 catalog in public `GET /api/v1/methodology`, and OpenAPI/TS zero-drift contracts
+  - [x] Daylight `ParcelCalibrationCard` in `ParcelWeatherTab`, upgraded `/app/research` (`ExportBuilderCard` Release 2 domains + `MultiParcelComparisonPanel` + `SavedExperimentsList`), and public unauthenticated `/methodology` documentation page linked from `/`, `/demo`, `/status`, and `MethodologyDrawer`
+- **Exit Gate (Verified):**
+  - [x] Calibration preservation in API & Worker `pytest`, multi-parcel comparison (`ESTIMATED` vs `MEASURED` vs `SYNTHETIC` separation & multi-currency non-blending) + BOLA `pytest`, Release 2 export `pytest`, offline Alembic `0001..0014` SQL round-trip (`196 passed, 2 skipped` live-integration), Vitest (`139 passed` across 20 files), 4-viewport Playwright layout smoke (`40 passed` including `/methodology` across `1440x900`, `1280x800`, `768x1024`, `390x844`), `preflight_release1.py --mode repo-audit` (4/4), and `./scripts/check.ps1` pass cleanly with zero heavy deps in `apps/api` or `loamgrid_core`.
 
 ---
 

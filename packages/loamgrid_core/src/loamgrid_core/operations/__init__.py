@@ -14,6 +14,11 @@ from loamgrid_core.operations.accounting import (
     quantize_qty,
     to_decimal,
 )
+from loamgrid_core.operations.calibration_bridge import (
+    CALIBRATION_METHOD_VERSION,
+    ActiveCalibrationConfig,
+    load_active_parcel_calibration,
+)
 from loamgrid_core.operations.irrigation_bridge import load_parcel_daily_irrigation_mm
 from loamgrid_core.operations.safety_intervals import (
     SAFETY_INTERVAL_DISCLAIMER,
@@ -22,8 +27,10 @@ from loamgrid_core.operations.safety_intervals import (
 )
 
 __all__ = [
+    "CALIBRATION_METHOD_VERSION",
     "ECONOMICS_METHOD_VERSION",
     "SAFETY_INTERVAL_DISCLAIMER",
+    "ActiveCalibrationConfig",
     "CostLedgerInput",
     "CurrencyEconomicsBreakdown",
     "HarvestLedgerInput",
@@ -33,6 +40,7 @@ __all__ = [
     "compute_irrigation_mm",
     "compute_moisture_adjusted_weight",
     "compute_safety_intervals",
+    "load_active_parcel_calibration",
     "load_parcel_daily_irrigation_mm",
     "quantize_mm",
     "quantize_money",

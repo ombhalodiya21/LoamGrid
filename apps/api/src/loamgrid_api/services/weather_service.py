@@ -58,6 +58,7 @@ from loamgrid_core.models.weather import (
     WeatherGranularity,
     WeatherRecord,
 )
+from loamgrid_core.operations.calibration_bridge import load_active_parcel_calibration
 from loamgrid_core.operations.irrigation_bridge import load_parcel_daily_irrigation_mm
 from loamgrid_core.provenance import (
     DataKind,
@@ -682,6 +683,18 @@ def get_parcel_water_balance(
         )
 
     # If season has missing sowing_date/preset OR stored_wb is absent, compute on-the-fly from daily_weather
+    active_cal = (
+        load_active_parcel_calibration(db, parcel.id, season_id=season.id if season else None)
+        if taw_mm is None
+        else None
+    )
+    resolved_taw_mm = taw_mm if taw_mm is not None else (active_cal.taw_mm if active_cal else None)
+    resolved_taw_source = (
+        taw_source
+        if taw_mm is not None
+        else (active_cal.taw_source if active_cal else taw_source)
+    )
+
     if missing_season_fields or not stored_wb:
         centroid_pt = parse_point_element(parcel.centroid)
         lat = centroid_pt.lat if centroid_pt is not None else None
@@ -723,8 +736,10 @@ def get_parcel_water_balance(
             weather_inputs,
             season.sowing_date if season else None,
             preset_params,
-            taw_mm=taw_mm,
-            taw_source=taw_source,
+            taw_mm=resolved_taw_mm,
+            taw_source=resolved_taw_source,
+            kc_overrides=active_cal.kc_overrides if active_cal else None,
+            calibration_id=str(active_cal.calibration_id) if active_cal else None,
             as_of_date=today_local,
             expected_harvest_date=season.expected_harvest_date if season else None,
             irrigation_by_date=irrigation_by_date,
@@ -878,7 +893,11 @@ def get_parcel_water_balance(
                 notes=(
                     "Reference ET0 computed where weather exists; missing season inputs prevent ETc/depletion."
                     if overall_status == "insufficient_inputs"
-                    else "Uncalibrated default root-zone TAW = 100 mm; calibrate with soil lab/sensor data."
+                    else (
+                        f"Calibrated parcel parameters applied ({active_cal.calibration_source})."
+                        if active_cal is not None
+                        else "Uncalibrated default root-zone TAW = 100 mm; calibrate with soil lab/sensor data."
+                    )
                 ),
             ),
             assumptions=assumptions,
@@ -1273,13 +1292,27 @@ def recompute_parcel_season_water_balance(
         for rec in ordered_records
     ]
 
+    active_cal = (
+        load_active_parcel_calibration(db, parcel.id, season_id=season.id)
+        if taw_mm is None
+        else None
+    )
+    resolved_taw_mm = taw_mm if taw_mm is not None else (active_cal.taw_mm if active_cal else None)
+    resolved_taw_source = (
+        taw_source
+        if taw_mm is not None
+        else (active_cal.taw_source if active_cal else taw_source)
+    )
+
     irrigation_by_date = load_parcel_daily_irrigation_mm(db, parcel.id)
     wb_res = compute_water_balance_series(
         daily_inputs,
         season.sowing_date,
         preset_params,
-        taw_mm=taw_mm,
-        taw_source=taw_source,
+        taw_mm=resolved_taw_mm,
+        taw_source=resolved_taw_source,
+        kc_overrides=active_cal.kc_overrides if active_cal else None,
+        calibration_id=str(active_cal.calibration_id) if active_cal else None,
         as_of_date=today_local,
         expected_harvest_date=season.expected_harvest_date,
         irrigation_by_date=irrigation_by_date,

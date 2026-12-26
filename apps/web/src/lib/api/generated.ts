@@ -242,6 +242,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calibrations/{calibration_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Archive a parcel calibration and revert FAO-56 water balance to fallback/default */
+        delete: operations["archive_parcel_calibration_api_v1_calibrations__calibration_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/{item_id}": {
         parameters: {
             query?: never;
@@ -853,6 +870,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/farms/{farm_id}/research/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare 2 to 6 parcels side-by-side across water balance, satellite, soil, and economics */
+        post: operations["compare_parcels_api_v1_farms__farm_id__research_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/research/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List saved multi-parcel comparison experiments for a farm newest-first */
+        get: operations["list_research_experiments_api_v1_farms__farm_id__research_experiments_get"];
+        put?: never;
+        /** Save a multi-parcel comparison configuration for repeatable research review */
+        post: operations["create_research_experiment_api_v1_farms__farm_id__research_experiments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms/{farm_id}/tasks": {
         parameters: {
             query?: never;
@@ -1145,6 +1197,24 @@ export interface paths {
         get: operations["get_parcel_applied_nutrients_api_v1_parcels__parcel_id__applied_nutrients_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/calibrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List parcel FAO-56 calibration audit trail and active effective parameters */
+        get: operations["list_parcel_calibrations_api_v1_parcels__parcel_id__calibrations_get"];
+        put?: never;
+        /** Create or replace active parcel/season TAW and Kc calibration and recompute FAO-56 */
+        post: operations["create_parcel_calibration_api_v1_parcels__parcel_id__calibrations_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1507,6 +1577,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/experiments/{experiment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive a saved multi-parcel comparison experiment */
+        delete: operations["delete_research_experiment_api_v1_research_experiments__experiment_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1930,6 +2017,33 @@ export interface components {
             /** Skipped Non Mass Entries */
             skipped_non_mass_entries?: string[];
         };
+        /**
+         * ArchiveCalibrationResponse
+         * @description Confirmation payload after soft-archiving a parcel calibration override.
+         */
+        ArchiveCalibrationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /**
+             * Recomputed Water Balance Days
+             * @default 0
+             */
+            recomputed_water_balance_days: number;
+            /**
+             * Status
+             * @default archived
+             * @constant
+             */
+            status: "archived";
+        };
         /** ArchiveDeviceResponse */
         ArchiveDeviceResponse: {
             /**
@@ -2196,11 +2310,146 @@ export interface components {
             user: components["schemas"]["UserSummary"];
         };
         /**
+         * CalibrationSource
+         * @description Evidence origin for a local parcel FAO-56 calibration override.
+         * @enum {string}
+         */
+        CalibrationSource: "lab_calibrated" | "sensor_calibrated" | "field_trial" | "agronomist_override";
+        /**
          * CircuitState
          * @description Durable circuit-breaker states for external scientific data providers.
          * @enum {string}
          */
         CircuitState: "closed" | "open" | "half_open";
+        /**
+         * ComparisonCurrencyEconomicsItem
+         * @description Currency-isolated operational cost, revenue, and margin summary for one parcel.
+         */
+        ComparisonCurrencyEconomicsItem: {
+            /** Cost Per Ha */
+            cost_per_ha?: string | null;
+            /** Currency Code */
+            currency_code: string;
+            /** Gross Revenue */
+            gross_revenue?: string | null;
+            /** Net Margin Per Ha */
+            net_margin_per_ha?: string | null;
+            /** Total Cost */
+            total_cost: string;
+        };
+        /**
+         * ComparisonDeficitPoint
+         * @description Single daily FAO-56 water balance point in a multi-parcel comparison series.
+         */
+        ComparisonDeficitPoint: {
+            /**
+             * Balance Date
+             * Format: date
+             */
+            balance_date: string;
+            /** Cumulative Deficit Mm */
+            cumulative_deficit_mm?: number | null;
+            /** Et0 Mm */
+            et0_mm?: number | null;
+            /** Etc Mm */
+            etc_mm?: number | null;
+            /** Status */
+            status: string;
+        };
+        /**
+         * ComparisonParcelSummary
+         * @description Strict epistemically separated metrics for one parcel in a comparison run.
+         */
+        ComparisonParcelSummary: {
+            /** Active Crop Name */
+            active_crop_name?: string | null;
+            /** Applied K2O Kg Ha */
+            applied_k2o_kg_ha: number;
+            /** Applied N Kg Ha */
+            applied_n_kg_ha: number;
+            /** Applied P2O5 Kg Ha */
+            applied_p2o5_kg_ha: number;
+            /** Area Ha */
+            area_ha: number;
+            /** Cloudy Scene Count */
+            cloudy_scene_count: number;
+            /** Deficit Series */
+            deficit_series?: components["schemas"]["ComparisonDeficitPoint"][];
+            /** Economics By Currency */
+            economics_by_currency?: components["schemas"]["ComparisonCurrencyEconomicsItem"][];
+            /** Harvest Yield T Ha */
+            harvest_yield_t_ha?: number | null;
+            /** Lab Mean Oc Pct */
+            lab_mean_oc_pct?: number | null;
+            /** Lab Mean Ph */
+            lab_mean_ph?: number | null;
+            /** Lab Sample Count */
+            lab_sample_count: number;
+            /** Latest Deficit Mm */
+            latest_deficit_mm?: number | null;
+            /** Latest Observed Moisture Pct */
+            latest_observed_moisture_pct?: number | null;
+            /** Latest Satellite Mean */
+            latest_satellite_mean?: number | null;
+            /** Latest Simulated Moisture Pct */
+            latest_simulated_moisture_pct?: number | null;
+            /** Latest Valid Pixel Fraction */
+            latest_valid_pixel_fraction?: number | null;
+            /** Name */
+            name: string;
+            /** Native Resolution M */
+            native_resolution_m: number;
+            /** Parcel Code */
+            parcel_code: string;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Ready Scene Count */
+            ready_scene_count: number;
+            /** Satellite Series */
+            satellite_series?: components["schemas"]["ComparisonSatellitePoint"][];
+            /** Scouting Event Count */
+            scouting_event_count: number;
+            /** Soilgrids Topsoil Ph */
+            soilgrids_topsoil_ph?: number | null;
+            /** Soilgrids Topsoil Soc G Kg */
+            soilgrids_topsoil_soc_g_kg?: number | null;
+            /** Taw Mm */
+            taw_mm: number;
+            /** Taw Source */
+            taw_source: string;
+            /** Total Et0 Mm */
+            total_et0_mm?: number | null;
+            /** Total Etc Mm */
+            total_etc_mm?: number | null;
+            /** Total Gdd */
+            total_gdd?: number | null;
+            /** Total Irrigation Mm */
+            total_irrigation_mm: number;
+            /** Total Precip Mm */
+            total_precip_mm?: number | null;
+            /** Water Balance Status */
+            water_balance_status: string;
+        };
+        /**
+         * ComparisonSatellitePoint
+         * @description Single acquisition point in a multi-parcel spectral comparison series.
+         */
+        ComparisonSatellitePoint: {
+            /**
+             * Acquired Date
+             * Format: date
+             */
+            acquired_date: string;
+            /** Mean Value */
+            mean_value?: number | null;
+            /** Status */
+            status: string;
+            /** Valid Pixel Fraction */
+            valid_pixel_fraction: number;
+        };
         /** ConvertAdvisoryToTaskRequest */
         ConvertAdvisoryToTaskRequest: {
             /** Assigned To User Id */
@@ -2537,6 +2786,29 @@ export interface components {
             role: components["schemas"]["FarmRole"];
         };
         /**
+         * CreateParcelCalibrationRequest
+         * @description Create or replace an active FAO-56 TAW / Kc calibration override for a parcel or season.
+         */
+        CreateParcelCalibrationRequest: {
+            calibration_source: components["schemas"]["CalibrationSource"];
+            /** Kc End Override */
+            kc_end_override?: number | null;
+            /** Kc Ini Override */
+            kc_ini_override?: number | null;
+            /** Kc Mid Override */
+            kc_mid_override?: number | null;
+            /** Rationale */
+            rationale: string;
+            /** Root Depth M */
+            root_depth_m?: number | null;
+            /** Season Id */
+            season_id?: string | null;
+            /** Soil Sample Id */
+            soil_sample_id?: string | null;
+            /** Taw Mm */
+            taw_mm?: number | null;
+        };
+        /**
          * CreateParcelRequest
          * @description Payload for creating a parcel with PostGIS geometry validation and optional initial season.
          */
@@ -2556,12 +2828,35 @@ export interface components {
             status: components["schemas"]["ParcelStatus"];
         };
         /**
+         * CreateResearchExperimentRequest
+         * @description Save a multi-parcel comparison configuration for repeatable research review.
+         */
+        CreateResearchExperimentRequest: {
+            /** End Date */
+            end_date?: string | null;
+            /** Hypothesis Notes */
+            hypothesis_notes?: string | null;
+            /**
+             * Include Simulated Telemetry
+             * @default false
+             */
+            include_simulated_telemetry: boolean;
+            /** Metrics */
+            metrics?: ("water_balance" | "satellite_ndvi" | "satellite_ndmi" | "satellite_evi" | "satellite_ndre" | "soil" | "operations_economics" | "telemetry")[];
+            /** Parcel Ids */
+            parcel_ids: string[];
+            /** Start Date */
+            start_date?: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
          * CreateResearchExportRequest
          * @description Request payload for queuing an async provenance-complete research export.
          */
         CreateResearchExportRequest: {
             /** Domains */
-            domains?: ("parcels" | "seasons" | "weather_daily" | "water_balance" | "soil_estimates" | "soil_lab" | "satellite_indices" | "telemetry_observed" | "telemetry_simulated")[];
+            domains?: ("parcels" | "seasons" | "weather_daily" | "water_balance" | "soil_estimates" | "soil_lab" | "satellite_indices" | "telemetry_observed" | "telemetry_simulated" | "field_events" | "application_logs" | "cost_entries" | "harvest_records" | "advisories" | "parcel_calibrations")[];
             /** End Date */
             end_date?: string | null;
             /**
@@ -2779,6 +3074,28 @@ export interface components {
              * Format: uuid
              */
             attachment_id: string;
+        };
+        /**
+         * DeleteResearchExperimentResponse
+         * @description Confirmation payload after soft-archiving a saved comparison experiment.
+         */
+        DeleteResearchExperimentResponse: {
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @default deleted
+             * @constant
+             */
+            status: "deleted";
         };
         /**
          * DeleteResearchExportResponse
@@ -3252,6 +3569,34 @@ export interface components {
             thresholds_used?: {
                 [key: string]: number;
             };
+        };
+        /**
+         * EffectiveCalibrationSummary
+         * @description Effective FAO-56 parameters currently applied to a parcel or active season.
+         */
+        EffectiveCalibrationSummary: {
+            /** Calibration Id */
+            calibration_id?: string | null;
+            /** Calibration Source */
+            calibration_source: string;
+            /** Is Calibrated */
+            is_calibrated: boolean;
+            /** Kc End Override */
+            kc_end_override?: number | null;
+            /** Kc Ini Override */
+            kc_ini_override?: number | null;
+            /** Kc Mid Override */
+            kc_mid_override?: number | null;
+            /** Rationale */
+            rationale?: string | null;
+            /** Root Depth M */
+            root_depth_m?: number | null;
+            /** Soil Sample Code */
+            soil_sample_code?: string | null;
+            /** Soil Sample Id */
+            soil_sample_id?: string | null;
+            /** Taw Mm */
+            taw_mm: number;
         };
         /**
          * EnrichmentSummaryItem
@@ -4657,6 +5002,39 @@ export interface components {
             /** Version */
             version: string;
         };
+        /**
+         * MultiParcelComparisonData
+         * @description Side-by-side multi-parcel comparison dataset.
+         */
+        MultiParcelComparisonData: {
+            /** Aligned Satellite Dates */
+            aligned_satellite_dates?: string[];
+            /** Aligned Water Dates */
+            aligned_water_dates?: string[];
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Include Simulated Telemetry
+             * @default false
+             */
+            include_simulated_telemetry: boolean;
+            /**
+             * Index Code
+             * @enum {string}
+             */
+            index_code: "ndvi" | "ndmi" | "evi" | "ndre";
+            /** Native Resolution M */
+            native_resolution_m: number;
+            /** Parcels */
+            parcels?: components["schemas"]["ComparisonParcelSummary"][];
+            /** Start Date */
+            start_date?: string | null;
+        };
         /** NotificationPreferenceResponse */
         NotificationPreferenceResponse: {
             digest_frequency: components["schemas"]["DigestFrequency"];
@@ -4783,6 +5161,98 @@ export interface components {
             expiring_lots?: components["schemas"]["ExpiringLotAlertItem"][];
             /** Low Stock Lots */
             low_stock_lots?: components["schemas"]["LowStockLotAlertItem"][];
+        };
+        /**
+         * ParcelCalibrationItem
+         * @description Persisted parcel or season calibration override record.
+         */
+        ParcelCalibrationItem: {
+            calibration_source: components["schemas"]["CalibrationSource"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Kc End Override */
+            kc_end_override?: number | null;
+            /** Kc Ini Override */
+            kc_ini_override?: number | null;
+            /** Kc Mid Override */
+            kc_mid_override?: number | null;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Rationale */
+            rationale: string;
+            /** Root Depth M */
+            root_depth_m?: number | null;
+            /** Season Id */
+            season_id?: string | null;
+            /** Soil Sample Code */
+            soil_sample_code?: string | null;
+            /** Soil Sample Id */
+            soil_sample_id?: string | null;
+            /** Taw Mm */
+            taw_mm?: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ParcelCalibrationsData
+         * @description Active calibration, effective FAO-56 defaults/overrides, and audit history.
+         */
+        ParcelCalibrationsData: {
+            active_calibration?: components["schemas"]["ParcelCalibrationItem"] | null;
+            effective: components["schemas"]["EffectiveCalibrationSummary"];
+            /** History */
+            history?: components["schemas"]["ParcelCalibrationItem"][];
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+        };
+        /**
+         * ParcelComparisonRequest
+         * @description Side-by-side comparison query across 2 to 6 parcels within the same farm.
+         */
+        ParcelComparisonRequest: {
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Include Simulated Telemetry
+             * @default false
+             */
+            include_simulated_telemetry: boolean;
+            /**
+             * Index Code
+             * @default ndvi
+             * @enum {string}
+             */
+            index_code: "ndvi" | "ndmi" | "evi" | "ndre";
+            /** Parcel Ids */
+            parcel_ids: string[];
+            /** Start Date */
+            start_date?: string | null;
         };
         /**
          * ParcelDetailResponse
@@ -5144,9 +5614,24 @@ export interface components {
             data: components["schemas"]["IngestReadingsData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
+        /** ProvenancedResponse[MultiParcelComparisonData] */
+        ProvenancedResponse_MultiParcelComparisonData_: {
+            data: components["schemas"]["MultiParcelComparisonData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
         /** ProvenancedResponse[NutrientBalanceData] */
         ProvenancedResponse_NutrientBalanceData_: {
             data: components["schemas"]["NutrientBalanceData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[ParcelCalibrationItem] */
+        ProvenancedResponse_ParcelCalibrationItem_: {
+            data: components["schemas"]["ParcelCalibrationItem"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[ParcelCalibrationsData] */
+        ProvenancedResponse_ParcelCalibrationsData_: {
+            data: components["schemas"]["ParcelCalibrationsData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
         /** ProvenancedResponse[ParcelWeatherData] */
@@ -5341,6 +5826,61 @@ export interface components {
              * @constant
              */
             status: "removed";
+        };
+        /**
+         * ResearchExperimentItem
+         * @description Saved multi-parcel comparison experiment.
+         */
+        ResearchExperimentItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Hypothesis Notes */
+            hypothesis_notes?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Include Simulated Telemetry
+             * @default false
+             */
+            include_simulated_telemetry: boolean;
+            /** Metrics */
+            metrics: string[];
+            /** Parcel Ids */
+            parcel_ids: string[];
+            /** Start Date */
+            start_date?: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ResearchExperimentListResponse
+         * @description List of saved comparison experiments for a farm.
+         */
+        ResearchExperimentListResponse: {
+            /** Items */
+            items: components["schemas"]["ResearchExperimentItem"][];
+            /** Total */
+            total: number;
         };
         /**
          * ResearchExportDownloadResponse
@@ -7569,6 +8109,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    archive_parcel_calibration_api_v1_calibrations__calibration_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calibration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveCalibrationResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -10777,6 +11375,188 @@ export interface operations {
             };
         };
     };
+    compare_parcels_api_v1_farms__farm_id__research_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParcelComparisonRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_MultiParcelComparisonData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_research_experiments_api_v1_farms__farm_id__research_experiments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchExperimentListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_research_experiment_api_v1_farms__farm_id__research_experiments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateResearchExperimentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchExperimentItem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_farm_tasks_api_v1_farms__farm_id__tasks_get: {
         parameters: {
             query?: {
@@ -12376,6 +13156,128 @@ export interface operations {
             };
         };
     };
+    list_parcel_calibrations_api_v1_parcels__parcel_id__calibrations_get: {
+        parameters: {
+            query?: {
+                season_id?: string | null;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ParcelCalibrationsData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_parcel_calibration_api_v1_parcels__parcel_id__calibrations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateParcelCalibrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ParcelCalibrationItem_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_parcel_disease_screening_api_v1_parcels__parcel_id__disease_screening_get: {
         parameters: {
             query?: never;
@@ -13893,6 +14795,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_research_experiment_api_v1_research_experiments__experiment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteResearchExperimentResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

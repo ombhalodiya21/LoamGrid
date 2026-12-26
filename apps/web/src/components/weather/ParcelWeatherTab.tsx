@@ -19,6 +19,7 @@ import {
 } from "@/lib/api/client";
 import { normalizeProvenance } from "@/lib/api/provenance";
 import { useParcelJobs } from "@/lib/jobs/use-parcel-jobs";
+import { useFarmPermissions } from "@/lib/workspace/permissions";
 import { formatLength, type PreferredUnitSystem } from "@/lib/map/units";
 import { AsyncJobPill } from "@/components/epistemic/AsyncJobPill";
 import { EpistemicBadge } from "@/components/epistemic/EpistemicBadge";
@@ -27,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { DiseaseScreeningCard } from "./DiseaseScreeningCard";
 import { GddPhenologyCard } from "./GddPhenologyCard";
+import { ParcelCalibrationCard } from "./ParcelCalibrationCard";
 import { SprayWindowTimeline } from "./SprayWindowTimeline";
 import { WaterBalancePanel } from "./WaterBalancePanel";
 
@@ -35,6 +37,7 @@ export interface ParcelWeatherTabProps {
   activeYearSeason: SeasonSummary | null;
   preferredUnits: PreferredUnitSystem;
   canTriggerAnalysis: boolean;
+  canWriteOperations?: boolean;
   onJumpToSeasons?: () => void;
 }
 
@@ -54,10 +57,13 @@ export function ParcelWeatherTab({
   activeYearSeason,
   preferredUnits,
   canTriggerAnalysis,
+  canWriteOperations,
   onJumpToSeasons,
 }: ParcelWeatherTabProps) {
   const tw = useTranslations("weather");
   const te = useTranslations("enrichment");
+  const permissions = useFarmPermissions();
+  const effectiveCanWriteOperations = canWriteOperations ?? permissions.canWriteOperations;
 
   const {
     latestByType,
@@ -266,6 +272,14 @@ export function ParcelWeatherTab({
         preferredUnits={preferredUnits}
         onJumpToSeasons={onJumpToSeasons}
         onRetry={() => void fetchAll()}
+      />
+
+      <ParcelCalibrationCard
+        parcelId={parcel.id}
+        activeYearSeason={activeYearSeason}
+        preferredUnits={preferredUnits}
+        canWriteOperations={effectiveCanWriteOperations}
+        onCalibrationChanged={() => void fetchAll()}
       />
 
       <GddPhenologyCard

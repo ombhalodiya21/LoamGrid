@@ -22,9 +22,15 @@ from loamgrid_core.exports import (
     ALL_EXPORT_DOMAINS,
     EXPORT_METHOD_VERSION,
     EXPORT_SCHEMA_VERSION,
+    ExportAdvisoryRecord,
+    ExportApplicationLogRecord,
+    ExportCostEntryRecord,
     ExportDatasetBundle,
     ExportDeviceGeoRecord,
     ExportFarmFeatureRecord,
+    ExportFieldEventRecord,
+    ExportHarvestRecord,
+    ExportParcelCalibrationRecord,
     ExportParcelRecord,
     ExportSatelliteIndexRecord,
     ExportSeasonRecord,
@@ -38,9 +44,17 @@ from loamgrid_core.exports import (
     serialize_geojson_bundle,
     serialize_json_bundle,
 )
+from loamgrid_core.models.advisories import Advisory
 from loamgrid_core.models.exports import ExportFormat, ExportStatus, ResearchExport
 from loamgrid_core.models.farms import Farm, FarmQuota
 from loamgrid_core.models.infra import Job
+from loamgrid_core.models.operations import (
+    ApplicationLog,
+    CostEntry,
+    HarvestRecord,
+    InputCatalogItem,
+    InventoryLot,
+)
 from loamgrid_core.models.parcels import (
     CropPreset,
     FarmFeature,
@@ -48,12 +62,14 @@ from loamgrid_core.models.parcels import (
     Season,
     SeasonStatus,
 )
+from loamgrid_core.models.research import ParcelCalibration
 from loamgrid_core.models.satellite import (
     IndexSummary,
     RasterAsset,
     SatelliteScene,
     SatelliteSceneStatus,
 )
+from loamgrid_core.models.scouting import Attachment, AttachmentStatus, FieldEvent
 from loamgrid_core.models.soil import (
     SoilEstimate,
     SoilLabResult,
@@ -425,6 +441,41 @@ def _query_bundle_and_manifest(
     for smp in lab_samples:
         lab_count_by_parcel[smp.parcel_id] += 1
 
+    # Active parcel calibrations (also attached onto GeoJSON parcel features)
+    all_calibrations: list[ParcelCalibration] = []
+    active_cal_by_parcel: dict[uuid.UUID, dict[str, Any]] = {}
+    if parcel_ids and ("parcel_calibrations" in domain_set or "parcels" in domain_set):
+        all_calibrations = list(
+            session.execute(
+                select(ParcelCalibration)
+                .where(
+                    ParcelCalibration.farm_id == farm.id,
+                    ParcelCalibration.parcel_id.in_(parcel_ids),
+                    ParcelCalibration.archived_at.is_(None),
+                )
+                .order_by(ParcelCalibration.created_at.desc())
+                .limit(max_rows_per_domain + 1)
+            )
+            .scalars()
+            .all()
+        )
+        if len(all_calibrations) > max_rows_per_domain:
+            raise ExportSizeExceededError(
+                f"parcel_calibrations domain exceeds maximum {max_rows_per_domain} rows per export."
+            )
+        for cal in all_calibrations:
+            if cal.is_active and cal.parcel_id not in active_cal_by_parcel:
+                active_cal_by_parcel[cal.parcel_id] = {
+                    "calibration_id": str(cal.id),
+                    "season_id": str(cal.season_id) if cal.season_id else None,
+                    "calibration_source": cal.calibration_source.value,
+                    "taw_mm": cal.taw_mm,
+                    "root_depth_m": cal.root_depth_m,
+                    "kc_ini_override": cal.kc_ini_override,
+                    "kc_mid_override": cal.kc_mid_override,
+                    "kc_end_override": cal.kc_end_override,
+                }
+
     # Parcel records
     parcel_records: list[ExportParcelRecord] = []
     for p in parcels:
@@ -456,6 +507,7 @@ def _query_bundle_and_manifest(
                 lab_sample_count=lab_count_by_parcel.get(p.id, 0),
                 created_at_utc=_format_utc(p.created_at),
                 updated_at_utc=_format_utc(p.updated_at),
+                active_calibration=active_cal_by_parcel.get(p.id),
             )
         )
 
@@ -907,6 +959,316 @@ def _query_bundle_and_manifest(
                         obs_sources.add(dev.device_code)
                         obs_readings_out.append(rec)
 
+    # Release 2: Field Scouting Events (ready attachments SHA-256 only, zero staging keys)
+    field_events_out: list[ExportFieldEventRecord] = []
+    field_event_sources: set[str] = set()
+    if "field_events" in domain_set and parcel_ids:
+        fe_stmt = (
+            select(FieldEvent)
+            .where(
+                FieldEvent.farm_id == farm.id,
+                FieldEvent.parcel_id.in_(parcel_ids),
+                FieldEvent.archived_at.is_(None),
+            )
+            .order_by(FieldEvent.observed_at.desc(), FieldEvent.id.asc())
+            .limit(max_rows_per_domain + 1)
+        )
+        if start_dt is not None:
+            fe_stmt = fe_stmt.where(FieldEvent.observed_at >= start_dt)
+        if end_dt_exclusive is not None:
+            fe_stmt = fe_stmt.where(FieldEvent.observed_at < end_dt_exclusive)
+        fe_rows = list(session.execute(fe_stmt).scalars().all())
+        if len(fe_rows) > max_rows_per_domain:
+            raise ExportSizeExceededError(
+                f"field_events domain exceeds maximum {max_rows_per_domain} rows per export."
+            )
+        att_by_event: dict[uuid.UUID, list[str]] = defaultdict(list)
+        if fe_rows:
+            fe_ids = [fe.id for fe in fe_rows]
+            att_rows = list(
+                session.execute(
+                    select(Attachment)
+                    .where(
+                        Attachment.farm_id == farm.id,
+                        Attachment.field_event_id.in_(fe_ids),
+                        Attachment.status == AttachmentStatus.READY,
+                        Attachment.archived_at.is_(None),
+                    )
+                    .order_by(Attachment.created_at.asc())
+                )
+                .scalars()
+                .all()
+            )
+            for att in att_rows:
+                if att.sha256_checksum:
+                    att_by_event[att.field_event_id].append(att.sha256_checksum)
+        for fe in fe_rows:
+            pt = _decode_geometry(fe.location)
+            coords = pt.get("coordinates", [0.0, 0.0])
+            sha_list = att_by_event.get(fe.id, [])
+            field_event_sources.add(str(fe.client_event_id))
+            field_events_out.append(
+                ExportFieldEventRecord(
+                    event_id=str(fe.id),
+                    parcel_id=str(fe.parcel_id),
+                    client_event_id=str(fe.client_event_id),
+                    version=int(fe.version),
+                    category=fe.category.value,
+                    severity=fe.severity.value,
+                    title=fe.title,
+                    notes=fe.notes,
+                    longitude=float(coords[0]),
+                    latitude=float(coords[1]),
+                    within_parcel_boundary=bool(fe.within_parcel_boundary),
+                    gps_accuracy_m=fe.gps_accuracy_m,
+                    location_source=fe.location_source.value,
+                    observed_at_utc=_format_utc(fe.observed_at),
+                    ready_attachment_count=len(sha_list),
+                    ready_attachment_sha256s=sha_list,
+                )
+            )
+
+    # Release 2: Application Logs
+    application_logs_out: list[ExportApplicationLogRecord] = []
+    app_log_sources: set[str] = set()
+    if "application_logs" in domain_set and parcel_ids:
+        app_stmt = (
+            select(ApplicationLog, InputCatalogItem, InventoryLot)
+            .outerjoin(InputCatalogItem, InputCatalogItem.id == ApplicationLog.input_item_id)
+            .outerjoin(InventoryLot, InventoryLot.id == ApplicationLog.inventory_lot_id)
+            .where(
+                ApplicationLog.farm_id == farm.id,
+                ApplicationLog.parcel_id.in_(parcel_ids),
+                ApplicationLog.archived_at.is_(None),
+            )
+            .order_by(ApplicationLog.applied_at.desc(), ApplicationLog.id.asc())
+            .limit(max_rows_per_domain + 1)
+        )
+        if start_date is not None:
+            app_stmt = app_stmt.where(ApplicationLog.applied_local_date >= start_date)
+        if end_date is not None:
+            app_stmt = app_stmt.where(ApplicationLog.applied_local_date <= end_date)
+        app_rows = list(session.execute(app_stmt).all())
+        if len(app_rows) > max_rows_per_domain:
+            raise ExportSizeExceededError(
+                f"application_logs domain exceeds maximum {max_rows_per_domain} rows per export."
+            )
+        for app_row, item_row, lot_row in app_rows:
+            app_log_sources.add(str(app_row.id))
+            application_logs_out.append(
+                ExportApplicationLogRecord(
+                    application_id=str(app_row.id),
+                    parcel_id=str(app_row.parcel_id),
+                    season_id=str(app_row.season_id) if app_row.season_id else None,
+                    operation_type=app_row.operation_type.value,
+                    input_name=item_row.name if item_row is not None else None,
+                    batch_code=lot_row.batch_code if lot_row is not None else None,
+                    applied_at_utc=_format_utc(app_row.applied_at),
+                    applied_local_date=app_row.applied_local_date.isoformat(),
+                    quantity_total=(
+                        str(app_row.quantity_total) if app_row.quantity_total is not None else None
+                    ),
+                    unit=app_row.unit.value if app_row.unit is not None else None,
+                    area_treated_ha=str(app_row.area_treated_ha),
+                    rate_per_ha=(
+                        str(app_row.rate_per_ha) if app_row.rate_per_ha is not None else None
+                    ),
+                    irrigation_mm=(
+                        str(app_row.irrigation_mm) if app_row.irrigation_mm is not None else None
+                    ),
+                    earliest_safe_harvest_date=(
+                        app_row.earliest_safe_harvest_date.isoformat()
+                        if app_row.earliest_safe_harvest_date is not None
+                        else None
+                    ),
+                    earliest_reentry_at_utc=(
+                        _format_utc(app_row.earliest_reentry_at)
+                        if app_row.earliest_reentry_at is not None
+                        else None
+                    ),
+                    notes=app_row.notes,
+                )
+            )
+
+    # Release 2: Direct Cost Entries
+    cost_entries_out: list[ExportCostEntryRecord] = []
+    cost_sources: set[str] = set()
+    if "cost_entries" in domain_set:
+        cost_stmt = (
+            select(CostEntry)
+            .where(
+                CostEntry.farm_id == farm.id,
+                CostEntry.archived_at.is_(None),
+            )
+            .order_by(CostEntry.incurred_on.desc(), CostEntry.id.asc())
+            .limit(max_rows_per_domain + 1)
+        )
+        if parcel_uuids:
+            cost_stmt = cost_stmt.where(CostEntry.parcel_id.in_(parcel_ids))
+        elif parcel_ids:
+            cost_stmt = cost_stmt.where(
+                or_(CostEntry.parcel_id.in_(parcel_ids), CostEntry.parcel_id.is_(None))
+            )
+        else:
+            cost_stmt = cost_stmt.where(CostEntry.parcel_id.is_(None))
+        if start_date is not None:
+            cost_stmt = cost_stmt.where(CostEntry.incurred_on >= start_date)
+        if end_date is not None:
+            cost_stmt = cost_stmt.where(CostEntry.incurred_on <= end_date)
+        cost_rows = list(session.execute(cost_stmt).scalars().all())
+        if len(cost_rows) > max_rows_per_domain:
+            raise ExportSizeExceededError(
+                f"cost_entries domain exceeds maximum {max_rows_per_domain} rows per export."
+            )
+        for cost in cost_rows:
+            cost_sources.add(f"{cost.currency_code}:{cost.id}")
+            cost_entries_out.append(
+                ExportCostEntryRecord(
+                    cost_id=str(cost.id),
+                    parcel_id=str(cost.parcel_id) if cost.parcel_id else None,
+                    season_id=str(cost.season_id) if cost.season_id else None,
+                    application_log_id=(
+                        str(cost.application_log_id) if cost.application_log_id else None
+                    ),
+                    category=cost.category.value,
+                    description=cost.description,
+                    incurred_on=cost.incurred_on.isoformat(),
+                    amount=str(cost.amount),
+                    currency_code=cost.currency_code,
+                    auto_generated=bool(cost.auto_generated),
+                    notes=cost.notes,
+                )
+            )
+
+    # Release 2: Harvest Records
+    harvest_records_out: list[ExportHarvestRecord] = []
+    harvest_sources: set[str] = set()
+    if "harvest_records" in domain_set and parcel_ids:
+        hr_stmt = (
+            select(HarvestRecord)
+            .where(
+                HarvestRecord.farm_id == farm.id,
+                HarvestRecord.parcel_id.in_(parcel_ids),
+                HarvestRecord.archived_at.is_(None),
+            )
+            .order_by(HarvestRecord.harvested_at.desc(), HarvestRecord.id.asc())
+            .limit(max_rows_per_domain + 1)
+        )
+        if start_date is not None:
+            hr_stmt = hr_stmt.where(HarvestRecord.harvested_at >= start_date)
+        if end_date is not None:
+            hr_stmt = hr_stmt.where(HarvestRecord.harvested_at <= end_date)
+        hr_rows = list(session.execute(hr_stmt).scalars().all())
+        if len(hr_rows) > max_rows_per_domain:
+            raise ExportSizeExceededError(
+                f"harvest_records domain exceeds maximum {max_rows_per_domain} rows per export."
+            )
+        for hr in hr_rows:
+            harvest_sources.add(str(hr.id))
+            harvest_records_out.append(
+                ExportHarvestRecord(
+                    harvest_id=str(hr.id),
+                    parcel_id=str(hr.parcel_id),
+                    season_id=str(hr.season_id) if hr.season_id else None,
+                    harvested_at=hr.harvested_at.isoformat(),
+                    crop_name=hr.crop_name,
+                    harvested_area_ha=str(hr.harvested_area_ha),
+                    gross_quantity_kg=str(hr.gross_quantity_kg),
+                    moisture_pct=str(hr.moisture_pct) if hr.moisture_pct is not None else None,
+                    standard_moisture_pct=(
+                        str(hr.standard_moisture_pct)
+                        if hr.standard_moisture_pct is not None
+                        else None
+                    ),
+                    dry_quantity_kg=(
+                        str(hr.dry_quantity_kg) if hr.dry_quantity_kg is not None else None
+                    ),
+                    yield_t_ha=str(hr.yield_t_ha),
+                    sale_price_per_kg=(
+                        str(hr.sale_price_per_kg) if hr.sale_price_per_kg is not None else None
+                    ),
+                    gross_revenue=str(hr.gross_revenue) if hr.gross_revenue is not None else None,
+                    currency_code=hr.currency_code,
+                    phi_warning_flag=bool(hr.phi_warning_flag),
+                    notes=hr.notes,
+                )
+            )
+
+    # Release 2: Advisories
+    advisories_out: list[ExportAdvisoryRecord] = []
+    advisory_sources: set[str] = set()
+    if "advisories" in domain_set:
+        adv_stmt = (
+            select(Advisory)
+            .where(Advisory.farm_id == farm.id)
+            .order_by(Advisory.last_evaluated_at.desc(), Advisory.id.asc())
+            .limit(max_rows_per_domain + 1)
+        )
+        if parcel_uuids:
+            adv_stmt = adv_stmt.where(Advisory.parcel_id.in_(parcel_ids))
+        elif parcel_ids:
+            adv_stmt = adv_stmt.where(
+                or_(Advisory.parcel_id.in_(parcel_ids), Advisory.parcel_id.is_(None))
+            )
+        else:
+            adv_stmt = adv_stmt.where(Advisory.parcel_id.is_(None))
+        if start_dt is not None:
+            adv_stmt = adv_stmt.where(Advisory.last_evaluated_at >= start_dt)
+        if end_dt_exclusive is not None:
+            adv_stmt = adv_stmt.where(Advisory.last_evaluated_at < end_dt_exclusive)
+        adv_rows = list(session.execute(adv_stmt).scalars().all())
+        if len(adv_rows) > max_rows_per_domain:
+            raise ExportSizeExceededError(
+                f"advisories domain exceeds maximum {max_rows_per_domain} rows per export."
+            )
+        for adv in adv_rows:
+            advisory_sources.add(adv.fingerprint)
+            advisories_out.append(
+                ExportAdvisoryRecord(
+                    advisory_id=str(adv.id),
+                    parcel_id=str(adv.parcel_id) if adv.parcel_id else None,
+                    rule_code=adv.rule_code,
+                    severity=adv.severity.value,
+                    status=adv.status.value,
+                    epistemic_badge=adv.epistemic_badge,
+                    data_kind=adv.data_kind,
+                    title=adv.title,
+                    method_version=adv.method_version,
+                    first_detected_at_utc=_format_utc(adv.first_detected_at),
+                    last_evaluated_at_utc=_format_utc(adv.last_evaluated_at),
+                    resolved_at_utc=(
+                        _format_utc(adv.resolved_at) if adv.resolved_at is not None else None
+                    ),
+                    thresholds_json=dict(adv.thresholds_json or {}),
+                    evidence_json=dict(adv.evidence_json or {}),
+                    advisory_boundary_note=adv.advisory_boundary_note,
+                )
+            )
+
+    # Release 2: Parcel Calibrations
+    calibrations_out: list[ExportParcelCalibrationRecord] = []
+    calibration_sources: set[str] = set()
+    if "parcel_calibrations" in domain_set:
+        for cal in all_calibrations:
+            calibration_sources.add(f"{cal.calibration_source.value}:{cal.id}")
+            calibrations_out.append(
+                ExportParcelCalibrationRecord(
+                    calibration_id=str(cal.id),
+                    parcel_id=str(cal.parcel_id),
+                    season_id=str(cal.season_id) if cal.season_id else None,
+                    calibration_source=cal.calibration_source.value,
+                    taw_mm=cal.taw_mm,
+                    root_depth_m=cal.root_depth_m,
+                    kc_ini_override=cal.kc_ini_override,
+                    kc_mid_override=cal.kc_mid_override,
+                    kc_end_override=cal.kc_end_override,
+                    soil_sample_id=str(cal.soil_sample_id) if cal.soil_sample_id else None,
+                    is_active=bool(cal.is_active),
+                    rationale=cal.rationale,
+                    created_at_utc=_format_utc(cal.created_at),
+                )
+            )
+
     row_counts: dict[str, int] = {}
     if "parcels" in domain_set:
         row_counts["parcels"] = len(parcel_records)
@@ -928,6 +1290,18 @@ def _query_bundle_and_manifest(
         row_counts["telemetry_observed"] = len(obs_readings_out)
     if want_simulated:
         row_counts["telemetry_simulated"] = len(sim_readings_out)
+    if "field_events" in domain_set:
+        row_counts["field_events"] = len(field_events_out)
+    if "application_logs" in domain_set:
+        row_counts["application_logs"] = len(application_logs_out)
+    if "cost_entries" in domain_set:
+        row_counts["cost_entries"] = len(cost_entries_out)
+    if "harvest_records" in domain_set:
+        row_counts["harvest_records"] = len(harvest_records_out)
+    if "advisories" in domain_set:
+        row_counts["advisories"] = len(advisories_out)
+    if "parcel_calibrations" in domain_set:
+        row_counts["parcel_calibrations"] = len(calibrations_out)
 
     domain_sources: dict[str, list[str]] = {
         "parcels": sorted(p.parcel_code for p in parcels),
@@ -939,6 +1313,12 @@ def _query_bundle_and_manifest(
         "satellite_indices": sorted(sat_sources),
         "telemetry_observed": sorted(obs_sources),
         "telemetry_simulated": sorted(sim_sources),
+        "field_events": sorted(field_event_sources),
+        "application_logs": sorted(app_log_sources),
+        "cost_entries": sorted(cost_sources),
+        "harvest_records": sorted(harvest_sources),
+        "advisories": sorted(advisory_sources),
+        "parcel_calibrations": sorted(calibration_sources),
     }
 
     bundle = ExportDatasetBundle(
@@ -953,6 +1333,12 @@ def _query_bundle_and_manifest(
         sensor_readings_observed=tuple(obs_readings_out),
         sensor_readings_simulated=tuple(sim_readings_out),
         devices=tuple(device_records),
+        field_events=tuple(field_events_out),
+        application_logs=tuple(application_logs_out),
+        cost_entries=tuple(cost_entries_out),
+        harvest_records=tuple(harvest_records_out),
+        advisories=tuple(advisories_out),
+        parcel_calibrations=tuple(calibrations_out),
         requested_domains=tuple(requested_domains),
         include_farm_features=include_farm_features,
         include_simulated_telemetry=include_simulated,

@@ -33,7 +33,7 @@ interface DomainOption {
   badge: EpistemicBadgeVariant;
 }
 
-const DOMAIN_OPTIONS: readonly DomainOption[] = [
+const RELEASE1_DOMAIN_OPTIONS: readonly DomainOption[] = [
   { code: "parcels", badge: "MEASURED" },
   { code: "seasons", badge: "MEASURED" },
   { code: "weather_daily", badge: "ESTIMATED" },
@@ -44,8 +44,19 @@ const DOMAIN_OPTIONS: readonly DomainOption[] = [
   { code: "telemetry_observed", badge: "MEASURED" },
 ];
 
-const DEFAULT_SELECTED_DOMAINS: readonly Exclude<ExportDomainCode, "telemetry_simulated">[] =
-  DOMAIN_OPTIONS.map((item) => item.code);
+const RELEASE2_DOMAIN_OPTIONS: readonly DomainOption[] = [
+  { code: "field_events", badge: "MEASURED" },
+  { code: "application_logs", badge: "MEASURED" },
+  { code: "cost_entries", badge: "MEASURED" },
+  { code: "harvest_records", badge: "MEASURED" },
+  { code: "advisories", badge: "PROVISIONAL" },
+  { code: "parcel_calibrations", badge: "MEASURED" },
+];
+
+const DEFAULT_SELECTED_DOMAINS: readonly Exclude<ExportDomainCode, "telemetry_simulated">[] = [
+  ...RELEASE1_DOMAIN_OPTIONS.map((item) => item.code),
+  ...RELEASE2_DOMAIN_OPTIONS.map((item) => item.code),
+];
 
 export function ExportBuilderCard({
   farmId,
@@ -355,7 +366,44 @@ export function ExportBuilderCard({
               {t("domainsLabel")}
             </legend>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {DOMAIN_OPTIONS.map((item) => {
+              {RELEASE1_DOMAIN_OPTIONS.map((item) => {
+                const checked = selectedDomains.includes(item.code);
+                return (
+                  <label
+                    key={item.code}
+                    className={cn(
+                      "flex cursor-pointer items-center justify-between gap-2 rounded-[8px] border px-3 py-2 text-xs transition-colors duration-150",
+                      checked
+                        ? "border-(--lg-border-strong) bg-(--lg-surface)"
+                        : "border-(--lg-border) bg-(--lg-canvas) text-(--lg-ink-secondary)",
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleDomain(item.code)}
+                        disabled={!canExport || isSubmitting}
+                        className="h-3.5 w-3.5 shrink-0 accent-(--lg-pine)"
+                      />
+                      <span className="truncate font-medium text-(--lg-ink-primary)">
+                        {t(`domainLabels.${item.code}`)}
+                      </span>
+                    </span>
+                    <EpistemicBadge badge={item.badge} />
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          {/* Release 2 Operations & Calibration Domains */}
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-semibold text-(--lg-ink-primary)">
+              {t("release2DomainsLabel")}
+            </legend>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {RELEASE2_DOMAIN_OPTIONS.map((item) => {
                 const checked = selectedDomains.includes(item.code);
                 return (
                   <label

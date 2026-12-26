@@ -32,6 +32,7 @@ from loamgrid_core.models.weather import (
     WeatherGranularity,
     WeatherRecord,
 )
+from loamgrid_core.operations.calibration_bridge import load_active_parcel_calibration
 from loamgrid_core.operations.irrigation_bridge import load_parcel_daily_irrigation_mm
 from loamgrid_core.providers.errors import ProviderUnavailableError
 from loamgrid_worker.handlers.enrichment_stubs import _extract_lon_lat
@@ -371,6 +372,11 @@ def handle_enrichment_weather_sync(
                 parcel_uuid,
                 start_date=window_start_date,
             )
+            active_cal = load_active_parcel_calibration(
+                session,
+                parcel_uuid,
+                season_id=active_season.id,
+            )
 
         # Pick 1 canonical record per local_date using shared precedence resolver
         ordered_records = select_best_daily_series(stored_daily)
@@ -415,6 +421,10 @@ def handle_enrichment_weather_sync(
             daily_inputs,
             active_season.sowing_date,
             preset_params,
+            taw_mm=active_cal.taw_mm if active_cal else None,
+            taw_source=active_cal.taw_source if active_cal else "default_uncalibrated",
+            kc_overrides=active_cal.kc_overrides if active_cal else None,
+            calibration_id=str(active_cal.calibration_id) if active_cal else None,
             as_of_date=today_local,
             expected_harvest_date=active_season.expected_harvest_date,
             irrigation_by_date=irrigation_by_date,

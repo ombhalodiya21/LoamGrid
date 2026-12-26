@@ -500,6 +500,7 @@ export function ParcelInspectorDrawer({
               activeYearSeason={activeYearSeason}
               preferredUnits={preferredUnits}
               canTriggerAnalysis={resolvedCanTriggerAnalysis}
+              canWriteOperations={resolvedCanWriteOperations}
               onJumpToSeasons={() => setActiveTab("seasons")}
             />
           </TabsContent>

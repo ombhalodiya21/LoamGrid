@@ -69,6 +69,11 @@ from loamgrid_core.models.parcels import (
     Season,
     SeasonStatus,
 )
+from loamgrid_core.models.research import (
+    CalibrationSource,
+    ParcelCalibration,
+    ResearchExperiment,
+)
 from loamgrid_core.models.satellite import (
     IndexSummary,
     RasterAsset,
@@ -121,6 +126,7 @@ __all__ = [
     "Attachment",
     "AttachmentStatus",
     "Base",
+    "CalibrationSource",
     "CircuitState",
     "CostCategory",
     "CostEntry",
@@ -160,6 +166,7 @@ __all__ = [
     "NotificationPreference",
     "OperationType",
     "Parcel",
+    "ParcelCalibration",
     "ParcelStatus",
     "PreferredUnits",
     "ProviderCache",
@@ -167,6 +174,7 @@ __all__ = [
     "ProviderRateWindow",
     "RasterAsset",
     "RasterAssetKind",
+    "ResearchExperiment",
     "ResearchExport",
     "SatelliteScene",
     "SatelliteSceneStatus",

@@ -23,6 +23,7 @@ from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.adapters.storage import StorageAdapter, StorageHealth, StoredObjectInfo
 from loamgrid_core.config import Settings
 from loamgrid_core.exports import ALL_EXPORT_DOMAINS, DEFAULT_EXPORT_DOMAINS
+from loamgrid_core.models.advisories import Advisory
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
 from loamgrid_core.models.exports import ExportFormat, ExportStatus, ResearchExport
 from loamgrid_core.models.farms import Farm, FarmMembership, FarmQuota
@@ -32,6 +33,13 @@ from loamgrid_core.models.infra import (
     ProviderCache,
     ProviderCircuit,
     ProviderRateWindow,
+)
+from loamgrid_core.models.operations import (
+    ApplicationLog,
+    CostEntry,
+    HarvestRecord,
+    InputCatalogItem,
+    InventoryLot,
 )
 from loamgrid_core.models.parcels import (
     CropPreset,
@@ -44,6 +52,7 @@ from loamgrid_core.models.parcels import (
     Season,
     SeasonStatus,
 )
+from loamgrid_core.models.research import ParcelCalibration
 from loamgrid_core.models.satellite import (
     IndexSummary,
     RasterAsset,
@@ -51,6 +60,7 @@ from loamgrid_core.models.satellite import (
     SatelliteSceneStatus,
     SpectralIndexCode,
 )
+from loamgrid_core.models.scouting import Attachment, FieldEvent
 from loamgrid_core.models.soil import (
     SoilAnalyteCode,
     SoilDepthInterval,
@@ -235,6 +245,15 @@ def export_worker_db() -> Generator[tuple[sessionmaker[Session], Settings], None
         IndexSummary.__table__,
         Device.__table__,
         SensorReading.__table__,
+        FieldEvent.__table__,
+        Attachment.__table__,
+        InputCatalogItem.__table__,
+        InventoryLot.__table__,
+        ApplicationLog.__table__,
+        CostEntry.__table__,
+        HarvestRecord.__table__,
+        Advisory.__table__,
+        ParcelCalibration.__table__,
         ResearchExport.__table__,
     ):
         table.create(engine)

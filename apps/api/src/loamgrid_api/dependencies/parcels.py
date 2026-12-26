@@ -16,6 +16,7 @@ from loamgrid_api.errors import AppError
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm, FarmMembership
 from loamgrid_core.models.parcels import FarmFeature, Parcel, Season
+from loamgrid_core.models.research import ParcelCalibration, ResearchExperiment
 from loamgrid_core.models.scouting import Attachment, FieldEvent
 from loamgrid_core.models.soil import SoilSample
 
@@ -241,6 +242,87 @@ def require_attachment_permission(
             attachment=att,
             event=event_row,
             parcel=parcel,
+            farm=farm,
+            membership=membership,
+            user=user,
+        )
+
+    return _dependency
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizedCalibrationContext:
+    """Verified parcel calibration, parent parcel, farm, active membership, and user."""
+
+    calibration: ParcelCalibration
+    parcel: Parcel
+    farm: Farm
+    membership: FarmMembership
+    user: User
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizedExperimentContext:
+    """Verified saved research experiment, parent farm, active membership, and user."""
+
+    experiment: ResearchExperiment
+    farm: Farm
+    membership: FarmMembership
+    user: User
+
+
+def require_calibration_permission(
+    permission: FarmPermission,
+) -> Callable[..., AuthorizedCalibrationContext]:
+    """Resolve parcel calibration & parent parcel, verify non-archived, and enforce BOLA."""
+
+    def _dependency(
+        calibration_id: uuid.UUID,
+        user: User = Depends(require_verified_user),
+        session: Session = Depends(get_db_session),
+    ) -> AuthorizedCalibrationContext:
+        cal = session.get(ParcelCalibration, calibration_id)
+        if cal is None or cal.archived_at is not None:
+            raise AppError(
+                status_code=404,
+                code="not_found",
+                message="Parcel calibration not found.",
+            )
+        parcel = session.get(Parcel, cal.parcel_id)
+        if parcel is None or parcel.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Parcel not found.")
+        farm, membership = authorize_farm_access(session, user.id, parcel.farm_id, permission)
+        return AuthorizedCalibrationContext(
+            calibration=cal,
+            parcel=parcel,
+            farm=farm,
+            membership=membership,
+            user=user,
+        )
+
+    return _dependency
+
+
+def require_experiment_permission(
+    permission: FarmPermission,
+) -> Callable[..., AuthorizedExperimentContext]:
+    """Resolve saved research experiment, verify non-archived, and enforce BOLA."""
+
+    def _dependency(
+        experiment_id: uuid.UUID,
+        user: User = Depends(require_verified_user),
+        session: Session = Depends(get_db_session),
+    ) -> AuthorizedExperimentContext:
+        exp = session.get(ResearchExperiment, experiment_id)
+        if exp is None or exp.archived_at is not None:
+            raise AppError(
+                status_code=404,
+                code="not_found",
+                message="Research experiment not found.",
+            )
+        farm, membership = authorize_farm_access(session, user.id, exp.farm_id, permission)
+        return AuthorizedExperimentContext(
+            experiment=exp,
             farm=farm,
             membership=membership,
             user=user,

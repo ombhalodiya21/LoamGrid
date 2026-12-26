@@ -18,10 +18,16 @@ import { useFarms } from "@/lib/workspace/farm-context";
 import { useFarmPermissions } from "@/lib/workspace/permissions";
 import { ExportBuilderCard } from "@/components/research/ExportBuilderCard";
 import { ExportHistoryTable } from "@/components/research/ExportHistoryTable";
+import {
+  MultiParcelComparisonPanel,
+  type LoadedExperimentSelection,
+} from "@/components/research/MultiParcelComparisonPanel";
 import { ProvenanceManifestPreview } from "@/components/research/ProvenanceManifestPreview";
+import { SavedExperimentsList } from "@/components/research/SavedExperimentsList";
 import { DataPanel } from "@/components/epistemic/DataPanel";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface FarmContextMeta {
   farmId: string;
@@ -55,11 +61,21 @@ export default function ResearchWorkspacePage() {
   const te = useTranslations("exports");
 
   const { user } = useAuth();
-  const { farms, activeFarm, activeFarmId, isLoading: farmsLoading, error: farmsError, refreshFarms } =
-    useFarms();
+  const {
+    farms,
+    activeFarm,
+    activeFarmId,
+    isLoading: farmsLoading,
+    error: farmsError,
+    refreshFarms,
+  } = useFarms();
   const permissions = useFarmPermissions();
 
+  const [activeTab, setActiveTab] = React.useState<"exports" | "comparisons">("exports");
   const [metaState, setMetaState] = React.useState<FarmContextMeta | null>(null);
+  const [expRefreshToken, setExpRefreshToken] = React.useState<number>(0);
+  const [loadedExperiment, setLoadedExperiment] =
+    React.useState<LoadedExperimentSelection | null>(null);
 
   const reloadMeta = React.useCallback((farmId: string) => {
     void fetchFarmContextMeta(farmId).then((result) => {
@@ -111,6 +127,7 @@ export default function ResearchWorkspacePage() {
   const storageUsedMb = quotas?.storage_mb_used ?? 0;
   const storageLimitMb = quotas?.limits.max_storage_mb ?? activeFarm?.quotas.max_storage_mb ?? 250;
   const storageRatio = storageLimitMb > 0 ? Math.min(1, storageUsedMb / storageLimitMb) : 0;
+  const preferredUnits = user?.preferred_units === "imperial" ? "imperial" : "metric";
 
   return (
     <div className="space-y-6">
@@ -119,7 +136,11 @@ export default function ResearchWorkspacePage() {
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display flex items-center gap-2 text-2xl font-semibold tracking-[-0.02em] text-(--lg-ink-primary)">
-              <FlaskConical className="h-5 w-5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+              <FlaskConical
+                className="h-5 w-5 text-(--lg-pine)"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
               <span>{tr("pageTitle")}</span>
             </h1>
             {activeFarm ? (
@@ -133,7 +154,11 @@ export default function ResearchWorkspacePage() {
           <div className="min-w-[220px] rounded-[12px] border border-(--lg-border) bg-(--lg-surface) px-3.5 py-2.5 text-xs">
             <div className="flex items-center justify-between gap-3">
               <span className="inline-flex items-center gap-1.5 font-medium text-(--lg-ink-secondary)">
-                <HardDrive className="h-3.5 w-3.5 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
+                <HardDrive
+                  className="h-3.5 w-3.5 text-(--lg-ink-muted)"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
                 {tr("storageMeterLabel")}
               </span>
               <span className="tabular-data font-semibold text-(--lg-ink-primary)">
@@ -174,40 +199,73 @@ export default function ResearchWorkspacePage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <div className="min-w-0 lg:col-span-7">
-                <ExportBuilderCard
-                  farmId={activeFarm.id}
-                  parcels={parcels}
-                  canExport={permissions.canExport}
-                  isSubmitting={farmExports.isCreating}
-                  actionError={farmExports.createActionError}
-                  onSubmit={handleCreateExport}
-                />
-              </div>
-              <div className="min-w-0 lg:col-span-5">
-                <ProvenanceManifestPreview />
-              </div>
-            </div>
+          <Tabs
+            value={activeTab}
+            onValueChange={(val) => setActiveTab(val as "exports" | "comparisons")}
+          >
+            <TabsList>
+              <TabsTrigger value="exports">{tr("tabExports")}</TabsTrigger>
+              <TabsTrigger value="comparisons">{tr("tabComparisons")}</TabsTrigger>
+            </TabsList>
 
-            <ExportHistoryTable
-              exports={farmExports.exports}
-              isLoading={farmExports.isLoading}
-              error={farmExports.error}
-              requestId={farmExports.requestId}
-              actionError={farmExports.historyActionError}
-              actionErrorVariant={farmExports.historyActionVariant}
-              currentUserId={user?.id ?? null}
-              canManageFarm={permissions.canManageFarm}
-              canExport={permissions.canExport}
-              downloadingId={farmExports.downloadingId}
-              deletingId={farmExports.deletingId}
-              onRefresh={() => void farmExports.reload()}
-              onDownload={farmExports.requestDownload}
-              onDelete={farmExports.deleteExport}
-            />
-          </div>
+            <TabsContent value="exports" className="space-y-6">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="min-w-0 lg:col-span-7">
+                  <ExportBuilderCard
+                    farmId={activeFarm.id}
+                    parcels={parcels}
+                    canExport={permissions.canExport}
+                    isSubmitting={farmExports.isCreating}
+                    actionError={farmExports.createActionError}
+                    onSubmit={handleCreateExport}
+                  />
+                </div>
+                <div className="min-w-0 lg:col-span-5">
+                  <ProvenanceManifestPreview />
+                </div>
+              </div>
+
+              <ExportHistoryTable
+                exports={farmExports.exports}
+                isLoading={farmExports.isLoading}
+                error={farmExports.error}
+                requestId={farmExports.requestId}
+                actionError={farmExports.historyActionError}
+                actionErrorVariant={farmExports.historyActionVariant}
+                currentUserId={user?.id ?? null}
+                canManageFarm={permissions.canManageFarm}
+                canExport={permissions.canExport}
+                downloadingId={farmExports.downloadingId}
+                deletingId={farmExports.deletingId}
+                onRefresh={() => void farmExports.reload()}
+                onDownload={farmExports.requestDownload}
+                onDelete={farmExports.deleteExport}
+              />
+            </TabsContent>
+
+            <TabsContent value="comparisons" className="space-y-6">
+              <MultiParcelComparisonPanel
+                key={`${activeFarm.id}:${loadedExperiment?.nonce ?? "default"}`}
+                farmId={activeFarm.id}
+                parcels={parcels}
+                canExport={permissions.canExport}
+                preferredUnits={preferredUnits}
+                loadedExperiment={loadedExperiment}
+                onExperimentSaved={() => setExpRefreshToken((n) => n + 1)}
+              />
+
+              <SavedExperimentsList
+                farmId={activeFarm.id}
+                refreshToken={expRefreshToken}
+                currentUserId={user?.id ?? null}
+                canManageFarm={permissions.canManageFarm}
+                canExport={permissions.canExport}
+                onLoadExperiment={(exp) => {
+                  setLoadedExperiment({ experiment: exp, nonce: Date.now() });
+                }}
+              />
+            </TabsContent>
+          </Tabs>
         )}
       </DataPanel>
     </div>
