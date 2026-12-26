@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     TITILER_URL: str | None = None
 
     EMAIL_PROVIDER: EmailProvider = "smtp"
+    EMAIL_ADAPTER: str | None = None
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 1025
     SMTP_USER: str | None = None
@@ -59,6 +60,7 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = False
     EMAIL_FROM: str = "noreply@loamgrid.local"
     RESEND_API_KEY: SecretStr | None = None
+    DIGEST_MAX_PER_DRAIN: int = Field(default=25, ge=1, le=500)
 
     JWT_SECRET_KEY: SecretStr | None = None
     JWT_ACCESS_TTL_MINUTES: int = Field(default=15, ge=1, le=1440)
@@ -146,6 +148,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_adapter_and_auth_requirements(self) -> Settings:
+        if (
+            "EMAIL_PROVIDER" not in self.model_fields_set
+            and self.EMAIL_ADAPTER in ("smtp", "resend")
+        ):
+            self.EMAIL_PROVIDER = self.EMAIL_ADAPTER  # type: ignore[assignment]
+
         if self.JOB_DISPATCH_MODE == "github_dispatch" and (
             not self.GITHUB_DISPATCH_REPO or not self.GITHUB_DISPATCH_TOKEN
         ):

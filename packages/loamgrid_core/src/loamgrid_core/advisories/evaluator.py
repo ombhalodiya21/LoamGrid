@@ -26,7 +26,7 @@ from loamgrid_core.agromet.spray_windows import HourlySprayInput
 from loamgrid_core.models.advisories import Advisory, AdvisorySeverity, AdvisoryStatus
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.operations import ApplicationLog, InputCatalogItem, InventoryLot
-from loamgrid_core.models.parcels import Parcel, Season, SeasonStatus
+from loamgrid_core.models.parcels import Parcel, ParcelStatus, Season, SeasonStatus
 from loamgrid_core.models.satellite import (
     IndexSummary,
     SatelliteScene,
@@ -316,6 +316,7 @@ def evaluate_and_persist_farm_advisories(
     parcel_stmt = select(Parcel).where(
         Parcel.farm_id == farm.id,
         Parcel.archived_at.is_(None),
+        Parcel.status != ParcelStatus.ARCHIVED,
     )
     if parcel_id is not None:
         parcel_stmt = parcel_stmt.where(Parcel.id == parcel_id)
@@ -380,17 +381,14 @@ def evaluate_and_persist_farm_advisories(
     active_by_fp = {row.fingerprint: row for row in active_rows}
 
     dismiss_cutoff = resolved_now - timedelta(days=DISMISSED_SUPPRESSION_DAYS)
-    dismissed_fps = set(
-        db.execute(
-            select(Advisory.fingerprint).where(
-                Advisory.farm_id == farm.id,
-                Advisory.status == AdvisoryStatus.DISMISSED,
-                Advisory.last_evaluated_at >= dismiss_cutoff,
-            )
-        )
-        .scalars()
-        .all()
+    dismissed_stmt = select(Advisory.fingerprint).where(
+        Advisory.farm_id == farm.id,
+        Advisory.status == AdvisoryStatus.DISMISSED,
+        Advisory.updated_at >= dismiss_cutoff,
     )
+    if parcel_id is not None:
+        dismissed_stmt = dismissed_stmt.where(Advisory.parcel_id == parcel_id)
+    dismissed_fps = set(db.execute(dismissed_stmt).scalars().all())
 
     created = 0
     updated = 0

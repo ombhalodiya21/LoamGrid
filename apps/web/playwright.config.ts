@@ -14,7 +14,8 @@ const isLiveStackFlow = process.argv.some(
     arg.includes("telemetry-flow") ||
     arg.includes("research-export-flow") ||
     arg.includes("scouting-offline-flow") ||
-    arg.includes("operations-economics-flow"),
+    arg.includes("operations-economics-flow") ||
+    arg.includes("advisories-digest-flow"),
 );
 const baseURL =
   process.env.PLAYWRIGHT_BASE_URL ||

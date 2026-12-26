@@ -71,9 +71,15 @@ def _badge_styles(badge: str) -> tuple[str, str, str]:
     return "#EEF2F8", "#CBD5E1", "#334155"
 
 
+def _escape(value: object) -> str:
+    return html.escape(str(value), quote=True)
+
+
 def render_farm_digest_email(ctx: DigestEmailContext) -> EmailMessage:
     """Render daylight HTML + plain-text operational digest email using Python stdlib only."""
-    base_url = ctx.web_base_url.rstrip("/")
+    base_url = ctx.web_base_url.strip().rstrip("/")
+    if not base_url.startswith(("http://", "https://")):
+        raise ValueError("web_base_url must use http:// or https:// scheme.")
     inbox_url = f"{base_url}/app/advisories"
     settings_url = f"{base_url}/app/settings/profile"
     date_label = ctx.digest_local_date.isoformat()
@@ -139,18 +145,18 @@ def render_farm_digest_email(ctx: DigestEmailContext) -> EmailMessage:
     text_body = "\n".join(text_lines)
 
     # Daylight HTML body
-    safe_farm = html.escape(ctx.farm_name)
-    safe_name = html.escape(ctx.display_name)
-    safe_tz = html.escape(ctx.farm_timezone)
-    safe_date = html.escape(date_label)
-    safe_inbox_url = html.escape(inbox_url, quote=True)
-    safe_settings_url = html.escape(settings_url, quote=True)
+    safe_farm = _escape(ctx.farm_name)
+    safe_name = _escape(ctx.display_name)
+    safe_tz = _escape(ctx.farm_timezone)
+    safe_date = _escape(date_label)
+    safe_inbox_url = _escape(inbox_url)
+    safe_settings_url = _escape(settings_url)
 
     advisory_blocks: list[str] = []
     for adv in ctx.advisories:
         bg, border, ink = _badge_styles(adv.epistemic_badge)
         parcel_html = (
-            f" <span style=\"color:#5F6B63;\">&middot; {html.escape(adv.parcel_name)}</span>"
+            f" <span style=\"color:#5F6B63;\">&middot; {_escape(adv.parcel_name)}</span>"
             if adv.parcel_name
             else ""
         )
@@ -161,20 +167,20 @@ def render_farm_digest_email(ctx: DigestEmailContext) -> EmailMessage:
               <div style="margin-bottom:6px;">
                 <span style="display:inline-block;background-color:{bg};border:1px solid {border};color:{ink};
                              font-size:11px;font-weight:600;padding:2px 8px;border-radius:9999px;">
-                  [{html.escape(adv.epistemic_badge)}]
+                  [{_escape(adv.epistemic_badge)}]
                 </span>
                 <span style="font-size:11px;font-weight:600;color:#4A554E;margin-left:6px;text-transform:uppercase;">
-                  {html.escape(adv.severity)}
+                  {_escape(adv.severity)}
                 </span>{parcel_html}
               </div>
               <div style="font-size:14px;font-weight:600;color:#141C16;margin-bottom:4px;">
-                {html.escape(adv.title)}
+                {_escape(adv.title)}
               </div>
               <div style="font-size:13px;line-height:1.5;color:#4A554E;margin-bottom:4px;">
-                {html.escape(adv.summary)}
+                {_escape(adv.summary)}
               </div>
               <div style="font-size:12px;color:#5F6B63;font-family:'JetBrains Mono',ui-monospace,monospace;">
-                Evidence: {html.escape(adv.evidence_citation)}
+                Evidence: {_escape(adv.evidence_citation)}
               </div>
             </div>
             """
@@ -189,18 +195,18 @@ def render_farm_digest_email(ctx: DigestEmailContext) -> EmailMessage:
             else ""
         )
         parcel_html = (
-            f" &middot; {html.escape(task.parcel_name)}" if task.parcel_name else ""
+            f" &middot; {_escape(task.parcel_name)}" if task.parcel_name else ""
         )
         task_blocks.append(
             f"""
             <div style="border:1px solid #E2E5DD;border-radius:8px;padding:10px 12px;
                         margin-bottom:8px;background-color:#FFFFFF;">
               <div style="font-size:13px;font-weight:600;color:#141C16;">
-                {overdue_html}{html.escape(task.title)}
+                {overdue_html}{_escape(task.title)}
               </div>
               <div style="font-size:12px;color:#5F6B63;margin-top:3px;
                           font-family:'JetBrains Mono',ui-monospace,monospace;">
-                Priority: {html.escape(task.priority.upper())} &middot; Due: {html.escape(due_str)}{parcel_html}
+                Priority: {_escape(task.priority.upper())} &middot; Due: {_escape(due_str)}{parcel_html}
               </div>
             </div>
             """
@@ -209,7 +215,7 @@ def render_farm_digest_email(ctx: DigestEmailContext) -> EmailMessage:
     stock_blocks: list[str] = []
     for lot in ctx.low_stock_lots:
         exp_html = (
-            f" &middot; Expires {html.escape(lot.expires_at.isoformat())}"
+            f" &middot; Expires {_escape(lot.expires_at.isoformat())}"
             if lot.expires_at
             else ""
         )
@@ -218,12 +224,12 @@ def render_farm_digest_email(ctx: DigestEmailContext) -> EmailMessage:
             <div style="border:1px solid #E2E5DD;border-radius:8px;padding:10px 12px;
                         margin-bottom:8px;background-color:#FFFFFF;">
               <div style="font-size:13px;font-weight:600;color:#141C16;">
-                {html.escape(lot.input_item_name)} ({html.escape(lot.batch_code)})
+                {_escape(lot.input_item_name)} ({_escape(lot.batch_code)})
               </div>
               <div style="font-size:12px;color:#5F6B63;margin-top:3px;
                           font-family:'JetBrains Mono',ui-monospace,monospace;">
-                {html.escape(lot.quantity_remaining)} / {html.escape(lot.quantity_initial)}
-                {html.escape(lot.unit)}{exp_html}
+                {_escape(lot.quantity_remaining)} / {_escape(lot.quantity_initial)}
+                {_escape(lot.unit)}{exp_html}
               </div>
             </div>
             """
@@ -270,7 +276,7 @@ def render_farm_digest_email(ctx: DigestEmailContext) -> EmailMessage:
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{html.escape(subject)}</title>
+    <title>{_escape(subject)}</title>
   </head>
   <body style="margin:0;padding:24px;background-color:#F7F8F5;color:#141C16;
                font-family:Inter,system-ui,-apple-system,sans-serif;">

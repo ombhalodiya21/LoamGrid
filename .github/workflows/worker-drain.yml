@@ -71,7 +71,7 @@ jobs:
           S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
           S3_FORCE_PATH_STYLE: ${{ secrets.S3_FORCE_PATH_STYLE || 'true' }}
           JOB_DISPATCH_MODE: postgres_poll
-          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER || 'smtp' }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER || vars.EMAIL_ADAPTER || 'smtp' }}
           EMAIL_ADAPTER: ${{ vars.EMAIL_ADAPTER || vars.EMAIL_PROVIDER || 'smtp' }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM || secrets.EMAIL_FROM || 'noreply@loamgrid.local' }}

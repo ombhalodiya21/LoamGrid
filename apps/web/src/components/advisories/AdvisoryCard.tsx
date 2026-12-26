@@ -284,14 +284,14 @@ export function AdvisoryCard({
         </div>
 
         {/* Title & Summary */}
-        <div className="space-y-1.5">
-          <h3 className="font-display text-sm font-semibold text-(--lg-ink-primary)">
+        <div className="min-w-0 space-y-1.5">
+          <h3 className="font-display break-words text-sm font-semibold text-(--lg-ink-primary)">
             {advisory.title}
           </h3>
-          <p className="text-xs leading-relaxed text-(--lg-ink-secondary)">
+          <p className="break-words text-xs leading-relaxed text-(--lg-ink-secondary)">
             {advisory.summary}
           </p>
-          <p className="text-xs leading-relaxed text-(--lg-ink-primary)">
+          <p className="break-words text-xs leading-relaxed text-(--lg-ink-primary)">
             <span className="font-semibold">{t("recommendedInspectionLabel")}: </span>
             {advisory.recommended_action}
           </p>
@@ -319,21 +319,21 @@ export function AdvisoryCard({
           </button>
 
           {evidenceOpen ? (
-            <div className="space-y-3 border-t border-(--lg-border) px-3 py-2.5 text-xs">
+            <div className="min-w-0 space-y-3 overflow-x-auto border-t border-(--lg-border) px-3 py-2.5 text-xs">
               {is20mNative ? (
                 <InlineAlert variant="info">{t("native20mDisclosure")}</InlineAlert>
               ) : null}
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="space-y-1">
+              <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="min-w-0 space-y-1">
                   <div className="text-[11px] font-semibold tracking-[0.03em] uppercase text-(--lg-ink-muted)">
                     {t("thresholdsHeading")}
                   </div>
-                  <dl className="space-y-1">
+                  <dl className="min-w-0 space-y-1">
                     {thresholdEntries.map(([k, v]) => (
-                      <div key={k} className="flex items-baseline justify-between gap-2 text-[11px]">
-                        <dt className="truncate text-(--lg-ink-secondary)">{k}</dt>
-                        <dd className="tabular-data shrink-0 font-medium text-(--lg-ink-primary)">
+                      <div key={k} className="flex min-w-0 items-baseline justify-between gap-2 text-[11px]">
+                        <dt className="min-w-0 truncate text-(--lg-ink-secondary)">{k}</dt>
+                        <dd className="tabular-data max-w-[55%] break-words text-right font-medium text-(--lg-ink-primary)">
                           {formatJsonValue(v)}
                         </dd>
                       </div>
@@ -341,14 +341,14 @@ export function AdvisoryCard({
                   </dl>
                 </div>
 
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <div className="text-[11px] font-semibold tracking-[0.03em] uppercase text-(--lg-ink-muted)">
                     {t("evidenceHeading")}
                   </div>
-                  <dl className="space-y-1">
+                  <dl className="min-w-0 space-y-1">
                     {evidenceEntries.map(([k, v]) => (
-                      <div key={k} className="flex items-baseline justify-between gap-2 text-[11px]">
-                        <dt className="truncate text-(--lg-ink-secondary)">{k}</dt>
+                      <div key={k} className="flex min-w-0 items-baseline justify-between gap-2 text-[11px]">
+                        <dt className="min-w-0 truncate text-(--lg-ink-secondary)">{k}</dt>
                         <dd className="tabular-data max-w-[60%] truncate font-medium text-(--lg-ink-primary)">
                           {formatJsonValue(v)}
                         </dd>
@@ -358,7 +358,7 @@ export function AdvisoryCard({
                 </div>
               </div>
 
-              <p className="rounded-[6px] border border-(--lg-border) bg-(--lg-surface) px-2.5 py-2 text-[11px] leading-relaxed text-(--lg-ink-secondary)">
+              <p className="break-words rounded-[6px] border border-(--lg-border) bg-(--lg-surface) px-2.5 py-2 text-[11px] leading-relaxed text-(--lg-ink-secondary)">
                 {advisory.advisory_boundary_note}
               </p>
             </div>

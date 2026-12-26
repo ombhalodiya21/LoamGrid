@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
+from loamgrid_core.adapters.jobs import create_job_dispatcher
 from loamgrid_core.agromet.fao56 import (
     FAO56_WB_METHOD_VERSION,
     CropPresetParams,
@@ -217,6 +218,7 @@ def handle_enrichment_weather_sync(
                 message=f"Parcel {parcel_uuid} is archived or no longer exists.",
             )
         farm = session.get(Farm, parcel.farm_id)
+        farm_id = parcel.farm_id
         timezone_name = farm.timezone if farm is not None and farm.timezone else "UTC"
         lon, lat = _extract_lon_lat(parcel.centroid)
 
@@ -497,6 +499,21 @@ def handle_enrichment_weather_sync(
             session.commit()
     else:
         missing_inputs.extend(["season.active_season", "season.sowing_date", "season.crop_preset"])
+
+    dispatcher = create_job_dispatcher(ctx.settings)
+    with ctx.session_factory() as session:
+        eval_job, _existed = dispatcher.enqueue_unique(
+            session,
+            job_type="advisories.evaluate_farm",
+            dedupe_key=f"advisories:{farm_id}:eval",
+            payload={"farm_id": str(farm_id), "parcel_id": str(parcel_uuid)},
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_uuid,
+            stage_label="queued",
+        )
+        session.commit()
+    dispatcher.dispatch_after_commit(eval_job)
 
     return {
         "pipeline_phase": "phase_08_weather_sync",

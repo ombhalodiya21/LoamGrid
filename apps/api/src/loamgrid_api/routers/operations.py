@@ -29,7 +29,7 @@ from loamgrid_api.dependencies.parcels import (
     require_parcel_permission,
 )
 from loamgrid_api.dependencies.rate_limit import get_client_ip
-from loamgrid_api.deps import get_app_settings, get_db_session
+from loamgrid_api.deps import get_app_settings, get_db_session, get_job_dispatcher
 from loamgrid_api.schemas.operations import (
     ApplicationLogListResponse,
     ApplicationLogResponse,
@@ -55,6 +55,7 @@ from loamgrid_api.schemas.operations import (
     UpdateInventoryLotRequest,
 )
 from loamgrid_api.services import economics_service, operations_service
+from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.config import Settings
 from loamgrid_core.models.operations import CostCategory, InputCategory, OperationType
 from loamgrid_core.provenance import ErrorEnvelope
@@ -411,6 +412,7 @@ def create_parcel_application(
         require_parcel_permission(FarmPermission.OPERATIONS_WRITE)
     ),
     session: Session = Depends(get_db_session),
+    dispatcher: JobDispatcher = Depends(get_job_dispatcher),
     settings: Settings = Depends(get_app_settings),
 ) -> ApplicationLogResponse:
     return operations_service.create_application_log(
@@ -419,6 +421,7 @@ def create_parcel_application(
         farm=ctx.farm,
         actor=ctx.user,
         payload=payload,
+        dispatcher=dispatcher,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
     )

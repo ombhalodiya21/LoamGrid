@@ -112,7 +112,7 @@ export function FarmActionInboxSummary({ farmId }: FarmActionInboxSummaryProps) 
 
   return (
     <Card data-testid="farm-action-inbox-summary">
-      <CardHeader className="items-center justify-between gap-3">
+      <CardHeader className="flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <CardTitle className="flex items-center gap-2">
             <BellRing className="h-4 w-4 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />

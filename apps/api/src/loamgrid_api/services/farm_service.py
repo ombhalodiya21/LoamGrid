@@ -32,6 +32,12 @@ from loamgrid_api.schemas.farms import (
 )
 from loamgrid_api.services.audit import record_audit_event
 from loamgrid_core.config import Settings
+from loamgrid_core.models.advisories import (
+    DigestFrequency,
+    FieldTask,
+    NotificationPreference,
+    TaskStatus,
+)
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import (
     Farm,
@@ -430,6 +436,53 @@ def list_farm_members(
     return FarmMemberListResponse(items=items, total=total, limit=limit, offset=offset)
 
 
+def _revoke_member_operational_state(
+    db: Session,
+    *,
+    farm_id: uuid.UUID,
+    target_user_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+    request_id: str,
+    ip_address: str,
+) -> None:
+    """Turn off farm digest emails and unassign open/in-progress field tasks on member revoke."""
+    db.execute(
+        update(NotificationPreference)
+        .where(
+            NotificationPreference.farm_id == farm_id,
+            NotificationPreference.user_id == target_user_id,
+            NotificationPreference.digest_frequency != DigestFrequency.OFF,
+        )
+        .values(digest_frequency=DigestFrequency.OFF)
+    )
+
+    open_tasks = list(
+        db.execute(
+            select(FieldTask).where(
+                FieldTask.farm_id == farm_id,
+                FieldTask.archived_at.is_(None),
+                FieldTask.assigned_to_user_id == target_user_id,
+                FieldTask.status.in_([TaskStatus.TODO, TaskStatus.IN_PROGRESS]),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for task in open_tasks:
+        task.assigned_to_user_id = None
+        record_audit_event(
+            db,
+            actor_user_id=actor_user_id,
+            farm_id=farm_id,
+            action="field_task.unassign_on_member_revoke",
+            resource_type="field_task",
+            resource_id=str(task.id),
+            request_id=request_id,
+            ip_address=ip_address,
+            detail={"revoked_user_id": str(target_user_id), "task_status": task.status.value},
+        )
+
+
 def _active_admin_count(db: Session, farm_id: uuid.UUID) -> int:
     count = db.execute(
         select(func.count(FarmMembership.id)).where(
@@ -507,6 +560,15 @@ def update_member(
         updated_fields.append("status")
 
     if updated_fields:
+        if target_member.status != MembershipStatus.ACTIVE:
+            _revoke_member_operational_state(
+                db,
+                farm_id=farm.id,
+                target_user_id=target_member.user_id,
+                actor_user_id=actor.id,
+                request_id=request_id,
+                ip_address=ip_address,
+            )
         record_audit_event(
             db,
             actor_user_id=actor.id,
@@ -611,6 +673,14 @@ def remove_member(
     removed_id = target_member.id
     target_user_id = target_member.user_id
     db.delete(target_member)
+    _revoke_member_operational_state(
+        db,
+        farm_id=farm.id,
+        target_user_id=target_user_id,
+        actor_user_id=actor.id,
+        request_id=request_id,
+        ip_address=ip_address,
+    )
 
     record_audit_event(
         db,

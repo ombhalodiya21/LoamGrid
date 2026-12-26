@@ -313,12 +313,12 @@ function ActionInboxInner() {
 
                 <TabsContent value="advisories" className="space-y-4 pt-2">
                   {/* Filters */}
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                     <select
                       aria-label={t("filterStatusLabel")}
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      className="h-9 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+                      className="h-9 min-w-0 max-w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
                     >
                       <option value="">{t("allStatusesOption")}</option>
                       <option value="open">{t("status.open")}</option>
@@ -331,7 +331,7 @@ function ActionInboxInner() {
                       aria-label={t("filterSeverityLabel")}
                       value={severityFilter}
                       onChange={(e) => setSeverityFilter(e.target.value)}
-                      className="h-9 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+                      className="h-9 min-w-0 max-w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
                     >
                       <option value="">{t("allSeveritiesOption")}</option>
                       <option value="high">{t("severity.high")}</option>
@@ -343,7 +343,7 @@ function ActionInboxInner() {
                       aria-label={t("filterParcelLabel")}
                       value={parcelFilter}
                       onChange={(e) => setParcelFilter(e.target.value)}
-                      className="h-9 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+                      className="h-9 min-w-0 max-w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
                     >
                       <option value="">{t("allParcelsOption")}</option>
                       {parcels.map((p) => (

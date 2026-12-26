@@ -137,12 +137,13 @@ def send_farm_digest_for_user(
             skipped_reason="membership_inactive",
         )
 
-    pref = db.execute(
-        select(NotificationPreference).where(
-            NotificationPreference.user_id == user.id,
-            NotificationPreference.farm_id == farm.id,
-        )
-    ).scalar_one_or_none()
+    pref_stmt = select(NotificationPreference).where(
+        NotificationPreference.user_id == user.id,
+        NotificationPreference.farm_id == farm.id,
+    )
+    if delivery_kind == "scheduled":
+        pref_stmt = pref_stmt.with_for_update()
+    pref = db.execute(pref_stmt).scalar_one_or_none()
 
     if delivery_kind == "scheduled" and (
         pref is None or pref.digest_frequency == DigestFrequency.OFF
@@ -292,6 +293,7 @@ def send_farm_digest_for_user(
                 DigestDelivery.farm_id == farm.id,
                 DigestDelivery.digest_local_date == local_date,
                 DigestDelivery.delivery_kind == "scheduled",
+                DigestDelivery.status == "sent",
             )
         ).scalar_one_or_none()
         if existing_delivery is not None:
@@ -302,6 +304,23 @@ def send_farm_digest_for_user(
                 low_stock_count=len(low_stock_items),
                 skipped_reason="already_delivered",
             )
+
+    email_msg = render_farm_digest_email(
+        DigestEmailContext(
+            to_email=user.email,
+            display_name=user.display_name,
+            farm_name=farm.name,
+            farm_timezone=farm.timezone,
+            digest_local_date=local_date,
+            delivery_kind=delivery_kind,
+            web_base_url=web_base_url,
+            advisories=advisory_items,
+            tasks=task_items,
+            low_stock_lots=low_stock_items,
+        )
+    )
+    # Send before recording 'sent' so transient transport failures never block retries.
+    msg_id = email_adapter.send(email_msg)
 
     delivery = DigestDelivery(
         user_id=user.id,
@@ -326,22 +345,6 @@ def send_farm_digest_for_user(
             skipped_reason="already_delivered",
         )
 
-    email_msg = render_farm_digest_email(
-        DigestEmailContext(
-            to_email=user.email,
-            display_name=user.display_name,
-            farm_name=farm.name,
-            farm_timezone=farm.timezone,
-            digest_local_date=local_date,
-            delivery_kind=delivery_kind,
-            web_base_url=web_base_url,
-            advisories=advisory_items,
-            tasks=task_items,
-            low_stock_lots=low_stock_items,
-        )
-    )
-    msg_id = email_adapter.send(email_msg)
-
     if delivery_kind == "scheduled" and pref is not None:
         pref.last_digest_sent_at = resolved_now
 
@@ -360,10 +363,13 @@ def enqueue_due_scheduled_digests(
     *,
     dispatcher: JobDispatcher | None = None,
     now_utc: datetime | None = None,
+    max_enqueued: int = 25,
 ) -> int:
-    """Enqueue notifications.send_digest jobs for opt-in preferences due at the current local hour."""
+    """Enqueue notifications.send_digest jobs for opt-in preferences due at or past local hour."""
     resolved_now = _ensure_utc(now_utc or datetime.now(UTC))
     job_dispatcher = dispatcher or JobDispatcher()
+    if max_enqueued <= 0:
+        return 0
 
     rows = db.execute(
         select(NotificationPreference, Farm, User)
@@ -381,12 +387,16 @@ def enqueue_due_scheduled_digests(
             User.email_verified_at.is_not(None),
             FarmMembership.status == MembershipStatus.ACTIVE,
         )
+        .order_by(NotificationPreference.created_at.asc(), NotificationPreference.id.asc())
     ).all()
 
     enqueued = 0
     for pref, farm, user in rows:
+        if enqueued >= max_enqueued:
+            break
+
         farm_local_dt = resolved_now.astimezone(_safe_zoneinfo(farm.timezone))
-        if farm_local_dt.hour != pref.digest_hour_local:
+        if farm_local_dt.hour < pref.digest_hour_local:
             continue
         if (
             pref.digest_frequency == DigestFrequency.WEEKLY
@@ -401,6 +411,7 @@ def enqueue_due_scheduled_digests(
                 DigestDelivery.farm_id == farm.id,
                 DigestDelivery.digest_local_date == local_date,
                 DigestDelivery.delivery_kind == "scheduled",
+                DigestDelivery.status == "sent",
             )
         ).scalar_one_or_none()
         if already_sent is not None:
