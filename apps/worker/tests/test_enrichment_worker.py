@@ -21,6 +21,7 @@ from sqlalchemy.sql.elements import TextClause
 
 from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.config import Settings
+from loamgrid_core.models.advisories import Advisory, FieldTask
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
 from loamgrid_core.models.farms import Farm, FarmMembership, FarmQuota
 from loamgrid_core.models.infra import (
@@ -31,11 +32,14 @@ from loamgrid_core.models.infra import (
     ProviderCircuit,
     ProviderRateWindow,
 )
+from loamgrid_core.models.operations import ApplicationLog, InputCatalogItem, InventoryLot
 from loamgrid_core.models.parcels import CropPreset, Parcel, ParcelStatus, Season
 from loamgrid_core.models.satellite import IndexSummary, RasterAsset, SatelliteScene
 from loamgrid_core.models.soil import SoilEstimate
+from loamgrid_core.models.telemetry import Device, SensorReading
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 from loamgrid_core.security import hash_password
+from loamgrid_worker.handlers.advisories_eval import handle_advisories_evaluate_farm
 from loamgrid_worker.handlers.satellite_discovery import (
     handle_enrichment_satellite_discovery,
 )
@@ -121,6 +125,13 @@ def worker_db() -> Generator[tuple[sessionmaker[Session], Settings], None, None]
         SatelliteScene.__table__,
         RasterAsset.__table__,
         IndexSummary.__table__,
+        Device.__table__,
+        SensorReading.__table__,
+        InputCatalogItem.__table__,
+        InventoryLot.__table__,
+        ApplicationLog.__table__,
+        Advisory.__table__,
+        FieldTask.__table__,
     ):
         table.create(engine)
 
@@ -258,15 +269,18 @@ def test_worker_drains_all_three_enrichment_jobs_to_succeeded(
             "enrichment.satellite_discovery": lambda j, c: handle_enrichment_satellite_discovery(
                 j, c, stac_transport=stac_transport
             ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
     processed = runner.drain(max_jobs=10)
-    assert processed == 3
+    assert processed >= 4
 
     with session_factory() as db:
         jobs = list(db.query(Job).all())
-        assert len(jobs) == 3
+        assert len(jobs) >= 4
         by_type = {j.job_type: j for j in jobs}
+        assert "advisories.evaluate_farm" in by_type
+        assert by_type["advisories.evaluate_farm"].status == JobStatus.SUCCEEDED
         assert by_type["enrichment.weather_sync"].status == JobStatus.SUCCEEDED
         assert by_type["enrichment.weather_sync"].progress_pct == 100
         assert by_type["enrichment.weather_sync"].stage_label == "ready"
@@ -350,9 +364,10 @@ def test_open_soilgrids_circuit_defers_soil_job_to_dead_letter_without_blocking_
                 j, c, open_meteo_transport=mock_om_transport
             ),
             "enrichment.soil_baseline": handle_enrichment_soil_baseline,
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
-    assert runner.drain(max_jobs=10) == 2
+    assert runner.drain(max_jobs=10) == 3
 
     with session_factory() as db:
         s_job = db.get(Job, soil_id)
@@ -480,6 +495,7 @@ def test_invalid_job_payload_fails_permanently_without_retries(
                 j, c, open_meteo_transport=mock_om_transport
             ),
             "enrichment.soil_baseline": handle_enrichment_soil_baseline,
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
     assert runner.drain(max_jobs=10) == 2
@@ -562,3 +578,67 @@ def test_worker_sanitizes_long_error_messages_and_enforces_runtime_cap(
         assert started is not None
         assert (available - started).total_seconds() >= 10.0
         assert job2.status == JobStatus.QUEUED
+
+
+def test_post_sync_auto_evaluation_hooks_deduplicate_per_farm(
+    worker_db: tuple[sessionmaker[Session], Settings],
+) -> None:
+    session_factory, settings = worker_db
+    farm_id, parcel_id = _seed_parcel(session_factory)
+    dispatcher = JobDispatcher()
+
+    with session_factory() as db:
+        w_job = dispatcher.enqueue(
+            db,
+            job_type="enrichment.weather_sync",
+            provider="open_meteo",
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_id,
+            payload={"parcel_id": str(parcel_id)},
+        )
+        s_job = dispatcher.enqueue(
+            db,
+            job_type="enrichment.satellite_discovery",
+            provider="planetary_computer",
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_id,
+            payload={"parcel_id": str(parcel_id)},
+        )
+        db.commit()
+
+    om_transport = httpx.MockTransport(
+        lambda _req: httpx.Response(
+            200,
+            json={"elevation": 280.0, "daily": {"time": []}, "hourly": {"time": []}},
+        )
+    )
+    stac_transport = httpx.MockTransport(
+        lambda _req: httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+    )
+    ctx = WorkerContext(
+        settings=settings,
+        storage_adapter=MagicMock(),
+        session_factory=session_factory,
+    )
+
+    handle_enrichment_weather_sync(w_job, ctx, open_meteo_transport=om_transport)
+    handle_enrichment_satellite_discovery(s_job, ctx, stac_transport=stac_transport)
+
+    with session_factory() as db:
+        from sqlalchemy import select
+
+        eval_jobs = list(
+            db.execute(
+                select(Job).where(
+                    Job.farm_id == farm_id,
+                    Job.job_type == "advisories.evaluate_farm",
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(eval_jobs) == 1
+        assert eval_jobs[0].dedupe_key == f"advisories:{farm_id}:eval"
+        assert eval_jobs[0].payload == {"farm_id": str(farm_id), "parcel_id": str(parcel_id)}

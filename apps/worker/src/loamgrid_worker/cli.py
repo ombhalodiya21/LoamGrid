@@ -43,7 +43,16 @@ def build_runner() -> tuple[JobRunner, object]:
     return runner, engine
 
 
-def _run_maintenance_safely(runner: JobRunner) -> None:
+def _enqueue_due_digests_safely(runner: JobRunner) -> None:
+    try:
+        digests_enqueued = runner.enqueue_due_digests()
+        if digests_enqueued > 0:
+            logger.info("Enqueued due scheduled digest jobs (count=%s)", digests_enqueued)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Due digest enqueue skipped due to %s", type(exc).__name__)
+
+
+def _run_maintenance_safely(runner: JobRunner, *, include_digests: bool = True) -> None:
     try:
         pruned = runner.prune_provider_records()
         if (
@@ -118,12 +127,8 @@ def _run_maintenance_safely(runner: JobRunner) -> None:
     except Exception as exc:  # noqa: BLE001
         logger.warning("Abandoned attachment staging sweep skipped due to %s", type(exc).__name__)
 
-    try:
-        digests_enqueued = runner.enqueue_due_digests()
-        if digests_enqueued > 0:
-            logger.info("Enqueued due scheduled digest jobs (count=%s)", digests_enqueued)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Due digest enqueue skipped due to %s", type(exc).__name__)
+    if include_digests:
+        _enqueue_due_digests_safely(runner)
 
 
 def run_poll(interval: float) -> int:
@@ -163,14 +168,15 @@ def run_poll(interval: float) -> int:
 
 
 def run_once(max_jobs: int, max_runtime_seconds: float = DEFAULT_DRAIN_MAX_RUNTIME_SECONDS) -> int:
-    """Drain currently eligible queued jobs within runtime cap, prune expired cache, and exit 0."""
+    """Enqueue due digests, drain eligible queued jobs within runtime cap, prune cache, and exit 0."""
     runner, engine = build_runner()
     try:
+        _enqueue_due_digests_safely(runner)
         processed = runner.drain(
             max_jobs=max_jobs,
             max_runtime_seconds=max_runtime_seconds,
         )
-        _run_maintenance_safely(runner)
+        _run_maintenance_safely(runner, include_digests=False)
         logger.info(
             "Worker drain finished (processed=%s, max_jobs=%s, max_runtime_seconds=%s)",
             processed,

@@ -623,3 +623,373 @@ def test_evaluator_db_dedupe_auto_resolve_dismissed_and_simulated_exclusion(
         db.commit()
         assert res5.created == 0
         assert res5.open_total == 0
+
+
+def test_single_parcel_auto_resolve_isolation_and_dismissal_cooldown_expiry(
+    eval_db: sessionmaker[Session],
+) -> None:
+    now_utc = datetime(2026, 7, 15, 12, 0, tzinfo=UTC)
+    today = now_utc.date()
+
+    with eval_db() as db:
+        user = User(
+            email="isolation@example.org",
+            password_hash=hash_password("IsolationPass2026!"),
+            display_name="Isolation Farmer",
+            is_active=True,
+            email_verified_at=now_utc,
+        )
+        db.add(user)
+        db.flush()
+
+        farm = Farm(
+            name="Isolation Farm",
+            country_code="US",
+            timezone="UTC",
+            owner_user_id=user.id,
+        )
+        db.add(farm)
+        db.flush()
+
+        parcel_a = Parcel(
+            farm_id=farm.id,
+            parcel_code="PA-01",
+            name="Parcel A",
+            boundary="SRID=4326;POLYGON((0 0,0.01 0,0.01 0.01,0 0.01,0 0))",
+            area_ha=10.0,
+            perimeter_m=1000.0,
+            perimeter_crs_epsg=32631,
+            centroid="SRID=4326;POINT(0.005 0.005)",
+            status=ParcelStatus.ACTIVE,
+            created_by_user_id=user.id,
+        )
+        parcel_b = Parcel(
+            farm_id=farm.id,
+            parcel_code="PB-01",
+            name="Parcel B",
+            boundary="SRID=4326;POLYGON((0.02 0,0.03 0,0.03 0.01,0.02 0.01,0.02 0))",
+            area_ha=10.0,
+            perimeter_m=1000.0,
+            perimeter_crs_epsg=32631,
+            centroid="SRID=4326;POINT(0.025 0.005)",
+            status=ParcelStatus.ACTIVE,
+            created_by_user_id=user.id,
+        )
+        db.add_all([parcel_a, parcel_b])
+        db.flush()
+
+        season_a = Season(
+            parcel_id=parcel_a.id,
+            farm_id=farm.id,
+            season_year=2026,
+            crop_name="Winter Wheat",
+            status=SeasonStatus.ACTIVE,
+        )
+        season_b = Season(
+            parcel_id=parcel_b.id,
+            farm_id=farm.id,
+            season_year=2026,
+            crop_name="Soybean",
+            status=SeasonStatus.ACTIVE,
+        )
+        db.add_all([season_a, season_b])
+        db.flush()
+
+        wb_a = WaterBalance(
+            parcel_id=parcel_a.id,
+            farm_id=farm.id,
+            season_id=season_a.id,
+            balance_date=today,
+            weather_data_kind=WeatherDataKind.REANALYSIS,
+            weather_provider="nasa_power",
+            et0_mm=5.0,
+            kc=1.15,
+            etc_mm=5.75,
+            cumulative_deficit_mm=80.0,
+            status=WaterBalanceStatus.COMPUTED,
+            missing_inputs=[],
+            method_version="fao56-water-balance-v1.0",
+            assumptions_json=[],
+            computed_at=now_utc,
+        )
+        wb_b = WaterBalance(
+            parcel_id=parcel_b.id,
+            farm_id=farm.id,
+            season_id=season_b.id,
+            balance_date=today,
+            weather_data_kind=WeatherDataKind.REANALYSIS,
+            weather_provider="nasa_power",
+            et0_mm=5.0,
+            kc=1.15,
+            etc_mm=5.75,
+            cumulative_deficit_mm=78.0,
+            status=WaterBalanceStatus.COMPUTED,
+            missing_inputs=[],
+            method_version="fao56-water-balance-v1.0",
+            assumptions_json=[],
+            computed_at=now_utc,
+        )
+        db.add_all([wb_a, wb_b])
+
+        from loamgrid_core.models.operations import InputCategory, MeasurementUnit
+
+        cat_item = InputCatalogItem(
+            farm_id=farm.id,
+            name="Urea 46-0-0",
+            category=InputCategory.FERTILIZER,
+            unit=MeasurementUnit.KG,
+            created_by_user_id=user.id,
+        )
+        db.add(cat_item)
+        db.flush()
+        lot = InventoryLot(
+            farm_id=farm.id,
+            input_item_id=cat_item.id,
+            batch_code="LOW-LOT-1",
+            quantity_initial=Decimal("100.0"),
+            quantity_remaining=Decimal("10.0"),
+            purchased_at=today - timedelta(days=10),
+            created_by_user_id=user.id,
+        )
+        db.add(lot)
+        db.commit()
+
+        # Full-farm eval creates 3 open advisories: Parcel A, Parcel B, and farm-wide Inventory Lot
+        res_full = evaluate_and_persist_farm_advisories(db, farm_id=farm.id, now_utc=now_utc)
+        db.commit()
+        assert res_full.created == 3
+        assert res_full.open_total == 3
+
+        # Clear Parcel A's water deficit ONLY, then run single-parcel eval for Parcel A
+        wb_a.cumulative_deficit_mm = 10.0
+        db.commit()
+
+        res_parcel_a = evaluate_and_persist_farm_advisories(
+            db,
+            farm_id=farm.id,
+            parcel_id=parcel_a.id,
+            now_utc=now_utc + timedelta(hours=1),
+        )
+        db.commit()
+        assert res_parcel_a.resolved == 1
+        assert res_parcel_a.open_total == 2
+
+        adv_a = db.execute(
+            select(Advisory).where(Advisory.parcel_id == parcel_a.id)
+        ).scalar_one()
+        adv_b = db.execute(
+            select(Advisory).where(Advisory.parcel_id == parcel_b.id)
+        ).scalar_one()
+        adv_inv = db.execute(
+            select(Advisory).where(Advisory.parcel_id.is_(None))
+        ).scalar_one()
+
+        assert adv_a.status == AdvisoryStatus.RESOLVED
+        assert adv_b.status == AdvisoryStatus.OPEN
+        assert adv_inv.status == AdvisoryStatus.OPEN
+
+        # Dismissal cooldown test: even if last_evaluated_at was 20 days earlier, dismissing today
+        # updates updated_at -> stays suppressed for 14 days, then re-activates after day 14!
+        adv_b.last_evaluated_at = now_utc - timedelta(days=20)
+        adv_b.status = AdvisoryStatus.DISMISSED
+        adv_b.updated_at = now_utc
+        db.commit()
+
+        res_suppressed = evaluate_and_persist_farm_advisories(
+            db, farm_id=farm.id, now_utc=now_utc + timedelta(days=5)
+        )
+        db.commit()
+        assert res_suppressed.created == 0
+
+        res_after_cooldown = evaluate_and_persist_farm_advisories(
+            db, farm_id=farm.id, now_utc=now_utc + timedelta(days=15)
+        )
+        db.commit()
+        assert res_after_cooldown.created == 1
+
+
+def test_archived_entities_strictly_excluded_from_rules(
+    eval_db: sessionmaker[Session],
+) -> None:
+    now_utc = datetime(2026, 7, 15, 12, 0, tzinfo=UTC)
+    today = now_utc.date()
+
+    with eval_db() as db:
+        user = User(
+            email="archived@example.org",
+            password_hash=hash_password("ArchivedPass2026!"),
+            display_name="Archived Farmer",
+            is_active=True,
+            email_verified_at=now_utc,
+        )
+        db.add(user)
+        db.flush()
+
+        farm = Farm(
+            name="Archived Entities Farm",
+            country_code="US",
+            timezone="UTC",
+            owner_user_id=user.id,
+        )
+        db.add(farm)
+        db.flush()
+
+        active_parcel = Parcel(
+            farm_id=farm.id,
+            parcel_code="ACT-1",
+            name="Active Parcel",
+            boundary="SRID=4326;POLYGON((0 0,0.01 0,0.01 0.01,0 0.01,0 0))",
+            area_ha=10.0,
+            perimeter_m=1000.0,
+            perimeter_crs_epsg=32631,
+            centroid="SRID=4326;POINT(0.005 0.005)",
+            status=ParcelStatus.ACTIVE,
+            created_by_user_id=user.id,
+        )
+        archived_parcel = Parcel(
+            farm_id=farm.id,
+            parcel_code="ARC-1",
+            name="Archived Parcel",
+            boundary="SRID=4326;POLYGON((0.02 0,0.03 0,0.03 0.01,0.02 0.01,0.02 0))",
+            area_ha=10.0,
+            perimeter_m=1000.0,
+            perimeter_crs_epsg=32631,
+            centroid="SRID=4326;POINT(0.025 0.005)",
+            status=ParcelStatus.ARCHIVED,
+            archived_at=now_utc,
+            created_by_user_id=user.id,
+        )
+        db.add_all([active_parcel, archived_parcel])
+        db.flush()
+
+        # Archived season on active parcel + active season on archived parcel -> both excluded
+        arch_season = Season(
+            parcel_id=active_parcel.id,
+            farm_id=farm.id,
+            season_year=2026,
+            crop_name="Wheat",
+            status=SeasonStatus.ARCHIVED,
+            archived_at=now_utc,
+        )
+        dead_parcel_season = Season(
+            parcel_id=archived_parcel.id,
+            farm_id=farm.id,
+            season_year=2026,
+            crop_name="Wheat",
+            status=SeasonStatus.ACTIVE,
+        )
+        db.add_all([arch_season, dead_parcel_season])
+        db.flush()
+        db.add_all(
+            [
+                WaterBalance(
+                    parcel_id=active_parcel.id,
+                    farm_id=farm.id,
+                    season_id=arch_season.id,
+                    balance_date=today,
+                    weather_data_kind=WeatherDataKind.REANALYSIS,
+                    weather_provider="nasa_power",
+                    et0_mm=5.0,
+                    kc=1.15,
+                    etc_mm=5.75,
+                    cumulative_deficit_mm=95.0,
+                    status=WaterBalanceStatus.COMPUTED,
+                    missing_inputs=[],
+                    method_version="fao56-water-balance-v1.0",
+                    assumptions_json=[],
+                    computed_at=now_utc,
+                ),
+                WaterBalance(
+                    parcel_id=archived_parcel.id,
+                    farm_id=farm.id,
+                    season_id=dead_parcel_season.id,
+                    balance_date=today,
+                    weather_data_kind=WeatherDataKind.REANALYSIS,
+                    weather_provider="nasa_power",
+                    et0_mm=5.0,
+                    kc=1.15,
+                    etc_mm=5.75,
+                    cumulative_deficit_mm=95.0,
+                    status=WaterBalanceStatus.COMPUTED,
+                    missing_inputs=[],
+                    method_version="fao56-water-balance-v1.0",
+                    assumptions_json=[],
+                    computed_at=now_utc,
+                ),
+            ]
+        )
+
+        # Archived physical probe with low reading -> excluded
+        arch_dev = Device(
+            farm_id=farm.id,
+            parcel_id=active_parcel.id,
+            device_code="ARCH-PROBE",
+            name="Archived Probe",
+            device_type=DeviceType.SOIL_PROBE,
+            location="SRID=4326;POINT(0.005 0.005)",
+            is_virtual=False,
+            status=DeviceStatus.ACTIVE,
+            archived_at=now_utc,
+        )
+        db.add(arch_dev)
+        db.flush()
+        db.add(
+            SensorReading(
+                device_id=arch_dev.id,
+                farm_id=farm.id,
+                parcel_id=active_parcel.id,
+                data_kind=SensorDataKind.OBSERVED,
+                metric_code=SensorMetricCode.SOIL_MOISTURE_PCT,
+                value=5.0,
+                unit="%",
+                observed_at=now_utc - timedelta(hours=1),
+                ingested_at=now_utc,
+                source_tag="probe",
+            )
+        )
+
+        # Archived application log with active PHI + archived inventory lot -> excluded
+        from loamgrid_core.models.operations import InputCategory, MeasurementUnit, OperationType
+
+        cat = InputCatalogItem(
+            farm_id=farm.id,
+            name="Spray X",
+            category=InputCategory.CROP_PROTECTION,
+            unit=MeasurementUnit.L,
+            phi_days=14,
+            created_by_user_id=user.id,
+        )
+        db.add(cat)
+        db.flush()
+        db.add(
+            ApplicationLog(
+                farm_id=farm.id,
+                parcel_id=active_parcel.id,
+                operation_type=OperationType.SPRAYING,
+                input_item_id=cat.id,
+                applied_at=now_utc,
+                applied_local_date=today,
+                area_treated_ha=Decimal("10.0"),
+                earliest_safe_harvest_date=today + timedelta(days=14),
+                archived_at=now_utc,
+                created_by_user_id=user.id,
+            )
+        )
+        db.add(
+            InventoryLot(
+                farm_id=farm.id,
+                input_item_id=cat.id,
+                batch_code="ARCH-LOT",
+                quantity_initial=Decimal("100.0"),
+                quantity_remaining=Decimal("5.0"),
+                purchased_at=today,
+                archived_at=now_utc,
+                created_by_user_id=user.id,
+            )
+        )
+        db.commit()
+
+        res = evaluate_and_persist_farm_advisories(db, farm_id=farm.id, now_utc=now_utc)
+        db.commit()
+        assert res.created == 0
+        assert res.open_total == 0

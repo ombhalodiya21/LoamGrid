@@ -26,6 +26,7 @@ from sqlalchemy.sql.elements import TextClause
 from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.adapters.storage import StorageAdapter, StorageHealth, StoredObjectInfo
 from loamgrid_core.config import Settings
+from loamgrid_core.models.advisories import Advisory, FieldTask
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
 from loamgrid_core.models.farms import Farm, FarmMembership, FarmQuota
 from loamgrid_core.models.infra import (
@@ -36,6 +37,7 @@ from loamgrid_core.models.infra import (
     ProviderCircuit,
     ProviderRateWindow,
 )
+from loamgrid_core.models.operations import ApplicationLog, InputCatalogItem, InventoryLot
 from loamgrid_core.models.parcels import CropPreset, Parcel, ParcelStatus, Season
 from loamgrid_core.models.satellite import (
     IndexSummary,
@@ -44,10 +46,12 @@ from loamgrid_core.models.satellite import (
     SatelliteSceneStatus,
 )
 from loamgrid_core.models.soil import SoilEstimate
+from loamgrid_core.models.telemetry import Device, SensorReading
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 from loamgrid_core.providers.errors import sanitize_provider_error
 from loamgrid_core.providers.maintenance import sweep_orphaned_satellite_objects
 from loamgrid_core.security import hash_password
+from loamgrid_worker.handlers.advisories_eval import handle_advisories_evaluate_farm
 from loamgrid_worker.handlers.satellite_discovery import handle_enrichment_satellite_discovery
 from loamgrid_worker.providers.planetary_computer import PlanetaryComputerProvider
 from loamgrid_worker.runner import JobRunner, WorkerContext
@@ -198,6 +202,13 @@ def sat_worker_db() -> Generator[tuple[sessionmaker[Session], Settings], None, N
         SatelliteScene.__table__,
         RasterAsset.__table__,
         IndexSummary.__table__,
+        Device.__table__,
+        SensorReading.__table__,
+        InputCatalogItem.__table__,
+        InventoryLot.__table__,
+        ApplicationLog.__table__,
+        Advisory.__table__,
+        FieldTask.__table__,
     ):
         table.create(engine)
 
@@ -432,10 +443,11 @@ def test_satellite_worker_persists_ready_and_cloudy_scenes_via_mock_transport(
         handlers={
             "enrichment.satellite_discovery": lambda j, c: handle_enrichment_satellite_discovery(
                 j, c, stac_transport=transport
-            )
+            ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
-    assert runner.drain(max_jobs=5) == 1
+    assert runner.drain(max_jobs=5) == 2
     assert stac_calls["search"] == 1
 
     with session_factory() as db:
@@ -540,10 +552,11 @@ def test_satellite_worker_halts_uploads_gracefully_on_storage_quota_limit(
         handlers={
             "enrichment.satellite_discovery": lambda j, c: handle_enrichment_satellite_discovery(
                 j, c, stac_transport=transport
-            )
+            ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
-    assert runner.drain(max_jobs=5) == 1
+    assert runner.drain(max_jobs=5) == 2
 
     with session_factory() as db:
         finished = db.get(Job, job_id)
@@ -680,7 +693,8 @@ def test_mid_scene_s3_rollback_leaves_zero_orphan_objects(
         handlers={
             "enrichment.satellite_discovery": lambda j, c: handle_enrichment_satellite_discovery(
                 j, c, stac_transport=transport
-            )
+            ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
     assert runner.drain(max_jobs=5) == 1
@@ -741,10 +755,11 @@ def test_orphan_sweeper_deletes_only_unreferenced_blobs_older_than_24h(
         handlers={
             "enrichment.satellite_discovery": lambda j, c: handle_enrichment_satellite_discovery(
                 j, c, stac_transport=transport
-            )
+            ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
-    assert runner.drain(max_jobs=5) == 1
+    assert runner.drain(max_jobs=5) == 2
     assert len(storage.objects) == 8
 
     now = datetime.now(UTC)
@@ -873,10 +888,11 @@ def test_force_refresh_overwrites_deterministic_keys_without_quota_double_count(
             handlers={
                 "enrichment.satellite_discovery": lambda j, c: handle_enrichment_satellite_discovery(
                     j, c, stac_transport=transport
-                )
+                ),
+                "advisories.evaluate_farm": handle_advisories_evaluate_farm,
             },
         )
-        assert runner.drain(max_jobs=5) == 1
+        assert runner.drain(max_jobs=5) == 2
 
     with session_factory() as db:
         assets = list(

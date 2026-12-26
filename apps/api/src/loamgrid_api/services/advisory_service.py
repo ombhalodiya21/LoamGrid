@@ -42,7 +42,7 @@ from loamgrid_core.models.advisories import (
 )
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm, FarmMembership, MembershipStatus
-from loamgrid_core.models.parcels import Parcel
+from loamgrid_core.models.parcels import Parcel, ParcelStatus
 from loamgrid_core.notifications.digest_service import send_farm_digest_for_user
 
 
@@ -66,7 +66,12 @@ def _farm_today(farm: Farm, now_utc: datetime | None = None) -> date:
 
 def _validate_farm_parcel(db: Session, *, farm_id: uuid.UUID, parcel_id: uuid.UUID) -> Parcel:
     parcel = db.get(Parcel, parcel_id)
-    if parcel is None or parcel.archived_at is not None or parcel.farm_id != farm_id:
+    if (
+        parcel is None
+        or parcel.archived_at is not None
+        or parcel.status == ParcelStatus.ARCHIVED
+        or parcel.farm_id != farm_id
+    ):
         raise AppError(
             status_code=422,
             code="invalid_input",
@@ -453,6 +458,7 @@ def update_advisory(
         advisory.dismissed_reason = (
             payload.dismissed_reason.strip() if payload.dismissed_reason else None
         )
+        advisory.updated_at = now_utc
     elif payload.action == "resolve":
         advisory.status = AdvisoryStatus.RESOLVED
         advisory.resolved_at = now_utc
@@ -522,6 +528,8 @@ def convert_advisory_to_task(
     request_id: str | None = None,
     ip_address: str | None = None,
 ) -> FieldTaskSchema:
+    if advisory.parcel_id is not None:
+        _validate_farm_parcel(db, farm_id=farm.id, parcel_id=advisory.parcel_id)
     if payload.assigned_to_user_id is not None:
         _validate_farm_assignee(
             db, farm_id=farm.id, assignee_user_id=payload.assigned_to_user_id

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Generator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -358,3 +358,168 @@ def test_digest_worker_timezone_gating_empty_skip_and_idempotency(
         assert deliveries[0].delivery_kind == "scheduled"
         assert deliveries[0].advisory_count == 1
         assert deliveries[0].due_task_count == 1
+
+
+def test_digest_html_escaping_prevents_script_and_anchor_injection() -> None:
+    msg = render_farm_digest_email(
+        DigestEmailContext(
+            to_email="safe@example.org",
+            display_name='User "<Admin>"',
+            farm_name='Verad Farm <script>alert(1)</script> & <a href="https://evil.test">click</a>',
+            farm_timezone="Asia/Kolkata",
+            digest_local_date=date(2026, 7, 15),
+            delivery_kind="scheduled",
+            web_base_url="https://app.loamgrid.example",
+            advisories=[
+                DigestAdvisorySummary(
+                    title='<img src=x onerror=alert(1)> Advisory',
+                    severity="high",
+                    epistemic_badge="MEASURED",
+                    parcel_name='Block <b onclick="evil()">A</b>',
+                    summary='Summary <script>alert(2)</script>',
+                    evidence_citation="rule=phi_active_guard",
+                )
+            ],
+            tasks=[
+                DigestTaskSummary(
+                    title='<a href="https://evil.test">click</a> Inspect pump',
+                    priority="high",
+                    status="todo",
+                    due_date=date(2026, 7, 15),
+                    parcel_name="North",
+                    is_overdue=False,
+                )
+            ],
+        )
+    )
+    html_body = msg.html_body or ""
+    assert "<script>" not in html_body
+    assert "https://evil.test\">click</a>" not in html_body
+    assert 'href="https://evil.test"' not in html_body
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_body
+    assert "&lt;a href=&quot;https://evil.test&quot;&gt;click&lt;/a&gt;" in html_body
+
+    with pytest.raises(ValueError, match="http:// or https://"):
+        render_farm_digest_email(
+            DigestEmailContext(
+                to_email="safe@example.org",
+                display_name="Safe",
+                farm_name="Safe Farm",
+                farm_timezone="UTC",
+                digest_local_date=date(2026, 7, 15),
+                delivery_kind="scheduled",
+                web_base_url="javascript:alert(1)",
+            )
+        )
+
+
+def test_digest_late_cron_catchup_transient_failure_retry_and_burst_cap(
+    digest_db: tuple[sessionmaker[Session], Settings],
+) -> None:
+    session_factory, settings = digest_db
+
+    with session_factory() as db:
+        users: list[User] = []
+        farms: list[Farm] = []
+        for idx in range(3):
+            u = User(
+                email=f"catchup-{idx}@example.org",
+                password_hash=hash_password("CatchupPass2026!"),
+                display_name=f"Catchup {idx}",
+                is_active=True,
+                email_verified_at=datetime.now(UTC),
+            )
+            db.add(u)
+            db.flush()
+            f = Farm(
+                name=f"Catchup Farm {idx}",
+                country_code="IN",
+                timezone="Asia/Kolkata",
+                owner_user_id=u.id,
+            )
+            db.add(f)
+            db.flush()
+            db.add(
+                FarmMembership(
+                    farm_id=f.id,
+                    user_id=u.id,
+                    role=FarmRole.ADMIN,
+                    status=MembershipStatus.ACTIVE,
+                )
+            )
+            db.add(
+                NotificationPreference(
+                    user_id=u.id,
+                    farm_id=f.id,
+                    digest_frequency=DigestFrequency.DAILY,
+                    digest_hour_local=7,
+                    digest_weekday=0,
+                    send_when_empty=True,
+                )
+            )
+            users.append(u)
+            farms.append(f)
+        db.commit()
+
+    # 1. Late cron at 08:05 IST (02:35 UTC on today's IST date) catches up 07:00 preferences,
+    #    bounded by max_enqueued=2
+    from zoneinfo import ZoneInfo
+
+    ist_today = datetime.now(UTC).astimezone(ZoneInfo("Asia/Kolkata")).date()
+    late_ist_0805 = datetime(
+        ist_today.year, ist_today.month, ist_today.day, 8, 5, tzinfo=ZoneInfo("Asia/Kolkata")
+    ).astimezone(UTC)
+    with session_factory() as db:
+        enqueued_1 = enqueue_due_scheduled_digests(db, now_utc=late_ist_0805, max_enqueued=2)
+        db.commit()
+        assert enqueued_1 == 2
+
+    # 2. Simulate transient EmailAdapter error on first send attempt -> must NOT block slot as 'sent'
+    class _FlakyEmailAdapter(EmailAdapter):
+        def __init__(self) -> None:
+            self.fail_first = True
+            self.sent: list[EmailMessage] = []
+
+        def send(self, message: EmailMessage) -> str:
+            if self.fail_first:
+                self.fail_first = False
+                raise OSError("Transient SMTP timeout")
+            self.sent.append(message)
+            return f"<ok-{len(self.sent)}@loamgrid.test>"
+
+    flaky = _FlakyEmailAdapter()
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(
+            settings=settings,
+            storage_adapter=MagicMock(),
+            session_factory=session_factory,
+            email_adapter=flaky,
+        ),
+    )
+
+    # First job fails transiently and schedules retry; second job succeeds
+    assert runner.drain(max_jobs=2) == 2
+    assert len(flaky.sent) == 1
+
+    # Make the retried job immediately available and drain -> succeeds and sends 2nd email!
+    with session_factory() as db:
+        retried = db.execute(select(Job).where(Job.stage_label == "retry_scheduled")).scalar_one()
+        retried.available_at = datetime.now(UTC) - timedelta(seconds=5)
+        db.commit()
+
+    assert runner.drain(max_jobs=2) == 1
+    assert len(flaky.sent) == 2
+
+    # 3. Remaining 3rd preference is picked up on next drain pass; already-'sent' 2 are skipped
+    with session_factory() as db:
+        enqueued_2 = enqueue_due_scheduled_digests(db, now_utc=late_ist_0805, max_enqueued=2)
+        db.commit()
+        assert enqueued_2 == 1
+
+    assert runner.drain(max_jobs=5) == 1
+    assert len(flaky.sent) == 3
+
+    # Calling enqueue again later the same local day sends 0 more jobs
+    with session_factory() as db:
+        assert enqueue_due_scheduled_digests(db, now_utc=late_ist_0805, max_enqueued=25) == 0

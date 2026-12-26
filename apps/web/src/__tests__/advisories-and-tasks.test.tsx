@@ -420,4 +420,63 @@ describe("Phase 14 Advisories, Field Tasks & Digest Preferences", () => {
       screen.queryByText(/No open advisories or upcoming field tasks right now/i),
     ).not.toBeInTheDocument();
   });
+
+  it("FarmActionInboxSummary renders exact non-snoozed open badge counts and AdvisoryCard wraps long tokens safely on mobile", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, "GET").mockImplementation(async (path: string) => {
+      if (path === "/api/v1/farms/{farm_id}/advisories") {
+        return {
+          data: {
+            farm_id: FARM_ID,
+            items: [SAMPLE_ADVISORY],
+            total: 1,
+            limit: 3,
+            offset: 0,
+            open_high: 1,
+            open_moderate: 0,
+            open_info: 0,
+            open_total: 1,
+          },
+          response: new Response(null, { status: 200 }),
+        } as never;
+      }
+      return {
+        data: {
+          farm_id: FARM_ID,
+          items: [],
+          total: 0,
+          limit: 5,
+          offset: 0,
+          todo_count: 0,
+          in_progress_count: 0,
+          done_count: 0,
+          overdue_count: 0,
+        },
+        response: new Response(null, { status: 200 }),
+      } as never;
+    });
+
+    renderWithIntl(
+      <div>
+        <FarmActionInboxSummary farmId={FARM_ID} />
+        <AdvisoryCard
+          advisory={{
+            ...SAMPLE_ADVISORY,
+            title: "LongUnbrokenTokenTitle_S2A_MSIL2A_20260711T053211_N0511_R105_T43QCG",
+          }}
+          canWriteOperations={true}
+        />
+      </div>,
+    );
+
+    expect(await screen.findByText(/1 High · 0 Moderate/i)).toBeInTheDocument();
+    const heading = screen.getByRole("heading", {
+      name: /LongUnbrokenTokenTitle_S2A_MSIL2A/i,
+    });
+    expect(heading.className).toContain("break-words");
+
+    await user.click(screen.getByRole("button", { name: /Inspect Evidence & Thresholds/i }));
+    const evidenceHeading = await screen.findByText("Triggering Thresholds");
+    expect(evidenceHeading).toBeInTheDocument();
+  });
 });

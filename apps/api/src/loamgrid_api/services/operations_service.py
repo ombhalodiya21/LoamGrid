@@ -39,8 +39,10 @@ from loamgrid_api.services.weather_service import (
     _resolve_target_season,
     recompute_parcel_season_water_balance,
 )
+from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm
+from loamgrid_core.models.infra import JobStatus
 from loamgrid_core.models.operations import (
     ApplicationLog,
     CostCategory,
@@ -848,6 +850,7 @@ def create_application_log(
     farm: Farm,
     actor: User,
     payload: CreateApplicationLogRequest,
+    dispatcher: JobDispatcher | None = None,
     request_id: str | None = None,
     ip_address: str | None = None,
 ) -> ApplicationLogResponse:
@@ -1095,8 +1098,46 @@ def create_application_log(
             "auto_cost_entry_id": str(auto_cost_entry_id) if auto_cost_entry_id else None,
         },
     )
+    should_eval_advisories = safety.earliest_safe_harvest_date is not None
+    eval_parcel_id: str | None = str(parcel.id)
+    if (
+        lot is not None
+        and lot.quantity_initial > Decimal("0")
+        and (lot.quantity_remaining / lot.quantity_initial) <= Decimal("0.15")
+    ):
+        should_eval_advisories = True
+        eval_parcel_id = None
+
     db.commit()
     db.refresh(app_log)
+
+    if should_eval_advisories:
+        try:
+            job_dispatcher = dispatcher or JobDispatcher()
+            eval_job, existed = job_dispatcher.enqueue_unique(
+                db,
+                job_type="advisories.evaluate_farm",
+                dedupe_key=f"advisories:{parcel.farm_id}:eval",
+                payload={"farm_id": str(parcel.farm_id), "parcel_id": eval_parcel_id},
+                farm_id=parcel.farm_id,
+                resource_type="parcel" if eval_parcel_id is not None else "farm",
+                resource_id=parcel.id if eval_parcel_id is not None else parcel.farm_id,
+                triggered_by_user_id=actor.id,
+                stage_label="queued",
+            )
+            if (
+                existed
+                and eval_parcel_id is None
+                and eval_job.status == JobStatus.QUEUED
+                and eval_job.payload.get("parcel_id") is not None
+            ):
+                eval_job.payload = {"farm_id": str(parcel.farm_id), "parcel_id": None}
+                eval_job.resource_type = "farm"
+                eval_job.resource_id = parcel.farm_id
+            db.commit()
+            job_dispatcher.dispatch_after_commit(eval_job)
+        except Exception:  # noqa: BLE001
+            db.rollback()
 
     schema = _to_application_schema(
         app_log,

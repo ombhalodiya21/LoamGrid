@@ -19,6 +19,7 @@ from sqlalchemy.sql.elements import TextClause
 
 from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.config import Settings
+from loamgrid_core.models.advisories import Advisory, FieldTask
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
 from loamgrid_core.models.farms import Farm, FarmMembership, FarmQuota
 from loamgrid_core.models.infra import (
@@ -30,6 +31,8 @@ from loamgrid_core.models.infra import (
 )
 from loamgrid_core.models.operations import ApplicationLog, InputCatalogItem, InventoryLot
 from loamgrid_core.models.parcels import CropPreset, Parcel, ParcelStatus, Season, SeasonStatus
+from loamgrid_core.models.satellite import IndexSummary, SatelliteScene
+from loamgrid_core.models.telemetry import Device, SensorReading
 from loamgrid_core.models.weather import (
     WaterBalance,
     WaterBalanceStatus,
@@ -38,6 +41,7 @@ from loamgrid_core.models.weather import (
     WeatherRecord,
 )
 from loamgrid_core.security import hash_password
+from loamgrid_worker.handlers.advisories_eval import handle_advisories_evaluate_farm
 from loamgrid_worker.handlers.weather_sync import handle_enrichment_weather_sync
 from loamgrid_worker.runner import JobRunner, WorkerContext
 
@@ -118,6 +122,12 @@ def weather_worker_db() -> Generator[tuple[sessionmaker[Session], Settings], Non
         InputCatalogItem.__table__,
         InventoryLot.__table__,
         ApplicationLog.__table__,
+        SatelliteScene.__table__,
+        IndexSummary.__table__,
+        Device.__table__,
+        SensorReading.__table__,
+        Advisory.__table__,
+        FieldTask.__table__,
     ):
         table.create(engine)
 
@@ -328,10 +338,11 @@ def test_weather_sync_full_open_meteo_forecast_archive_water_balance_and_prune(
         handlers={
             "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
                 j, c, open_meteo_transport=om_transport
-            )
+            ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
-    assert runner.drain(max_jobs=5) == 1
+    assert runner.drain(max_jobs=5) == 2
 
     with session_factory() as db:
         done_job = db.get(Job, job_id)
@@ -458,10 +469,11 @@ def test_weather_sync_nasa_power_fallback_sanitizes_minus_999_sentinel(
                 c,
                 open_meteo_transport=httpx.MockTransport(_om_handler),
                 nasa_power_transport=httpx.MockTransport(_nasa_handler),
-            )
+            ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
-    assert runner.drain(max_jobs=5) == 1
+    assert runner.drain(max_jobs=5) == 2
 
     with session_factory() as db:
         done_job = db.get(Job, job_id)
@@ -554,10 +566,11 @@ def test_weather_sync_without_sowing_date_succeeds_with_missing_inputs(
         handlers={
             "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
                 j, c, open_meteo_transport=om_transport
-            )
+            ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
-    assert runner.drain(max_jobs=5) == 1
+    assert runner.drain(max_jobs=5) == 2
 
     with session_factory() as db:
         done_job = db.get(Job, job_id)
@@ -651,10 +664,11 @@ def test_weather_sync_era5_4day_trailing_null_lag_overlap_with_forecast_past_day
         handlers={
             "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
                 j, c, open_meteo_transport=httpx.MockTransport(_om_handler)
-            )
+            ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
-    assert runner.drain(max_jobs=5) == 1
+    assert runner.drain(max_jobs=5) == 2
 
     with session_factory() as db:
         done_job = db.get(Job, job_id)
@@ -922,10 +936,11 @@ def test_weather_sync_preserves_logged_parcel_irrigation_mm(
         handlers={
             "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
                 j, c, open_meteo_transport=om_transport
-            )
+            ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
         },
     )
-    assert runner.drain(max_jobs=5) == 1
+    assert runner.drain(max_jobs=5) == 2
 
     with session_factory() as db:
         done_job = db.get(Job, job_id)
@@ -953,7 +968,7 @@ def test_weather_sync_preserves_logged_parcel_irrigation_mm(
         db.commit()
         job2_id = job2.id
 
-    assert runner.drain(max_jobs=5) == 1
+    assert runner.drain(max_jobs=5) == 2
     with session_factory() as db:
         done_job2 = db.get(Job, job2_id)
         assert done_job2 is not None and done_job2.status == JobStatus.SUCCEEDED

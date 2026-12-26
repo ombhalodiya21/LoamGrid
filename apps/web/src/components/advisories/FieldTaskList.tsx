@@ -254,12 +254,12 @@ export function FieldTaskList({
           <span>{t("sectionTitle")}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <select
             aria-label={t("filterStatusLabel")}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+            className="h-9 min-w-0 max-w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
           >
             <option value="all">{t("allStatuses")}</option>
             <option value="todo">{t("statusOpenOnly")}</option>
@@ -273,7 +273,7 @@ export function FieldTaskList({
               aria-label={t("filterParcelLabel")}
               value={parcelFilter}
               onChange={(e) => setParcelFilter(e.target.value)}
-              className="h-9 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+              className="h-9 min-w-0 max-w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
             >
               <option value="">{t("allParcels")}</option>
               {parcels.map((p) => (
@@ -288,7 +288,7 @@ export function FieldTaskList({
             aria-label={t("filterAssigneeLabel")}
             value={assigneeFilter}
             onChange={(e) => setAssigneeFilter(e.target.value)}
-            className="h-9 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+            className="h-9 min-w-0 max-w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
           >
             <option value="">{t("allAssignees")}</option>
             {members.map((m) => (
@@ -365,28 +365,28 @@ export function FieldTaskList({
                     ) : null}
                   </div>
 
-                  <div className="font-display text-sm font-semibold text-(--lg-ink-primary)">
+                  <div className="font-display break-words text-sm font-semibold text-(--lg-ink-primary)">
                     {task.title}
                   </div>
 
                   {task.description ? (
-                    <p className="leading-relaxed text-(--lg-ink-secondary)">{task.description}</p>
+                    <p className="break-words leading-relaxed text-(--lg-ink-secondary)">{task.description}</p>
                   ) : null}
 
-                  <div className="tabular-data flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-[11px] text-(--lg-ink-muted)">
-                    {task.parcel_name ? <span>{task.parcel_name}</span> : null}
+                  <div className="tabular-data flex min-w-0 flex-wrap gap-x-3 gap-y-1 pt-0.5 text-[11px] text-(--lg-ink-muted)">
+                    {task.parcel_name ? <span className="min-w-0 break-words">{task.parcel_name}</span> : null}
                     {task.due_date ? (
                       <span>
                         {t("dueDatePrefix")}: {task.due_date}
                       </span>
                     ) : null}
                     {task.assignee_display_name ? (
-                      <span>
+                      <span className="min-w-0 break-words">
                         {t("assigneePrefix")}: {task.assignee_display_name}
                       </span>
                     ) : null}
                     {task.advisory_title ? (
-                      <span className="text-(--lg-pine)">
+                      <span className="min-w-0 break-words text-(--lg-pine)">
                         {t("linkedAdvisoryPrefix")}: {task.advisory_title}
                       </span>
                     ) : null}

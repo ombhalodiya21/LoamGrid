@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
+from loamgrid_core.adapters.jobs import create_job_dispatcher
 from loamgrid_core.models.farms import FarmQuota
 from loamgrid_core.models.infra import Job
 from loamgrid_core.models.parcels import Parcel
@@ -709,6 +710,21 @@ def handle_enrichment_satellite_discovery(
             existing_bytes_by_item[candidate.stac_item_id] = scene_bytes
             bytes_uploaded += scene_bytes
             scenes_ready += 1
+
+    dispatcher = create_job_dispatcher(ctx.settings)
+    with ctx.session_factory() as session:
+        eval_job, _existed = dispatcher.enqueue_unique(
+            session,
+            job_type="advisories.evaluate_farm",
+            dedupe_key=f"advisories:{farm_id}:eval",
+            payload={"farm_id": str(farm_id), "parcel_id": str(parcel_uuid)},
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_uuid,
+            stage_label="queued",
+        )
+        session.commit()
+    dispatcher.dispatch_after_commit(eval_job)
 
     return {
         "pipeline_phase": "phase_10_satellite_discovery",

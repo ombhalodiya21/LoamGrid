@@ -433,10 +433,24 @@ class JobRunner:
                 commit=True,
             )
 
-    def enqueue_due_digests(self, *, now: datetime | None = None) -> int:
-        """Enqueue scheduled operational email digests due at the current farm local hour."""
+    def enqueue_due_digests(
+        self,
+        *,
+        now: datetime | None = None,
+        max_enqueued: int | None = None,
+    ) -> int:
+        """Enqueue scheduled operational email digests due at or past farm local hour."""
+        cap = (
+            max_enqueued
+            if max_enqueued is not None
+            else self.context.settings.DIGEST_MAX_PER_DRAIN
+        )
         with self.session_factory() as session:
-            count = enqueue_due_scheduled_digests(session, now_utc=now)
+            count = enqueue_due_scheduled_digests(
+                session,
+                now_utc=now,
+                max_enqueued=cap,
+            )
             session.commit()
             return count
 
