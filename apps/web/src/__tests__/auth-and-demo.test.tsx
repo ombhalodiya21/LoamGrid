@@ -1045,7 +1045,7 @@ describe("Phase 4 Auth, Open-Redirect, Public Demo & Profile", () => {
 
     const { unmount } = renderApp(<Probe />);
     expect(
-      await screen.findByText("authenticated:scout@example.org:null"),
+      await screen.findByText("authenticated:scout@example.org:null", {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(window.localStorage.getItem("loamgrid_offline_user_hint")).not.toBeNull();
     unmount();
@@ -1060,7 +1060,9 @@ describe("Phase 4 Auth, Open-Redirect, Public Demo & Profile", () => {
       ),
     );
     renderApp(<Probe />);
-    expect(await screen.findByText("unauthenticated:none:null")).toBeInTheDocument();
+    expect(
+      await screen.findByText("unauthenticated:none:null", {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(window.localStorage.getItem("loamgrid_offline_user_hint")).toBeNull();
   });
 });

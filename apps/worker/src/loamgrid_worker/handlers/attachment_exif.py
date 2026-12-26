@@ -262,18 +262,23 @@ def handle_attachment_sanitize_exif(job: Job, context: WorkerContext) -> dict[st
 
     try:
         with context.session_factory() as session:
-            att = session.get(Attachment, attachment_id)
+            att_stmt = select(Attachment).where(Attachment.id == attachment_id)
+            bind = session.get_bind()
+            if bind is not None and bind.dialect.name == "postgresql":
+                att_stmt = att_stmt.with_for_update()
+            att = session.execute(att_stmt).scalar_one_or_none()
             event_row = session.get(FieldEvent, att.field_event_id) if att is not None else None
             farm = session.get(Farm, att.farm_id) if att is not None else None
             if (
                 att is None
                 or att.archived_at is not None
+                or att.status == AttachmentStatus.REJECTED
                 or event_row is None
                 or event_row.archived_at is not None
                 or farm is None
                 or farm.archived_at is not None
             ):
-                if att is not None and att.archived_at is None:
+                if att is not None and att.archived_at is None and att.status != AttachmentStatus.REJECTED:
                     att.status = AttachmentStatus.REJECTED
                     att.rejection_reason = "resource_archived_during_sanitization"
                     att.staging_object_key = None
@@ -296,6 +301,11 @@ def handle_attachment_sanitize_exif(job: Job, context: WorkerContext) -> dict[st
             att.staging_object_key = None
             att.rejection_reason = None
             session.commit()
+    except PermanentJobError:
+        _best_effort_delete(context, clean_key)
+        _best_effort_delete(context, thumb_key)
+        _best_effort_delete(context, staging_key)
+        raise
     except Exception:
         _best_effort_delete(context, clean_key)
         _best_effort_delete(context, thumb_key)

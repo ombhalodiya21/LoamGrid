@@ -995,7 +995,47 @@ def presign_attachment_upload(
         exif_stripped=False,
         uploaded_by_user_id=actor.id,
     )
-    db.add(att)
+    try:
+        with db.begin_nested():
+            db.add(att)
+            db.flush()
+    except IntegrityError as exc:
+        if payload.client_attachment_id is not None:
+            raced = db.execute(
+                select(Attachment).where(
+                    Attachment.farm_id == farm.id,
+                    Attachment.client_attachment_id == payload.client_attachment_id,
+                )
+            ).scalar_one_or_none()
+            if (
+                raced is not None
+                and raced.field_event_id == event_row.id
+                and raced.archived_at is None
+                and raced.status == AttachmentStatus.PENDING_UPLOAD
+                and raced.staging_object_key
+            ):
+                ttl = settings.ATTACHMENT_PRESIGN_PUT_TTL_SECONDS
+                put_url = storage.presign_put(
+                    raced.staging_object_key,
+                    content_type=raced.declared_mime_type,
+                    max_bytes=settings.ATTACHMENT_MAX_BYTES,
+                    expires_in=ttl,
+                )
+                return PresignAttachmentResponse(
+                    attachment_id=raced.id,
+                    field_event_id=event_row.id,
+                    status=raced.status,
+                    upload_url=put_url,
+                    required_headers={"Content-Type": raced.declared_mime_type},
+                    expires_in_seconds=ttl,
+                    idempotent_replay=True,
+                )
+        raise AppError(
+            status_code=409,
+            code="duplicate_or_state_conflict",
+            message="client_attachment_id already exists on another event or finalized attachment.",
+        ) from exc
+
     record_audit_event(
         db,
         action="attachment.presign",
@@ -1088,6 +1128,32 @@ def finalize_attachment_upload(
             ),
             details={"reason": "payload_size_out_of_bounds"},
         )
+
+    try:
+        QuotaService.assert_storage_quota(
+            db,
+            farm.id,
+            float(actual_bytes) / (1024.0 * 1024.0),
+        )
+    except AppError as exc:
+        if exc.code == "quota_exceeded":
+            _delete_attachment_blobs(storage, locked)
+            locked.status = AttachmentStatus.REJECTED
+            locked.rejection_reason = "storage_quota_exceeded"
+            locked.staging_object_key = None
+            record_audit_event(
+                db,
+                action="attachment.rejected_quota_exceeded",
+                resource_type="attachment",
+                actor_user_id=actor.id,
+                farm_id=farm.id,
+                resource_id=str(locked.id),
+                request_id=request_id,
+                ip_address=ip_address,
+                detail={"actual_byte_size": actual_bytes},
+            )
+            db.commit()
+        raise
 
     header_bytes = storage.get_byte_range(staging_key, num_bytes=32)
     sniffed_mime = sniff_image_mime_type(header_bytes)

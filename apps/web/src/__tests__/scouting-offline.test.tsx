@@ -14,12 +14,15 @@ import {
 } from "@/lib/api/client";
 import {
   clearUserOfflineData,
+  enqueuePendingAttachment,
+  listPendingAttachmentsForEvent,
   listPendingOps,
   listSyncConflicts,
 } from "@/lib/pwa/offline-db";
 import { useOfflineScouting } from "@/lib/pwa/use-offline-scouting";
 import { GpsAccuracyBadge } from "@/components/scouting/GpsAccuracyBadge";
 import { QuickScoutingForm } from "@/components/scouting/QuickScoutingForm";
+import { ScoutingTimelineList } from "@/components/scouting/ScoutingTimelineList";
 import { SyncConflictDialog } from "@/components/scouting/SyncConflictDialog";
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -416,5 +419,285 @@ describe("Phase 12 Offline-First Scouting PWA", () => {
       screen.getByText(/Read-only role \(researcher\)/i),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save field note" })).not.toBeInTheDocument();
+  });
+
+  it("non-blocking FIFO lane: marks 422 event_point_outside_parcel as needs_attention and still syncs Event #2 cleanly", async () => {
+    setNavigatorOnline(false);
+
+    const getSpy = vi.spyOn(apiClient, "GET").mockResolvedValue({
+      data: {
+        data: { parcel_id: PARCEL_ID, items: [], total: 0, limit: 100, offset: 0 },
+        provenance: {} as never,
+      },
+      response: new Response(null, { status: 200 }),
+    } as never);
+
+    const { result } = renderHook(() =>
+      useOfflineScouting({
+        userId: USER_A,
+        farmId: FARM_ID,
+        parcelId: PARCEL_ID,
+      }),
+    );
+
+    await waitFor(() => expect(result.current.isOnline).toBe(false));
+
+    let clientEvent1: string | null = null;
+    let clientEvent2: string | null = null;
+
+    await act(async () => {
+      clientEvent1 = await result.current.createEventOfflineFirst(
+        {
+          parcelId: PARCEL_ID,
+          farmId: FARM_ID,
+          category: "scouting",
+          severity: "moderate",
+          title: "Drifted GPS Event #1",
+          longitude: 71.0,
+          latitude: 23.0,
+          location_source: "gps_live",
+          observed_at: "2026-12-25T10:00:00Z",
+        },
+        [],
+      );
+      clientEvent2 = await result.current.createEventOfflineFirst(
+        {
+          parcelId: PARCEL_ID,
+          farmId: FARM_ID,
+          category: "water_irrigation",
+          severity: "info",
+          title: "Valid Field Event #2",
+          longitude: 70.805,
+          latitude: 22.305,
+          location_source: "gps_live",
+          observed_at: "2026-12-25T10:05:00Z",
+        },
+        [],
+      );
+    });
+
+    expect(result.current.pendingCount).toBe(2);
+
+    const syncedEvent2 = makeServerEvent({
+      id: "88888888-8888-4888-8888-888888888888",
+      client_event_id: clientEvent2!,
+      title: "Valid Field Event #2",
+      category: "water_irrigation",
+      severity: "info",
+    });
+
+    const postSpy = vi.spyOn(apiClient, "POST").mockImplementation(async (_path, init) => {
+      const body = (init as { body?: { client_event_id?: string } } | undefined)?.body;
+      if (body?.client_event_id === clientEvent1) {
+        return {
+          error: {
+            error: {
+              code: "invalid_input",
+              message: "Field event coordinates must be inside or within 50 m of the parcel boundary.",
+              request_id: "req-422-1",
+              details: { reason: "event_point_outside_parcel", max_distance_m: 50 },
+            },
+          },
+          response: new Response(null, { status: 422 }),
+        } as never;
+      }
+      return {
+        data: {
+          data: { event: syncedEvent2, idempotent_replay: false },
+          provenance: {} as never,
+        },
+        response: new Response(null, { status: 201 }),
+      } as never;
+    });
+
+    getSpy.mockResolvedValue({
+      data: {
+        data: { parcel_id: PARCEL_ID, items: [syncedEvent2], total: 1, limit: 100, offset: 0 },
+        provenance: {} as never,
+      },
+      response: new Response(null, { status: 200 }),
+    } as never);
+
+    setNavigatorOnline(true);
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    await waitFor(() => expect(result.current.syncedEvents).toHaveLength(1));
+    expect(postSpy).toHaveBeenCalledTimes(2);
+    expect(result.current.syncedEvents[0]?.title).toBe("Valid Field Event #2");
+    expect(result.current.needsAttentionCount).toBe(1);
+
+    const remainingOps = await listPendingOps(USER_A, PARCEL_ID);
+    expect(remainingOps).toHaveLength(1);
+    expect(remainingOps[0]?.status).toBe("needs_attention");
+    expect(remainingOps[0]?.last_error).toContain("within 50 m");
+
+    // Verify ScoutingTimelineList surfaces "Needs attention" with "Edit & retry" and "Discard"
+    renderIntl(
+      <ScoutingTimelineList
+        items={result.current.mergedEvents}
+        provenance={null}
+        canWriteOperations
+        onEditEvent={async () => {}}
+        onRetryPendingCreate={result.current.retryPendingCreate}
+        onArchiveSynced={async () => true}
+        onDiscardPending={result.current.deletePendingCreate}
+        onGetCleanUrl={async () => null}
+      />,
+    );
+    expect(screen.getByText("Needs attention")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit & retry" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeInTheDocument();
+  });
+
+  it("revokes every ObjectURL on photo preview unmount, cascade-deletes orphan attachments on discard, enforces 50 MB cap, and survives missing indexedDB", async () => {
+    // 1. ObjectURL leak guard in QuickScoutingForm + ScoutingTimelineList
+    let nextUrlIdx = 0;
+    const createdUrls: string[] = [];
+    const revokedUrls: string[] = [];
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+
+    URL.createObjectURL = vi.fn(() => {
+      nextUrlIdx += 1;
+      const u = `blob:http://localhost/test-${nextUrlIdx}`;
+      createdUrls.push(u);
+      return u;
+    });
+    URL.revokeObjectURL = vi.fn((u: string) => {
+      revokedUrls.push(u);
+    });
+
+    try {
+      const user = userEvent.setup();
+      const { unmount: unmountForm } = renderIntl(
+        <QuickScoutingForm
+          parcel={SAMPLE_PARCEL}
+          canWriteOperations
+          userRole="agronomist"
+          onSubmit={async () => {}}
+        />,
+      );
+
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      const sampleFile = new File([new Uint8Array([0xff, 0xd8, 0xff])], "preview.jpg", {
+        type: "image/jpeg",
+      });
+      await user.upload(fileInput, sampleFile);
+      expect(createdUrls).toHaveLength(1);
+      unmountForm();
+      expect(revokedUrls).toContain(createdUrls[0]);
+
+      // 2. Cascade delete of pending_attachments when pending create op is discarded
+      setNavigatorOnline(false);
+      const { result } = renderHook(() =>
+        useOfflineScouting({
+          userId: USER_A,
+          farmId: FARM_ID,
+          parcelId: PARCEL_ID,
+        }),
+      );
+      await waitFor(() => expect(result.current.isOnline).toBe(false));
+
+      let cid: string | null = null;
+      await act(async () => {
+        cid = await result.current.createEventOfflineFirst(
+          {
+            parcelId: PARCEL_ID,
+            farmId: FARM_ID,
+            category: "scouting",
+            severity: "info",
+            title: "Orphan check event",
+            longitude: 70.805,
+            latitude: 22.305,
+            location_source: "gps_live",
+            observed_at: "2026-12-25T10:00:00Z",
+          },
+          [sampleFile],
+        );
+      });
+      expect((await listPendingAttachmentsForEvent(USER_A, cid!)).length).toBe(1);
+
+      const timelineRender = renderIntl(
+        <ScoutingTimelineList
+          items={result.current.mergedEvents}
+          provenance={null}
+          canWriteOperations
+          onEditEvent={async () => {}}
+          onArchiveSynced={async () => true}
+          onDiscardPending={result.current.deletePendingCreate}
+          onGetCleanUrl={async () => null}
+        />,
+      );
+      expect(createdUrls.length).toBeGreaterThanOrEqual(2);
+      timelineRender.unmount();
+      expect(revokedUrls).toContain(createdUrls[1]);
+
+      const pendingOp = (await listPendingOps(USER_A, PARCEL_ID))[0]!;
+      if (pendingOp.kind === "create") {
+        await act(async () => {
+          await result.current.deletePendingCreate(pendingOp);
+        });
+      }
+      expect(await listPendingOps(USER_A, PARCEL_ID)).toHaveLength(0);
+      expect(await listPendingAttachmentsForEvent(USER_A, cid!)).toHaveLength(0);
+
+      // 3. 50 MB pending offline blob cap
+      await enqueuePendingAttachment({
+        attachment_op_id: "att:existing-49mb",
+        user_id: USER_A,
+        farm_id: FARM_ID,
+        parcel_id: PARCEL_ID,
+        client_event_id: "ev-existing",
+        client_attachment_id: "att-existing",
+        filename: "large.jpg",
+        mime_type: "image/jpeg",
+        byte_size: 49 * 1024 * 1024,
+        blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }),
+        created_at: "2026-12-25T09:00:00Z",
+      });
+      await expect(
+        enqueuePendingAttachment({
+          attachment_op_id: "att:overflow-2mb",
+          user_id: USER_A,
+          farm_id: FARM_ID,
+          parcel_id: PARCEL_ID,
+          client_event_id: "ev-overflow",
+          client_attachment_id: "att-overflow",
+          filename: "overflow.jpg",
+          mime_type: "image/jpeg",
+          byte_size: 2 * 1024 * 1024,
+          blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }),
+          created_at: "2026-12-25T09:01:00Z",
+        }),
+      ).rejects.toThrow(/50 MB/);
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
+
+    // 4. Private-mode guard when indexedDB is missing
+    const origIdb = globalThis.indexedDB;
+    Object.defineProperty(globalThis, "indexedDB", {
+      configurable: true,
+      value: undefined,
+    });
+    try {
+      const { result: privateHook } = renderHook(() =>
+        useOfflineScouting({
+          userId: USER_A,
+          farmId: FARM_ID,
+          parcelId: PARCEL_ID,
+        }),
+      );
+      await waitFor(() => expect(privateHook.current.offlineStorageAvailable).toBe(false));
+      expect(privateHook.current.pendingCount).toBe(0);
+    } finally {
+      Object.defineProperty(globalThis, "indexedDB", {
+        configurable: true,
+        value: origIdb,
+      });
+    }
   });
 });

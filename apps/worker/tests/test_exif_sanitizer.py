@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from geoalchemy2 import Geometry, WKTElement
-from PIL import ExifTags, Image
+from PIL import ExifTags, Image, PngImagePlugin
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB, UUID
 from sqlalchemy.ext.compiler import compiles
@@ -565,3 +565,136 @@ def test_staging_orphan_scrubber_cleans_abandoned_blobs_older_than_24h(
         assert old_att.staging_object_key is None
         assert fresh_att.status == AttachmentStatus.PENDING_UPLOAD
         assert fresh_att.staging_object_key == fresh_staging_key
+
+
+def test_sanitize_cmyk_jpeg_png_chunks_webp_exif_and_animated_webp() -> None:
+    # (b) CMYK JPEG with EXIF
+    cmyk_img = Image.new("CMYK", (64, 48), color=(0, 128, 255, 10))
+    cmyk_exif = Image.Exif()
+    cmyk_exif[ExifTags.Base.Make] = "Sony"
+    cmyk_buf = io.BytesIO()
+    cmyk_img.save(cmyk_buf, format="JPEG", exif=cmyk_exif.tobytes())
+
+    cmyk_bundle = sanitize_image_bytes(cmyk_buf.getvalue())
+    assert cmyk_bundle.verified_mime_type == "image/jpeg"
+    assert b"Sony" not in cmyk_bundle.clean_bytes
+    with Image.open(io.BytesIO(cmyk_bundle.clean_bytes)) as out_cmyk:
+        assert out_cmyk.mode == "RGB"
+        assert len(out_cmyk.getexif()) == 0
+
+    # (c) PNG with custom tEXt + iTXt GPS/Author chunks
+    png_img = Image.new("RGBA", (60, 40), color=(21, 87, 52, 220))
+    png_info = PngImagePlugin.PngInfo()
+    png_info.add_text("Author", "FieldCameraSecret")
+    png_info.add_itxt("GPSLocation", "22.3050N 70.8050E")
+    png_buf = io.BytesIO()
+    png_img.save(png_buf, format="PNG", pnginfo=png_info)
+    assert b"FieldCameraSecret" in png_buf.getvalue()
+    assert b"22.3050N" in png_buf.getvalue()
+
+    png_bundle = sanitize_image_bytes(png_buf.getvalue())
+    assert png_bundle.verified_mime_type == "image/png"
+    assert b"FieldCameraSecret" not in png_bundle.clean_bytes
+    assert b"22.3050N" not in png_bundle.clean_bytes
+    with Image.open(io.BytesIO(png_bundle.clean_bytes)) as out_png:
+        assert out_png.mode == "RGBA"
+        assert not getattr(out_png, "text", {})
+        assert len(out_png.getexif()) == 0
+
+    # (d) WebP containing EXIF chunk
+    webp_img = Image.new("RGB", (50, 50), color=(79, 157, 84))
+    webp_exif = Image.Exif()
+    webp_exif[ExifTags.Base.Model] = "PixelFieldPro"
+    webp_buf = io.BytesIO()
+    webp_img.save(webp_buf, format="WEBP", exif=webp_exif.tobytes())
+    assert b"PixelFieldPro" in webp_buf.getvalue()
+
+    webp_bundle = sanitize_image_bytes(webp_buf.getvalue())
+    assert webp_bundle.verified_mime_type == "image/webp"
+    assert b"PixelFieldPro" not in webp_bundle.clean_bytes
+    with Image.open(io.BytesIO(webp_bundle.clean_bytes)) as out_webp:
+        assert len(out_webp.getexif()) == 0
+        assert not out_webp.info.get("exif")
+        assert not out_webp.info.get("xmp")
+
+    # Reject animated multi-frame WebP cleanly
+    frame1 = Image.new("RGB", (32, 32), color=(255, 0, 0))
+    frame2 = Image.new("RGB", (32, 32), color=(0, 255, 0))
+    anim_buf = io.BytesIO()
+    frame1.save(anim_buf, format="WEBP", save_all=True, append_images=[frame2], duration=100)
+    with pytest.raises(ExifSanitizationError) as anim_exc:
+        sanitize_image_bytes(anim_buf.getvalue())
+    assert anim_exc.value.reason_code == "animated_images_not_supported"
+
+
+def test_worker_mid_run_archive_rolls_back_clean_and_thumbnail_s3_objects(
+    attachment_worker_db: tuple[sessionmaker[Session], Settings],
+    tmp_path: Path,
+) -> None:
+    session_factory, settings = attachment_worker_db
+
+    raw_bytes = _build_jpeg_with_gps_and_orientation(tmp_path / "midrun_gps.jpg")
+    staging_key = "staging/attachments/test/midrun.jpg"
+
+    farm_id, _parcel_id, _ev_id, att_id = _seed_event_and_attachment(
+        session_factory,
+        staging_key=staging_key,
+    )
+
+    class MidRunArchivingStorage(InMemoryAttachmentStorage):
+        def put_bytes(
+            self,
+            key: str,
+            data: bytes,
+            content_type: str = "application/octet-stream",
+            *,
+            last_modified: datetime | None = None,
+        ) -> str:
+            res = super().put_bytes(key, data, content_type, last_modified=last_modified)
+            # Simulate user archiving the attachment right after thumb upload, before DB commit
+            if key.endswith("thumb.webp"):
+                with session_factory() as db:
+                    row = db.get(Attachment, att_id)
+                    assert row is not None
+                    row.archived_at = datetime.now(UTC)
+                    db.commit()
+            return res
+
+    storage = MidRunArchivingStorage()
+    storage.put_bytes(staging_key, raw_bytes, content_type="image/jpeg")
+
+    with session_factory() as db:
+        job = Job(
+            job_type="attachment.sanitize_exif",
+            status=JobStatus.QUEUED,
+            farm_id=farm_id,
+            resource_type="attachment",
+            resource_id=att_id,
+            payload={"attachment_id": str(att_id)},
+            dedupe_key=f"attachment:{att_id}:exif",
+        )
+        db.add(job)
+        db.commit()
+        job_id = job.id
+
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(settings=settings, storage_adapter=storage),
+    )
+    assert runner.drain(max_jobs=5) == 1
+
+    # Clean, thumbnail, and staging objects must all be deleted on mid-run archive rollback
+    assert storage.list_objects(prefix="attachments/") == []
+    assert storage.head_object(staging_key) is None
+
+    with session_factory() as db:
+        att = db.get(Attachment, att_id)
+        assert att is not None
+        assert att.archived_at is not None
+        assert att.status != AttachmentStatus.READY
+        assert att.exif_stripped is False
+
+        finished_job = db.get(Job, job_id)
+        assert finished_job is not None
+        assert finished_job.status == JobStatus.FAILED
+        assert finished_job.error_code == "resource_archived"

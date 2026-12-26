@@ -21,17 +21,29 @@ const ALLOWED_TILE_HOSTS = new Set([
 ]);
 
 function isBypassedSecurityUrl(url) {
-  if (url.pathname.startsWith("/api/")) return true;
   if (
-    url.searchParams.has("X-Amz-Signature") ||
-    url.searchParams.has("X-Amz-Algorithm") ||
-    url.searchParams.has("X-Amz-Credential")
+    url.pathname.startsWith("/api/") ||
+    url.pathname === "/login" ||
+    url.pathname === "/signup" ||
+    url.pathname === "/verify-email" ||
+    url.pathname === "/forgot-password" ||
+    url.pathname === "/reset-password" ||
+    url.pathname.startsWith("/invitations")
   ) {
     return true;
   }
+  for (const key of url.searchParams.keys()) {
+    if (key.toLowerCase().startsWith("x-amz-")) {
+      return true;
+    }
+  }
   if (
     url.port === "8333" ||
-    url.hostname.endsWith(".r2.cloudflarestorage.com")
+    url.hostname.endsWith(".r2.cloudflarestorage.com") ||
+    url.hostname.includes(".s3.") ||
+    (url.origin !== self.location.origin &&
+      (url.pathname.includes("/staging/attachments/") ||
+        url.pathname.includes("/attachments/")))
   ) {
     return true;
   }
@@ -265,11 +277,18 @@ self.addEventListener("message", (event) => {
           try {
             const existing = await cache.match(parsed.href);
             if (!existing) {
-              const res = await fetch(parsed.href, { mode: "cors" }).catch(() =>
-                fetch(parsed.href, { mode: "no-cors" }),
-              );
-              if (res && (res.ok || res.type === "opaque")) {
-                await cache.put(parsed.href, res);
+              const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+              const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+              try {
+                const fetchOpts = controller ? { mode: "cors", signal: controller.signal } : { mode: "cors" };
+                const res = await fetch(parsed.href, fetchOpts).catch(() =>
+                  fetch(parsed.href, controller ? { mode: "no-cors", signal: controller.signal } : { mode: "no-cors" }),
+                );
+                if (res && (res.ok || res.type === "opaque")) {
+                  await cache.put(parsed.href, res);
+                }
+              } finally {
+                if (timer !== null) clearTimeout(timer);
               }
             }
           } catch {

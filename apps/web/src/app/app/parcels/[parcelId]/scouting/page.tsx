@@ -260,6 +260,7 @@ export default function ParcelScoutingPage() {
           isOnline={scouting.isOnline}
           isSyncing={scouting.isSyncing}
           pendingCount={scouting.pendingCount}
+          needsAttentionCount={scouting.needsAttentionCount}
           conflictCount={scouting.conflictCount}
           lastSyncedAt={scouting.lastSyncedAt}
           tileStats={tileStats}
@@ -270,12 +271,18 @@ export default function ParcelScoutingPage() {
           onClearTileCache={() => void handleClearTiles()}
         />
 
+        {!scouting.offlineStorageAvailable ? (
+          <InlineAlert variant="warning">{ts("offlineStorageUnavailableNotice")}</InlineAlert>
+        ) : null}
+
         {scouting.error ? <InlineAlert variant="error">{scouting.error}</InlineAlert> : null}
 
         <QuickScoutingForm
           parcel={parcel}
           canWriteOperations={canWriteOperations}
           userRole={userRole}
+          pendingAttachmentBytes={scouting.pendingAttachmentBytes}
+          maxPendingAttachmentBytes={scouting.maxPendingAttachmentBytes}
           onSubmit={async (input, photos) => {
             await scouting.createEventOfflineFirst(input, photos);
           }}
@@ -288,6 +295,9 @@ export default function ParcelScoutingPage() {
           onEditEvent={async (ev, patch) => {
             await scouting.updateEventOfflineFirst(ev.id, ev.version, patch);
           }}
+          onRetryPendingCreate={scouting.retryPendingCreate}
+          onRetryPendingEdit={scouting.retryPendingEdit}
+          onDiscardPendingEdit={scouting.discardPendingEdit}
           onArchiveSynced={scouting.deleteSyncedEvent}
           onDiscardPending={scouting.deletePendingCreate}
           onGetCleanUrl={scouting.getCleanAttachmentUrl}

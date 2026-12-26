@@ -104,7 +104,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyAuthenticatedState = React.useCallback((payload: AuthTokenResponse) => {
-    const previousUserId = activeUserIdRef.current;
+    const previousUserId = activeUserIdRef.current ?? readOfflineUserHint()?.id ?? null;
     if (previousUserId && previousUserId !== payload.user.id) {
       void clearUserOfflineData(previousUserId);
     }
@@ -121,7 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clearAuthenticatedState = React.useCallback(() => {
-    const previousUserId = activeUserIdRef.current;
+    const previousUserId = activeUserIdRef.current ?? readOfflineUserHint()?.id ?? null;
     activeUserIdRef.current = null;
     if (previousUserId) {
       void clearUserOfflineData(previousUserId);
@@ -249,7 +249,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = React.useCallback(async () => {
     explicitlyLoggedOutRef.current = true;
-    const prevUserId = activeUserIdRef.current;
+    const prevUserId = activeUserIdRef.current ?? readOfflineUserHint()?.id ?? user?.id ?? null;
     try {
       await apiClient.POST("/api/v1/auth/logout");
     } catch {
@@ -259,7 +259,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearAuthenticatedState();
       broadcastAuthCleared("logout");
     }
-  }, [clearAuthenticatedState]);
+  }, [clearAuthenticatedState, user]);
 
   const refreshUser = React.useCallback(async (): Promise<UserSummary | null> => {
     try {

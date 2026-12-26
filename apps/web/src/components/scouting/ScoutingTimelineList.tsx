@@ -4,15 +4,22 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Clock, Pencil, ShieldCheck, Trash2, X } from "lucide-react";
+import { AlertTriangle, Clock, Pencil, RotateCcw, ShieldCheck, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type {
   FieldEventCategory,
   FieldEventItem,
   FieldEventSeverity,
+  LocationSource,
 } from "@/lib/api/client";
 import type { ProvenanceEnvelope } from "@/lib/api/provenance";
-import type { PendingCreateOp, UpdateFieldEventPayload } from "@/lib/pwa/offline-db";
+import type {
+  CreateFieldEventPayload,
+  PendingAttachmentRecord,
+  PendingCreateOp,
+  PendingEditOp,
+  UpdateFieldEventPayload,
+} from "@/lib/pwa/offline-db";
 import type { MergedTimelineItem } from "@/lib/pwa/use-offline-scouting";
 import { EpistemicBadge } from "@/components/epistemic/EpistemicBadge";
 import { ProvenanceStrip } from "@/components/epistemic/ProvenanceStrip";
@@ -40,11 +47,67 @@ const EDIT_SEVERITIES: readonly FieldEventSeverity[] = [
   "high",
 ];
 
+function PendingAttachmentChip({
+  att,
+  pendingLabel,
+}: {
+  att: PendingAttachmentRecord;
+  pendingLabel: string;
+}) {
+  const [previewUrl, setPreviewUrl] = React.useState<string>("");
+
+  React.useEffect(() => {
+    if (typeof URL.createObjectURL !== "function") {
+      return undefined;
+    }
+    let active = true;
+    const url = URL.createObjectURL(att.blob);
+    queueMicrotask(() => {
+      if (active) {
+        setPreviewUrl(url);
+      }
+    });
+    return () => {
+      active = false;
+      if (url.startsWith("blob:")) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [att.blob]);
+
+  return (
+    <div className="flex items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) p-1.5 text-[11px] text-(--lg-ink-secondary)">
+      {previewUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={previewUrl}
+          alt={att.filename}
+          className="h-9 w-9 shrink-0 rounded-[5px] border border-(--lg-border) object-cover"
+        />
+      ) : null}
+      <span className="max-w-[180px] truncate">
+        {att.filename} · {pendingLabel}
+      </span>
+    </div>
+  );
+}
+
 export interface ScoutingTimelineListProps {
   items: MergedTimelineItem[];
   provenance: ProvenanceEnvelope | null;
   canWriteOperations: boolean;
   onEditEvent: (event: FieldEventItem, patch: UpdateFieldEventPayload) => Promise<void>;
+  onRetryPendingCreate?: (
+    op: PendingCreateOp,
+    updates: Partial<
+      Pick<
+        CreateFieldEventPayload,
+        "title" | "category" | "severity" | "notes" | "longitude" | "latitude" | "location_source"
+      >
+    >,
+  ) => Promise<void>;
+  onRetryPendingEdit?: (op: PendingEditOp, patchUpdates: UpdateFieldEventPayload) => Promise<void>;
+  onDiscardPendingEdit?: (op: PendingEditOp) => Promise<void>;
   onArchiveSynced: (eventId: string) => Promise<boolean>;
   onDiscardPending: (op: PendingCreateOp) => Promise<void>;
   onGetCleanUrl: (attachmentId: string) => Promise<string | null>;
@@ -55,6 +118,9 @@ export function ScoutingTimelineList({
   provenance,
   canWriteOperations,
   onEditEvent,
+  onRetryPendingCreate,
+  onRetryPendingEdit,
+  onDiscardPendingEdit,
   onArchiveSynced,
   onDiscardPending,
   onGetCleanUrl,
@@ -65,10 +131,14 @@ export function ScoutingTimelineList({
   const tc = useTranslations("common");
 
   const [editingEvent, setEditingEvent] = React.useState<FieldEventItem | null>(null);
+  const [editingPendingCreate, setEditingPendingCreate] = React.useState<PendingCreateOp | null>(null);
+  const [editingPendingEdit, setEditingPendingEdit] = React.useState<PendingEditOp | null>(null);
   const [editTitle, setEditTitle] = React.useState("");
   const [editCategory, setEditCategory] = React.useState<FieldEventCategory>("scouting");
   const [editSeverity, setEditSeverity] = React.useState<FieldEventSeverity>("info");
   const [editNotes, setEditNotes] = React.useState("");
+  const [editLongitude, setEditLongitude] = React.useState("");
+  const [editLatitude, setEditLatitude] = React.useState("");
   const [savingEdit, setSavingEdit] = React.useState(false);
 
   const [archivingEvent, setArchivingEvent] = React.useState<FieldEventItem | null>(null);
@@ -78,6 +148,8 @@ export function ScoutingTimelineList({
   const [lightboxLoading, setLightboxLoading] = React.useState(false);
 
   function openEditDialog(ev: FieldEventItem) {
+    setEditingPendingCreate(null);
+    setEditingPendingEdit(null);
     setEditingEvent(ev);
     setEditTitle(ev.title);
     setEditCategory(ev.category);
@@ -85,18 +157,69 @@ export function ScoutingTimelineList({
     setEditNotes(ev.notes ?? "");
   }
 
+  function openPendingCreateEditDialog(op: PendingCreateOp) {
+    setEditingEvent(null);
+    setEditingPendingEdit(null);
+    setEditingPendingCreate(op);
+    setEditTitle(op.payload.title);
+    setEditCategory(op.payload.category);
+    setEditSeverity(op.payload.severity);
+    setEditNotes(op.payload.notes ?? "");
+    setEditLongitude(op.payload.longitude.toFixed(6));
+    setEditLatitude(op.payload.latitude.toFixed(6));
+  }
+
+  function openPendingEditRetryDialog(ev: FieldEventItem, op: PendingEditOp) {
+    setEditingEvent(null);
+    setEditingPendingCreate(null);
+    setEditingPendingEdit(op);
+    setEditTitle(op.patch.title ?? ev.title);
+    setEditCategory(op.patch.category ?? ev.category);
+    setEditSeverity(op.patch.severity ?? ev.severity);
+    setEditNotes(op.patch.notes !== undefined ? (op.patch.notes ?? "") : (ev.notes ?? ""));
+  }
+
   async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
-    if (!editingEvent || !editTitle.trim()) return;
+    if (!editTitle.trim()) return;
     setSavingEdit(true);
     try {
-      await onEditEvent(editingEvent, {
-        title: editTitle.trim(),
-        category: editCategory,
-        severity: editSeverity,
-        notes: editNotes.trim() || null,
-      });
-      setEditingEvent(null);
+      if (editingPendingCreate && onRetryPendingCreate) {
+        const lonNum = Number(editLongitude);
+        const latNum = Number(editLatitude);
+        const coordsValid = Number.isFinite(lonNum) && Number.isFinite(latNum);
+        const coordsChanged =
+          coordsValid &&
+          (Math.abs(lonNum - editingPendingCreate.payload.longitude) > 1e-7 ||
+            Math.abs(latNum - editingPendingCreate.payload.latitude) > 1e-7);
+        const nextSource: LocationSource = coordsChanged
+          ? "map_pin"
+          : editingPendingCreate.payload.location_source;
+        await onRetryPendingCreate(editingPendingCreate, {
+          title: editTitle.trim(),
+          category: editCategory,
+          severity: editSeverity,
+          notes: editNotes.trim() || null,
+          ...(coordsValid ? { longitude: lonNum, latitude: latNum, location_source: nextSource } : {}),
+        });
+        setEditingPendingCreate(null);
+      } else if (editingPendingEdit && onRetryPendingEdit) {
+        await onRetryPendingEdit(editingPendingEdit, {
+          title: editTitle.trim(),
+          category: editCategory,
+          severity: editSeverity,
+          notes: editNotes.trim() || null,
+        });
+        setEditingPendingEdit(null);
+      } else if (editingEvent) {
+        await onEditEvent(editingEvent, {
+          title: editTitle.trim(),
+          category: editCategory,
+          severity: editSeverity,
+          notes: editNotes.trim() || null,
+        });
+        setEditingEvent(null);
+      }
     } finally {
       setSavingEdit(false);
     }
@@ -150,18 +273,32 @@ export function ScoutingTimelineList({
         {items.map((entry) => {
           if (entry.kind === "pending_create") {
             const { op, attachments } = entry;
+            const needsAttention = (op.status ?? "queued") === "needs_attention";
             return (
               <article
                 key={entry.key}
                 data-testid={`pending-event-${op.client_event_id}`}
-                className="space-y-2.5 bg-(--lg-badge-provisional-bg)/25 p-4 text-xs"
+                data-sync-status={op.status ?? "queued"}
+                className={cn(
+                  "space-y-2.5 p-4 text-xs",
+                  needsAttention
+                    ? "bg-(--lg-badge-inspect-bg)/20"
+                    : "bg-(--lg-badge-provisional-bg)/25",
+                )}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-(--lg-badge-provisional-border) bg-(--lg-badge-provisional-bg) px-2 py-0.5 text-[11px] font-semibold text-(--lg-badge-provisional-text)">
-                      <Clock className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
-                      {toff("pendingSyncBadge")}
-                    </span>
+                    {needsAttention ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-(--lg-badge-inspect-border) bg-(--lg-badge-inspect-bg) px-2 py-0.5 text-[11px] font-semibold text-(--lg-badge-inspect-text)">
+                        <AlertTriangle className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                        {toff("needsAttentionBadge")}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-(--lg-badge-provisional-border) bg-(--lg-badge-provisional-bg) px-2 py-0.5 text-[11px] font-semibold text-(--lg-badge-provisional-text)">
+                        <Clock className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                        {toff("pendingSyncBadge")}
+                      </span>
+                    )}
                     <span className="rounded-full border border-(--lg-border) bg-(--lg-surface) px-2 py-0.5 text-[11px] font-medium text-(--lg-ink-secondary)">
                       {ts(`categories.${op.payload.category}`)}
                     </span>
@@ -187,32 +324,44 @@ export function ScoutingTimelineList({
                 </div>
 
                 {op.last_error ? (
-                  <p className="text-[11px] text-(--lg-destructive)">{op.last_error}</p>
+                  <p className="rounded-[8px] border border-(--lg-badge-inspect-border) bg-(--lg-badge-inspect-bg)/50 px-2.5 py-1.5 text-[11px] text-(--lg-destructive)">
+                    {op.last_error}
+                  </p>
                 ) : null}
 
                 {attachments.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {attachments.map((att) => (
-                      <div
+                      <PendingAttachmentChip
                         key={att.attachment_op_id}
-                        className="rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-2.5 py-1.5 text-[11px] text-(--lg-ink-secondary)"
-                      >
-                        {att.filename} · {tatt("pendingUpload")}
-                      </div>
+                        att={att}
+                        pendingLabel={tatt("pendingUpload")}
+                      />
                     ))}
                   </div>
                 ) : null}
 
                 {canWriteOperations ? (
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {needsAttention && onRetryPendingCreate ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openPendingCreateEditDialog(op)}
+                        className="min-h-12"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{ts("editAndRetryButton")}</span>
+                      </Button>
+                    ) : null}
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => void onDiscardPending(op)}
-                      className="min-h-10 text-(--lg-destructive)"
+                      className="min-h-12 text-(--lg-destructive)"
                     >
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                      <span>{ts("archiveButton")}</span>
+                      <span>{ts("discardButton")}</span>
                     </Button>
                   </div>
                 ) : null}
@@ -237,9 +386,16 @@ export function ScoutingTimelineList({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <EpistemicBadge badge="MEASURED" />
                   {pendingEdit ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-(--lg-badge-provisional-border) bg-(--lg-badge-provisional-bg) px-2 py-0.5 text-[11px] font-semibold text-(--lg-badge-provisional-text)">
-                      {toff("pendingEditBadge")}
-                    </span>
+                    (pendingEdit.status ?? "queued") === "needs_attention" ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-(--lg-badge-inspect-border) bg-(--lg-badge-inspect-bg) px-2 py-0.5 text-[11px] font-semibold text-(--lg-badge-inspect-text)">
+                        <AlertTriangle className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                        {toff("needsAttentionBadge")}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-(--lg-badge-provisional-border) bg-(--lg-badge-provisional-bg) px-2 py-0.5 text-[11px] font-semibold text-(--lg-badge-provisional-text)">
+                        {toff("pendingEditBadge")}
+                      </span>
+                    )
                   ) : null}
                   <span className="rounded-full border border-(--lg-border) bg-(--lg-canvas) px-2 py-0.5 text-[11px] font-medium text-(--lg-ink-secondary)">
                     {ts(`categories.${displayCategory}`)}
@@ -295,6 +451,12 @@ export function ScoutingTimelineList({
                 </div>
               </div>
 
+              {pendingEdit && (pendingEdit.status ?? "queued") === "needs_attention" && pendingEdit.last_error ? (
+                <p className="rounded-[8px] border border-(--lg-badge-inspect-border) bg-(--lg-badge-inspect-bg)/50 px-2.5 py-1.5 text-[11px] text-(--lg-destructive)">
+                  {pendingEdit.last_error}
+                </p>
+              ) : null}
+
               {(event.attachments ?? []).length > 0 ? (
                 <div className="flex flex-wrap gap-2 pt-1">
                   {(event.attachments ?? []).map((att) => (
@@ -346,24 +508,53 @@ export function ScoutingTimelineList({
 
               {canWriteOperations ? (
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => openEditDialog(event)}
-                    className="min-h-10"
-                  >
-                    <Pencil className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{ts("editButton")}</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setArchivingEvent(event)}
-                    className="min-h-10 text-(--lg-destructive)"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{ts("archiveButton")}</span>
-                  </Button>
+                  {pendingEdit && (pendingEdit.status ?? "queued") === "needs_attention" ? (
+                    <>
+                      {onRetryPendingEdit ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => openPendingEditRetryDialog(event, pendingEdit)}
+                          className="min-h-12"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                          <span>{ts("editAndRetryButton")}</span>
+                        </Button>
+                      ) : null}
+                      {onDiscardPendingEdit ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void onDiscardPendingEdit(pendingEdit)}
+                          className="min-h-12 text-(--lg-destructive)"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                          <span>{ts("discardButton")}</span>
+                        </Button>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openEditDialog(event)}
+                        className="min-h-12"
+                      >
+                        <Pencil className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{ts("editButton")}</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setArchivingEvent(event)}
+                        className="min-h-12 text-(--lg-destructive)"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{ts("archiveButton")}</span>
+                      </Button>
+                    </>
+                  )}
                 </div>
               ) : null}
             </article>
@@ -373,17 +564,25 @@ export function ScoutingTimelineList({
 
       {provenance ? <ProvenanceStrip provenance={provenance} /> : null}
 
-      {/* Edit Observation Dialog */}
+      {/* Edit / Retry Observation Dialog */}
       <DialogPrimitive.Root
-        open={Boolean(editingEvent)}
-        onOpenChange={(open) => !savingEdit && !open && setEditingEvent(null)}
+        open={Boolean(editingEvent || editingPendingCreate || editingPendingEdit)}
+        onOpenChange={(open) => {
+          if (!savingEdit && !open) {
+            setEditingEvent(null);
+            setEditingPendingCreate(null);
+            setEditingPendingEdit(null);
+          }
+        }}
       >
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="fixed inset-0 z-(--lg-z-popover) bg-[rgba(20,28,22,0.24)]" />
           <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-[55] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-5 shadow-(--lg-overlay-shadow) outline-none">
             <div className="flex items-center justify-between gap-2">
               <DialogPrimitive.Title className="font-display text-base font-semibold text-(--lg-ink-primary)">
-                {ts("editDialogTitle")}
+                {editingPendingCreate || editingPendingEdit
+                  ? ts("editPendingDialogTitle")
+                  : ts("editDialogTitle")}
               </DialogPrimitive.Title>
               <DialogPrimitive.Close
                 disabled={savingEdit}
@@ -404,7 +603,7 @@ export function ScoutingTimelineList({
                   onChange={(e) => setEditTitle(e.target.value)}
                   required
                   maxLength={140}
-                  className="mt-1 min-h-11"
+                  className="mt-1 min-h-12"
                 />
               </div>
 
@@ -416,7 +615,7 @@ export function ScoutingTimelineList({
                   <select
                     value={editCategory}
                     onChange={(e) => setEditCategory(e.target.value as FieldEventCategory)}
-                    className="mt-1 h-11 w-full rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+                    className="mt-1 h-12 w-full rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
                   >
                     {EDIT_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -432,7 +631,7 @@ export function ScoutingTimelineList({
                   <select
                     value={editSeverity}
                     onChange={(e) => setEditSeverity(e.target.value as FieldEventSeverity)}
-                    className="mt-1 h-11 w-full rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+                    className="mt-1 h-12 w-full rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
                   >
                     {EDIT_SEVERITIES.map((s) => (
                       <option key={s} value={s}>
@@ -442,6 +641,31 @@ export function ScoutingTimelineList({
                   </select>
                 </div>
               </div>
+
+              {editingPendingCreate ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-medium text-(--lg-ink-secondary)">
+                      {ts("longitudeLabel")}
+                    </label>
+                    <Input
+                      value={editLongitude}
+                      onChange={(e) => setEditLongitude(e.target.value)}
+                      className="tabular-data mt-1 min-h-12 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-(--lg-ink-secondary)">
+                      {ts("latitudeLabel")}
+                    </label>
+                    <Input
+                      value={editLatitude}
+                      onChange={(e) => setEditLatitude(e.target.value)}
+                      className="tabular-data mt-1 min-h-12 text-xs"
+                    />
+                  </div>
+                </div>
+              ) : null}
 
               <div>
                 <label className="block font-medium text-(--lg-ink-secondary)">
@@ -461,8 +685,12 @@ export function ScoutingTimelineList({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => setEditingEvent(null)}
-                  className="min-h-11"
+                  onClick={() => {
+                    setEditingEvent(null);
+                    setEditingPendingCreate(null);
+                    setEditingPendingEdit(null);
+                  }}
+                  className="min-h-12"
                 >
                   {tc("cancel")}
                 </Button>
@@ -471,9 +699,13 @@ export function ScoutingTimelineList({
                   variant="primary"
                   size="sm"
                   disabled={savingEdit}
-                  className="min-h-11"
+                  className="min-h-12"
                 >
-                  {savingEdit ? ts("submittingButton") : ts("editDialogSave")}
+                  {savingEdit
+                    ? ts("submittingButton")
+                    : editingPendingCreate || editingPendingEdit
+                      ? ts("editDialogRetry")
+                      : ts("editDialogSave")}
                 </Button>
               </div>
             </form>
