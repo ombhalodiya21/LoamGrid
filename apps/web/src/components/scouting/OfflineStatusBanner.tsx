@@ -13,6 +13,7 @@ export interface OfflineStatusBannerProps {
   isOnline: boolean;
   isSyncing: boolean;
   pendingCount: number;
+  needsAttentionCount?: number;
   conflictCount: number;
   lastSyncedAt: string | null;
   tileStats?: TileCacheStats | null;
@@ -28,6 +29,7 @@ export function OfflineStatusBanner({
   isOnline,
   isSyncing,
   pendingCount,
+  needsAttentionCount = 0,
   conflictCount,
   lastSyncedAt,
   tileStats,
@@ -49,12 +51,16 @@ export function OfflineStatusBanner({
     statusText = toff("statusConflictCount", { count: conflictCount });
     pillTone =
       "border-(--lg-badge-inspect-border) bg-(--lg-badge-inspect-bg) text-(--lg-badge-inspect-text)";
+  } else if (needsAttentionCount > 0 && isOnline && !isSyncing) {
+    statusText = toff("statusNeedsAttentionCount", { count: needsAttentionCount });
+    pillTone =
+      "border-(--lg-badge-inspect-border) bg-(--lg-badge-inspect-bg) text-(--lg-badge-inspect-text)";
   } else if (!isOnline) {
     statusText = toff("statusOfflineSaving");
     pillTone =
       "border-(--lg-badge-provisional-border) bg-(--lg-badge-provisional-bg) text-(--lg-badge-provisional-text)";
   } else if (isSyncing) {
-    statusText = toff("statusSyncing", { count: Math.max(1, pendingCount) });
+    statusText = toff("statusSyncing", { count: Math.max(1, pendingCount - needsAttentionCount) });
     pillTone =
       "border-(--lg-badge-provisional-border) bg-(--lg-badge-provisional-bg) text-(--lg-badge-provisional-text)";
   } else if (pendingCount > 0) {
@@ -102,7 +108,7 @@ export function OfflineStatusBanner({
               variant="destructive"
               size="sm"
               onClick={onOpenConflicts}
-              className="min-h-11"
+              className="min-h-12"
             >
               {tc("bannerAction")}
             </Button>
@@ -114,7 +120,7 @@ export function OfflineStatusBanner({
               size="sm"
               onClick={onSyncNow}
               disabled={isSyncing}
-              className="min-h-11"
+              className="min-h-12"
             >
               <RefreshCw
                 className={cn("h-3.5 w-3.5", isSyncing && "animate-spin")}
@@ -141,7 +147,7 @@ export function OfflineStatusBanner({
               size="sm"
               onClick={onCacheFarmTiles}
               disabled={!isOnline || isCachingTiles}
-              className="min-h-10"
+              className="min-h-12"
             >
               <CloudDownload className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
               <span>{isCachingTiles ? toff("cachingMapButton") : toff("cacheMapButton")}</span>
@@ -151,7 +157,7 @@ export function OfflineStatusBanner({
                 variant="ghost"
                 size="sm"
                 onClick={onClearTileCache}
-                className="min-h-10 text-(--lg-ink-secondary)"
+                className="min-h-12 text-(--lg-ink-secondary)"
               >
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 <span>{toff("clearCacheButton")}</span>

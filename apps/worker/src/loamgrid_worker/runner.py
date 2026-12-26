@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from loamgrid_core.adapters.storage import StorageAdapter
@@ -176,7 +176,10 @@ class JobRunner:
                     Job.status == JobStatus.QUEUED,
                     Job.available_at <= resolved_now,
                 )
-                .order_by(Job.available_at.asc())
+                .order_by(
+                    case((Job.job_type == "attachment.sanitize_exif", 0), else_=1),
+                    Job.available_at.asc(),
+                )
                 .with_for_update(skip_locked=True)
                 .limit(1)
             )

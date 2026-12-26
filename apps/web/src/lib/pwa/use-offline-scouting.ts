@@ -15,9 +15,13 @@ import {
 } from "@/lib/api/client";
 import type { ProvenanceEnvelope } from "@/lib/api/provenance";
 import {
+  MAX_PENDING_ATTACHMENT_TOTAL_BYTES,
+  OfflineAttachmentQuotaError,
   enqueuePendingAttachment,
   enqueuePendingOp,
   getCachedEvents,
+  getPendingAttachmentTotalBytes,
+  isOfflineStorageAvailable,
   listPendingAttachmentsForEvent,
   listPendingOps,
   listSyncConflicts,
@@ -113,6 +117,8 @@ export function useOfflineScouting({
     Record<string, PendingAttachmentRecord[]>
   >({});
   const [conflicts, setConflicts] = React.useState<SyncConflictRecord[]>([]);
+  const [pendingAttachmentBytes, setPendingAttachmentBytes] = React.useState<number>(0);
+  const [offlineStorageAvailable, setOfflineStorageAvailable] = React.useState<boolean>(true);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [isSyncing, setIsSyncing] = React.useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = React.useState<string | null>(null);
@@ -134,18 +140,22 @@ export function useOfflineScouting({
   }, []);
 
   const refreshLocalStores = React.useCallback(async () => {
+    const idbOk = await isOfflineStorageAvailable();
     if (!userId || !parcelId) {
       if (mountedRef.current) {
+        setOfflineStorageAvailable(idbOk);
         setPendingOps([]);
         setPendingAttachments({});
+        setPendingAttachmentBytes(0);
         setConflicts([]);
       }
       return;
     }
 
-    const [ops, conflictRows] = await Promise.all([
+    const [ops, conflictRows, totalAttBytes] = await Promise.all([
       listPendingOps(userId, parcelId),
       listSyncConflicts(userId, parcelId),
+      getPendingAttachmentTotalBytes(userId),
     ]);
 
     const attEntries = await Promise.all(
@@ -162,8 +172,10 @@ export function useOfflineScouting({
     }
 
     if (mountedRef.current) {
+      setOfflineStorageAvailable(idbOk);
       setPendingOps(ops);
       setPendingAttachments(attMap);
+      setPendingAttachmentBytes(totalAttBytes);
       setConflicts(conflictRows);
     }
   }, [userId, parcelId]);
@@ -232,6 +244,10 @@ export function useOfflineScouting({
     try {
       const ops = await listPendingOps(userId, parcelId);
       for (const op of ops) {
+        if ((op.status ?? "queued") === "needs_attention") {
+          continue;
+        }
+
         if (op.kind === "create") {
           let res;
           try {
@@ -242,6 +258,7 @@ export function useOfflineScouting({
           } catch (networkErr) {
             await updatePendingOp({
               ...op,
+              status: "queued",
               retry_count: op.retry_count + 1,
               last_error: extractErrorMessage(networkErr, "Network unreachable."),
             });
@@ -251,25 +268,33 @@ export function useOfflineScouting({
           if (!res.data) {
             const status = res.response.status;
             const errMsg = extractErrorMessage(res.error, "Failed to sync observation.");
-            await updatePendingOp({
-              ...op,
-              retry_count: op.retry_count + 1,
-              last_error: errMsg,
-            });
             if (isNetworkOrTransientError(status)) {
+              await updatePendingOp({
+                ...op,
+                status: "queued",
+                retry_count: op.retry_count + 1,
+                last_error: errMsg,
+              });
               break;
             }
             if (status === 409) {
               await removePendingOp(op.op_id);
               continue;
             }
-            if (mountedRef.current) setError(errMsg);
+            // Permanent 4xx (400, 403, 404, 422): park ONLY this op in needs_attention and continue draining FIFO.
+            await updatePendingOp({
+              ...op,
+              status: "needs_attention",
+              retry_count: op.retry_count + 1,
+              last_error: errMsg,
+            });
             continue;
           }
 
           const serverEvent = res.data.data.event;
           const queuedPhotos = await listPendingAttachmentsForEvent(userId, op.client_event_id);
-          let photoUploadBlockedByNetwork = false;
+          let photoTransientError = false;
+          let photoPermanentError: string | null = null;
 
           for (const photo of queuedPhotos) {
             try {
@@ -288,17 +313,17 @@ export function useOfflineScouting({
               if (!presignRes.data) {
                 const status = presignRes.response.status;
                 if (isNetworkOrTransientError(status)) {
-                  photoUploadBlockedByNetwork = true;
+                  photoTransientError = true;
                   break;
                 }
                 if (status === 409) {
                   await removePendingAttachment(photo.attachment_op_id);
                   continue;
                 }
-                if (mountedRef.current) {
-                  setError(extractErrorMessage(presignRes.error, "Photo upload presign failed."));
-                }
-                photoUploadBlockedByNetwork = true;
+                photoPermanentError = extractErrorMessage(
+                  presignRes.error,
+                  "Photo upload presign failed.",
+                );
                 break;
               }
 
@@ -308,7 +333,11 @@ export function useOfflineScouting({
                 body: photo.blob,
               });
               if (!putResp.ok) {
-                photoUploadBlockedByNetwork = true;
+                if (isNetworkOrTransientError(putResp.status)) {
+                  photoTransientError = true;
+                  break;
+                }
+                photoPermanentError = `Storage upload rejected (HTTP ${putResp.status}).`;
                 break;
               }
 
@@ -321,37 +350,52 @@ export function useOfflineScouting({
               if (!finalizeRes.data) {
                 const finStatus = finalizeRes.response.status;
                 if (isNetworkOrTransientError(finStatus)) {
-                  photoUploadBlockedByNetwork = true;
+                  photoTransientError = true;
                   break;
                 }
+                const finErrMsg = extractErrorMessage(
+                  finalizeRes.error,
+                  "Attachment failed image verification.",
+                );
                 if (finStatus === 422) {
-                  // Magic-byte rejection on server: drop corrupt local blob and surface error.
-                  await removePendingAttachment(photo.attachment_op_id);
-                  if (mountedRef.current) {
-                    setError(
-                      extractErrorMessage(finalizeRes.error, "Attachment failed image verification."),
-                    );
+                  const finCode = extractErrorCode(finalizeRes.error);
+                  if (finCode === "quota_exceeded") {
+                    photoPermanentError = finErrMsg;
+                    break;
                   }
+                  await removePendingAttachment(photo.attachment_op_id);
+                  photoPermanentError = finErrMsg;
                   continue;
                 }
-                photoUploadBlockedByNetwork = true;
+                photoPermanentError = finErrMsg;
                 break;
               }
 
               await removePendingAttachment(photo.attachment_op_id);
             } catch {
-              photoUploadBlockedByNetwork = true;
+              photoTransientError = true;
               break;
             }
           }
 
-          if (photoUploadBlockedByNetwork) {
+          if (photoTransientError) {
             await updatePendingOp({
               ...op,
+              status: "queued",
               retry_count: op.retry_count + 1,
               last_error: "Photo upload paused while offline.",
             });
             break;
+          }
+
+          if (photoPermanentError) {
+            await updatePendingOp({
+              ...op,
+              status: "needs_attention",
+              retry_count: op.retry_count + 1,
+              last_error: photoPermanentError,
+            });
+            continue;
           }
 
           await removePendingOp(op.op_id);
@@ -369,6 +413,7 @@ export function useOfflineScouting({
           } catch (networkErr) {
             await updatePendingOp({
               ...op,
+              status: "queued",
               retry_count: op.retry_count + 1,
               last_error: extractErrorMessage(networkErr, "Network unreachable."),
             });
@@ -405,15 +450,22 @@ export function useOfflineScouting({
           }
 
           const errMsg = extractErrorMessage(res.error, "Failed to sync observation edit.");
+          if (isNetworkOrTransientError(status)) {
+            await updatePendingOp({
+              ...op,
+              status: "queued",
+              retry_count: op.retry_count + 1,
+              last_error: errMsg,
+            });
+            break;
+          }
           await updatePendingOp({
             ...op,
+            status: "needs_attention",
             retry_count: op.retry_count + 1,
             last_error: errMsg,
           });
-          if (isNetworkOrTransientError(status)) {
-            break;
-          }
-          if (mountedRef.current) setError(errMsg);
+          continue;
         }
       }
 
@@ -479,7 +531,7 @@ export function useOfflineScouting({
       return undefined;
     }
     let ticks = 0;
-    const maxTicks = 24;
+    const maxTicks = 48;
     const intervalId = window.setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") {
         return;
@@ -518,6 +570,17 @@ export function useOfflineScouting({
         season_id: input.season_id ?? null,
       };
 
+      const incomingBytes = photoFiles.reduce((sum, f) => sum + f.size, 0);
+      const currentPendingBytes = await getPendingAttachmentTotalBytes(userId);
+      if (currentPendingBytes + incomingBytes > MAX_PENDING_ATTACHMENT_TOTAL_BYTES) {
+        const msg = `Queued offline photos would exceed the ${(MAX_PENDING_ATTACHMENT_TOTAL_BYTES / (1024 * 1024)).toFixed(0)} MB device queue cap. Sync or discard pending photos first.`;
+        if (mountedRef.current) setError(msg);
+        throw new OfflineAttachmentQuotaError(
+          currentPendingBytes + incomingBytes,
+          MAX_PENDING_ATTACHMENT_TOTAL_BYTES,
+        );
+      }
+
       const op: PendingCreateOp = {
         op_id: `op:${clientEventId}`,
         kind: "create",
@@ -527,27 +590,60 @@ export function useOfflineScouting({
         client_event_id: clientEventId,
         payload,
         created_at: nowIso,
+        status: "queued",
         retry_count: 0,
         last_error: null,
       };
 
-      await enqueuePendingOp(op);
-
-      for (const file of photoFiles) {
-        const clientAttachmentId = makeUuid();
-        await enqueuePendingAttachment({
-          attachment_op_id: `att:${clientAttachmentId}`,
-          user_id: userId,
-          farm_id: input.farmId,
-          parcel_id: input.parcelId,
-          client_event_id: clientEventId,
-          client_attachment_id: clientAttachmentId,
-          filename: file.name || "photo.jpg",
-          mime_type: file.type || "image/jpeg",
-          byte_size: file.size,
-          blob: file,
-          created_at: new Date().toISOString(),
+      const queuedOk = await enqueuePendingOp(op);
+      if (!queuedOk) {
+        // Private browsing or IndexedDB blocked: fall back to direct network submit when online.
+        const onlineNow = typeof navigator === "undefined" ? isOnline : navigator.onLine;
+        if (!onlineNow) {
+          const msg =
+            "Offline storage is unavailable in this private browsing session. Reconnect to save.";
+          if (mountedRef.current) setError(msg);
+          return null;
+        }
+        const postRes = await apiClient.POST("/api/v1/parcels/{parcel_id}/field-events", {
+          params: { path: { parcel_id: input.parcelId } },
+          body: payload,
         });
+        if (!postRes.data) {
+          if (mountedRef.current) {
+            setError(extractErrorMessage(postRes.error, "Unable to save field observation."));
+          }
+          return null;
+        }
+        await fetchServerEvents();
+        onEventsChangedRef.current?.();
+        return clientEventId;
+      }
+
+      try {
+        for (const file of photoFiles) {
+          const clientAttachmentId = makeUuid();
+          await enqueuePendingAttachment({
+            attachment_op_id: `att:${clientAttachmentId}`,
+            user_id: userId,
+            farm_id: input.farmId,
+            parcel_id: input.parcelId,
+            client_event_id: clientEventId,
+            client_attachment_id: clientAttachmentId,
+            filename: file.name || "photo.jpg",
+            mime_type: file.type || "image/jpeg",
+            byte_size: file.size,
+            blob: file,
+            created_at: new Date().toISOString(),
+          });
+        }
+      } catch (err) {
+        await removePendingOp(op.op_id);
+        await refreshLocalStores();
+        if (err instanceof OfflineAttachmentQuotaError && mountedRef.current) {
+          setError(err.message);
+        }
+        throw err;
       }
 
       await refreshLocalStores();
@@ -558,7 +654,7 @@ export function useOfflineScouting({
       }
       return clientEventId;
     },
-    [userId, isOnline, refreshLocalStores, syncNow],
+    [userId, isOnline, refreshLocalStores, syncNow, fetchServerEvents],
   );
 
   const updateEventOfflineFirst = React.useCallback(
@@ -578,10 +674,33 @@ export function useOfflineScouting({
         expected_version: expectedVersion,
         patch,
         created_at: new Date().toISOString(),
+        status: "queued",
         retry_count: 0,
         last_error: null,
       };
-      await enqueuePendingOp(op);
+      const queuedOk = await enqueuePendingOp(op);
+      if (!queuedOk) {
+        const onlineNow = typeof navigator === "undefined" ? isOnline : navigator.onLine;
+        if (!onlineNow) {
+          if (mountedRef.current) {
+            setError(
+              "Offline storage is unavailable in this private browsing session. Reconnect to edit.",
+            );
+          }
+          return;
+        }
+        const patchRes = await apiClient.PATCH("/api/v1/field-events/{event_id}", {
+          params: { path: { event_id: eventId } },
+          body: { expected_version: expectedVersion, ...patch },
+        });
+        if (patchRes.data) {
+          await fetchServerEvents();
+          onEventsChangedRef.current?.();
+        } else if (mountedRef.current) {
+          setError(extractErrorMessage(patchRes.error, "Unable to update field observation."));
+        }
+        return;
+      }
       await refreshLocalStores();
 
       const onlineNow = typeof navigator === "undefined" ? isOnline : navigator.onLine;
@@ -589,7 +708,67 @@ export function useOfflineScouting({
         await syncNow();
       }
     },
-    [userId, farmId, parcelId, isOnline, refreshLocalStores, syncNow],
+    [userId, farmId, parcelId, isOnline, refreshLocalStores, syncNow, fetchServerEvents],
+  );
+
+  const retryPendingCreate = React.useCallback(
+    async (
+      op: PendingCreateOp,
+      updates: Partial<
+        Pick<
+          CreateFieldEventPayload,
+          "title" | "category" | "severity" | "notes" | "longitude" | "latitude" | "location_source"
+        >
+      >,
+    ): Promise<void> => {
+      if (!userId) return;
+      const updatedOp: PendingCreateOp = {
+        ...op,
+        status: "queued",
+        last_error: null,
+        payload: {
+          ...op.payload,
+          ...updates,
+        },
+      };
+      await updatePendingOp(updatedOp);
+      await refreshLocalStores();
+      const onlineNow = typeof navigator === "undefined" ? isOnline : navigator.onLine;
+      if (onlineNow) {
+        await syncNow();
+      }
+    },
+    [userId, isOnline, refreshLocalStores, syncNow],
+  );
+
+  const retryPendingEdit = React.useCallback(
+    async (op: PendingEditOp, patchUpdates: UpdateFieldEventPayload): Promise<void> => {
+      if (!userId) return;
+      const updatedOp: PendingEditOp = {
+        ...op,
+        status: "queued",
+        last_error: null,
+        patch: {
+          ...op.patch,
+          ...patchUpdates,
+        },
+      };
+      await updatePendingOp(updatedOp);
+      await refreshLocalStores();
+      const onlineNow = typeof navigator === "undefined" ? isOnline : navigator.onLine;
+      if (onlineNow) {
+        await syncNow();
+      }
+    },
+    [userId, isOnline, refreshLocalStores, syncNow],
+  );
+
+  const discardPendingEdit = React.useCallback(
+    async (op: PendingEditOp): Promise<void> => {
+      await removePendingOp(op.op_id);
+      await refreshLocalStores();
+    },
+    [refreshLocalStores],
   );
 
   const resolveConflict = React.useCallback(
@@ -720,6 +899,11 @@ export function useOfflineScouting({
     );
   }, [pendingOps, pendingAttachments, syncedEvents]);
 
+  const needsAttentionCount = React.useMemo(
+    () => pendingOps.filter((op) => (op.status ?? "queued") === "needs_attention").length,
+    [pendingOps],
+  );
+
   return {
     isOnline,
     isLoading,
@@ -731,10 +915,17 @@ export function useOfflineScouting({
     provenance,
     pendingOps,
     pendingCount: pendingOps.length,
+    needsAttentionCount,
+    pendingAttachmentBytes,
+    maxPendingAttachmentBytes: MAX_PENDING_ATTACHMENT_TOTAL_BYTES,
+    offlineStorageAvailable,
     conflicts,
     conflictCount: conflicts.length,
     createEventOfflineFirst,
     updateEventOfflineFirst,
+    retryPendingCreate,
+    retryPendingEdit,
+    discardPendingEdit,
     resolveConflict,
     deleteSyncedEvent,
     deletePendingCreate,

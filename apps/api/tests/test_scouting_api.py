@@ -523,6 +523,124 @@ def test_scouting_api_idempotency_conflict_proximity_attachments_quota_and_bola(
     )
 
 
+def test_presign_client_attachment_id_idempotency_and_finalize_actual_size_quota(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    from loamgrid_core.models.farms import FarmQuota
+
+    client, session_factory, _email, settings = test_context
+    _user_id, token = _create_user(
+        session_factory,
+        settings,
+        email="scout-quota@example.org",
+        display_name="Quota Scout",
+    )
+
+    farm_id = client.post(
+        "/api/v1/farms",
+        headers=_headers(token),
+        json={"name": "Tight Quota Farm", "country_code": "IN", "timezone": "Asia/Kolkata"},
+    ).json()["id"]
+
+    # Lower max_storage_mb to 1 MB so we can verify actual-size /finalize enforcement
+    with session_factory() as db:
+        quota = db.execute(
+            select(FarmQuota).where(FarmQuota.farm_id == uuid.UUID(farm_id))
+        ).scalar_one()
+        quota.max_storage_mb = 1
+        db.commit()
+
+    parcel_id = client.post(
+        f"/api/v1/farms/{farm_id}/parcels",
+        headers=_headers(token),
+        json={"name": "Quota Block", "boundary": PARCEL_POLY},
+    ).json()["id"]
+
+    event_id = client.post(
+        f"/api/v1/parcels/{parcel_id}/field-events",
+        headers=_headers(token),
+        json={
+            "client_event_id": str(uuid.uuid4()),
+            "category": "scouting",
+            "severity": "info",
+            "title": "Quota verification event",
+            "longitude": 70.805,
+            "latitude": 22.305,
+            "location_source": "map_pin",
+            "observed_at": datetime.now(UTC).isoformat(),
+        },
+    ).json()["data"]["event"]["id"]
+
+    # 1. client_attachment_id idempotent replay returns same attachment_id
+    client_att_id = str(uuid.uuid4())
+    p1 = client.post(
+        f"/api/v1/field-events/{event_id}/attachments/presign",
+        headers=_headers(token),
+        json={
+            "original_filename": "retry_photo.jpg",
+            "declared_mime_type": "image/jpeg",
+            "declared_byte_size": 128,
+            "client_attachment_id": client_att_id,
+        },
+    )
+    assert p1.status_code == 200
+    assert p1.json()["idempotent_replay"] is False
+    att_id = p1.json()["attachment_id"]
+    assert "x-amz-acl" not in p1.json()["upload_url"].lower()
+
+    p2 = client.post(
+        f"/api/v1/field-events/{event_id}/attachments/presign",
+        headers=_headers(token),
+        json={
+            "original_filename": "retry_photo.jpg",
+            "declared_mime_type": "image/jpeg",
+            "declared_byte_size": 128,
+            "client_attachment_id": client_att_id,
+        },
+    )
+    assert p2.status_code == 200
+    assert p2.json()["idempotent_replay"] is True
+    assert p2.json()["attachment_id"] == att_id
+
+    # 2. Declare tiny size (128 bytes) at presign, then upload 1.5 MB (> 1 MB farm quota)
+    storage = client.app.state.storage_adapter  # type: ignore[attr-defined]
+    with session_factory() as db:
+        att_row = db.get(Attachment, uuid.UUID(att_id))
+        assert att_row is not None and att_row.staging_object_key is not None
+        staging_key = att_row.staging_object_key
+
+    oversized_jpeg = MINIMAL_JPEG_BYTES + (b"\x00" * (1_500_000))
+    storage.put_bytes(staging_key, oversized_jpeg, "image/jpeg")
+
+    fin_res = client.post(
+        f"/api/v1/attachments/{att_id}/finalize",
+        headers=_headers(token),
+    )
+    assert fin_res.status_code == 422
+    assert fin_res.json()["error"]["code"] == "quota_exceeded"
+    assert storage.head_object(staging_key) is None
+
+    with session_factory() as db:
+        rejected_row = db.get(Attachment, uuid.UUID(att_id))
+        assert rejected_row is not None
+        assert rejected_row.status == AttachmentStatus.REJECTED
+        assert rejected_row.rejection_reason == "storage_quota_exceeded"
+        assert rejected_row.staging_object_key is None
+
+    # Reusing a finalized/rejected client_attachment_id -> 409 conflict
+    p3 = client.post(
+        f"/api/v1/field-events/{event_id}/attachments/presign",
+        headers=_headers(token),
+        json={
+            "original_filename": "retry_photo.jpg",
+            "declared_mime_type": "image/jpeg",
+            "declared_byte_size": 128,
+            "client_attachment_id": client_att_id,
+        },
+    )
+    assert p3.status_code == 409
+
+
 def test_core_and_api_remain_free_of_heavy_raster_and_pillow_deps() -> None:
     repo_root = Path(__file__).resolve().parents[3]
     banned = {"pillow", "rasterio", "numpy", "pyproj", "pandas", "geopandas", "shapely"}

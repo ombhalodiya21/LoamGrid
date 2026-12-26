@@ -15,6 +15,31 @@ const STORE_PENDING_ATTACHMENTS = "pending_attachments";
 const STORE_CACHED_EVENTS = "cached_events";
 const STORE_SYNC_CONFLICTS = "sync_conflicts";
 
+export const MAX_PENDING_ATTACHMENT_TOTAL_BYTES = 50 * 1024 * 1024;
+
+export type PendingOpStatus = "queued" | "needs_attention";
+
+export class OfflineAttachmentQuotaError extends Error {
+  readonly totalBytes: number;
+  readonly limitBytes: number;
+
+  constructor(totalBytes: number, limitBytes: number = MAX_PENDING_ATTACHMENT_TOTAL_BYTES) {
+    super(
+      `Queued offline photos (${(totalBytes / (1024 * 1024)).toFixed(1)} MB) exceed the ${(limitBytes / (1024 * 1024)).toFixed(0)} MB device queue cap.`,
+    );
+    this.name = "OfflineAttachmentQuotaError";
+    this.totalBytes = totalBytes;
+    this.limitBytes = limitBytes;
+  }
+}
+
+export class OfflineStorageUnavailableError extends Error {
+  constructor() {
+    super("Device offline storage (IndexedDB) is unavailable in this browser session.");
+    this.name = "OfflineStorageUnavailableError";
+  }
+}
+
 export interface CreateFieldEventPayload {
   client_event_id: string;
   category: FieldEventCategory;
@@ -53,6 +78,7 @@ export interface PendingCreateOp {
   client_event_id: string;
   payload: CreateFieldEventPayload;
   created_at: string;
+  status?: PendingOpStatus;
   retry_count: number;
   last_error: string | null;
 }
@@ -67,6 +93,7 @@ export interface PendingEditOp {
   expected_version: number;
   patch: UpdateFieldEventPayload;
   created_at: string;
+  status?: PendingOpStatus;
   retry_count: number;
   last_error: string | null;
 }
@@ -122,45 +149,61 @@ export interface SyncConflictRecord {
 }
 
 function getIndexedDbFactory(): IDBFactory | null {
-  if (typeof globalThis === "undefined" || !("indexedDB" in globalThis) || !globalThis.indexedDB) {
+  try {
+    if (typeof globalThis === "undefined" || !("indexedDB" in globalThis) || !globalThis.indexedDB) {
+      return null;
+    }
+    return globalThis.indexedDB;
+  } catch {
     return null;
   }
-  return globalThis.indexedDB;
 }
 
-function openOfflineDb(): Promise<IDBDatabase | null> {
+async function openOfflineDb(): Promise<IDBDatabase | null> {
   const idb = getIndexedDbFactory();
-  if (!idb) return Promise.resolve(null);
+  if (!idb) return null;
 
-  return new Promise((resolve, reject) => {
-    const req = idb.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_PENDING_OPS)) {
-        const store = db.createObjectStore(STORE_PENDING_OPS, { keyPath: "op_id" });
-        store.createIndex("by_user", "user_id", { unique: false });
-        store.createIndex("by_user_parcel", ["user_id", "parcel_id"], { unique: false });
-      }
-      if (!db.objectStoreNames.contains(STORE_PENDING_ATTACHMENTS)) {
-        const store = db.createObjectStore(STORE_PENDING_ATTACHMENTS, {
-          keyPath: "attachment_op_id",
-        });
-        store.createIndex("by_user", "user_id", { unique: false });
-        store.createIndex("by_client_event", ["user_id", "client_event_id"], { unique: false });
-      }
-      if (!db.objectStoreNames.contains(STORE_CACHED_EVENTS)) {
-        const store = db.createObjectStore(STORE_CACHED_EVENTS, { keyPath: "cache_key" });
-        store.createIndex("by_user", "user_id", { unique: false });
-      }
-      if (!db.objectStoreNames.contains(STORE_SYNC_CONFLICTS)) {
-        const store = db.createObjectStore(STORE_SYNC_CONFLICTS, { keyPath: "conflict_id" });
-        store.createIndex("by_user", "user_id", { unique: false });
-        store.createIndex("by_user_parcel", ["user_id", "parcel_id"], { unique: false });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("Failed to open LoamGrid offline IndexedDB."));
+  return await new Promise<IDBDatabase | null>((resolve) => {
+    try {
+      const req = idb.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_PENDING_OPS)) {
+          const store = db.createObjectStore(STORE_PENDING_OPS, { keyPath: "op_id" });
+          store.createIndex("by_user", "user_id", { unique: false });
+          store.createIndex("by_user_parcel", ["user_id", "parcel_id"], { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORE_PENDING_ATTACHMENTS)) {
+          const store = db.createObjectStore(STORE_PENDING_ATTACHMENTS, {
+            keyPath: "attachment_op_id",
+          });
+          store.createIndex("by_user", "user_id", { unique: false });
+          store.createIndex("by_client_event", ["user_id", "client_event_id"], { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORE_CACHED_EVENTS)) {
+          const store = db.createObjectStore(STORE_CACHED_EVENTS, { keyPath: "cache_key" });
+          store.createIndex("by_user", "user_id", { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORE_SYNC_CONFLICTS)) {
+          const store = db.createObjectStore(STORE_SYNC_CONFLICTS, { keyPath: "conflict_id" });
+          store.createIndex("by_user", "user_id", { unique: false });
+          store.createIndex("by_user_parcel", ["user_id", "parcel_id"], { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
   });
+}
+
+export async function isOfflineStorageAvailable(): Promise<boolean> {
+  const db = await openOfflineDb();
+  if (!db) return false;
+  db.close();
+  return true;
 }
 
 function idbReq<T>(req: IDBRequest<T>): Promise<T> {
@@ -190,19 +233,23 @@ async function blobToArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
   });
 }
 
-export async function enqueuePendingOp(op: PendingOp): Promise<void> {
+export async function enqueuePendingOp(op: PendingOp): Promise<boolean> {
   const db = await openOfflineDb();
-  if (!db) return;
+  if (!db) return false;
   try {
     const tx = db.transaction(STORE_PENDING_OPS, "readwrite");
-    tx.objectStore(STORE_PENDING_OPS).put(op);
+    tx.objectStore(STORE_PENDING_OPS).put({
+      ...op,
+      status: op.status ?? "queued",
+    });
     await idbTxDone(tx);
+    return true;
   } finally {
     db.close();
   }
 }
 
-export async function updatePendingOp(op: PendingOp): Promise<void> {
+export async function updatePendingOp(op: PendingOp): Promise<boolean> {
   return enqueuePendingOp(op);
 }
 
@@ -210,8 +257,22 @@ export async function removePendingOp(opId: string): Promise<void> {
   const db = await openOfflineDb();
   if (!db) return;
   try {
-    const tx = db.transaction(STORE_PENDING_OPS, "readwrite");
-    tx.objectStore(STORE_PENDING_OPS).delete(opId);
+    const tx = db.transaction([STORE_PENDING_OPS, STORE_PENDING_ATTACHMENTS], "readwrite");
+    const opsStore = tx.objectStore(STORE_PENDING_OPS);
+    const attStore = tx.objectStore(STORE_PENDING_ATTACHMENTS);
+    const existing = (await idbReq(opsStore.get(opId))) as PendingOp | undefined;
+    if (existing && existing.kind === "create") {
+      const attKeys = await idbReq(
+        attStore.index("by_client_event").getAllKeys([
+          existing.user_id,
+          existing.client_event_id,
+        ]),
+      );
+      for (const attKey of attKeys) {
+        attStore.delete(attKey);
+      }
+    }
+    opsStore.delete(opId);
     await idbTxDone(tx);
   } finally {
     db.close();
@@ -236,6 +297,20 @@ export async function listPendingOps(
   }
 }
 
+export async function getPendingAttachmentTotalBytes(userId: string): Promise<number> {
+  const db = await openOfflineDb();
+  if (!db) return 0;
+  try {
+    const tx = db.transaction(STORE_PENDING_ATTACHMENTS, "readonly");
+    const rows = (await idbReq(
+      tx.objectStore(STORE_PENDING_ATTACHMENTS).index("by_user").getAll(userId),
+    )) as StoredPendingAttachmentRow[];
+    return rows.reduce((sum, row) => sum + Number(row.byte_size || 0), 0);
+  } finally {
+    db.close();
+  }
+}
+
 export async function enqueuePendingAttachment(input: {
   attachment_op_id: string;
   user_id: string;
@@ -248,11 +323,25 @@ export async function enqueuePendingAttachment(input: {
   byte_size: number;
   blob: Blob;
   created_at: string;
-}): Promise<void> {
-  const bytes = await blobToArrayBuffer(input.blob);
+}): Promise<boolean> {
   const db = await openOfflineDb();
-  if (!db) return;
+  if (!db) return false;
   try {
+    const checkTx = db.transaction(STORE_PENDING_ATTACHMENTS, "readonly");
+    const existingRows = (await idbReq(
+      checkTx.objectStore(STORE_PENDING_ATTACHMENTS).index("by_user").getAll(input.user_id),
+    )) as StoredPendingAttachmentRow[];
+    await idbTxDone(checkTx);
+
+    const otherBytes = existingRows
+      .filter((row) => row.attachment_op_id !== input.attachment_op_id)
+      .reduce((sum, row) => sum + Number(row.byte_size || 0), 0);
+    const projectedBytes = otherBytes + input.byte_size;
+    if (projectedBytes > MAX_PENDING_ATTACHMENT_TOTAL_BYTES) {
+      throw new OfflineAttachmentQuotaError(projectedBytes, MAX_PENDING_ATTACHMENT_TOTAL_BYTES);
+    }
+
+    const bytes = await blobToArrayBuffer(input.blob);
     const row: StoredPendingAttachmentRow = {
       attachment_op_id: input.attachment_op_id,
       user_id: input.user_id,
@@ -269,6 +358,7 @@ export async function enqueuePendingAttachment(input: {
     const tx = db.transaction(STORE_PENDING_ATTACHMENTS, "readwrite");
     tx.objectStore(STORE_PENDING_ATTACHMENTS).put(row);
     await idbTxDone(tx);
+    return true;
   } finally {
     db.close();
   }

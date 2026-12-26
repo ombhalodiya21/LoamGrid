@@ -158,7 +158,7 @@ export function SyncConflictDialog({
               size="sm"
               disabled={busy}
               onClick={() => void onResolve(conflict.conflict_id, "keep_server")}
-              className="min-h-11"
+              className="min-h-12"
             >
               {tc("keepServerButton")}
             </Button>
@@ -167,7 +167,7 @@ export function SyncConflictDialog({
               size="sm"
               disabled={busy}
               onClick={() => void onResolve(conflict.conflict_id, "keep_mine")}
-              className="min-h-11"
+              className="min-h-12"
             >
               {tc("keepMineButton")}
             </Button>

@@ -12,6 +12,7 @@ import type {
   LocationSource,
   ParcelSummary,
 } from "@/lib/api/client";
+import { MAX_PENDING_ATTACHMENT_TOTAL_BYTES } from "@/lib/pwa/offline-db";
 import type { CreateScoutingEventInput, ScoutingPhotoDraft } from "@/lib/pwa/use-offline-scouting";
 import { GpsAccuracyBadge } from "@/components/scouting/GpsAccuracyBadge";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,8 @@ export interface QuickScoutingFormProps {
   parcel: ParcelSummary;
   canWriteOperations: boolean;
   userRole: FarmRole | null;
+  pendingAttachmentBytes?: number;
+  maxPendingAttachmentBytes?: number;
   onSubmit: (input: CreateScoutingEventInput, photos: File[]) => Promise<void>;
   compact?: boolean;
 }
@@ -57,6 +60,8 @@ function QuickScoutingFormInner({
   parcel,
   canWriteOperations,
   userRole,
+  pendingAttachmentBytes = 0,
+  maxPendingAttachmentBytes = MAX_PENDING_ATTACHMENT_TOTAL_BYTES,
   onSubmit,
   compact = false,
 }: QuickScoutingFormProps) {
@@ -145,6 +150,7 @@ function QuickScoutingFormInner({
     if (chosen.length === 0) return;
 
     const next = [...photos];
+    let draftBytes = next.reduce((sum, p) => sum + p.file.size, 0);
     for (const file of chosen) {
       if (next.length >= MAX_PHOTOS) {
         setFormError(ts("photoLimitError"));
@@ -158,8 +164,18 @@ function QuickScoutingFormInner({
         setFormError(ts("photoSizeError", { name: file.name }));
         continue;
       }
+      if (pendingAttachmentBytes + draftBytes + file.size > maxPendingAttachmentBytes) {
+        setFormError(
+          ts("pendingQuotaWarning", {
+            usedMb: ((pendingAttachmentBytes + draftBytes + file.size) / (1024 * 1024)).toFixed(1),
+            maxMb: (maxPendingAttachmentBytes / (1024 * 1024)).toFixed(0),
+          }),
+        );
+        break;
+      }
       const previewUrl =
         typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : "";
+      draftBytes += file.size;
       next.push({
         id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
         file,
@@ -201,6 +217,18 @@ function QuickScoutingFormInner({
       .filter(Boolean)
       .slice(0, 10);
 
+    const totalProjectedBytes =
+      pendingAttachmentBytes + photos.reduce((sum, p) => sum + p.file.size, 0);
+    if (totalProjectedBytes > maxPendingAttachmentBytes) {
+      setFormError(
+        ts("pendingQuotaWarning", {
+          usedMb: (totalProjectedBytes / (1024 * 1024)).toFixed(1),
+          maxMb: (maxPendingAttachmentBytes / (1024 * 1024)).toFixed(0),
+        }),
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       await onSubmit(
@@ -230,6 +258,8 @@ function QuickScoutingFormInner({
         }
       }
       setPhotos([]);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Unable to save field observation.");
     } finally {
       setSubmitting(false);
     }
@@ -354,7 +384,7 @@ function QuickScoutingFormInner({
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
               placeholder={ts("tagsPlaceholder")}
-              className="mt-1 min-h-11 text-xs"
+              className="mt-1 min-h-12 text-xs"
             />
           </div>
         ) : null}
@@ -413,7 +443,7 @@ function QuickScoutingFormInner({
                 setLocationSource("map_pin");
                 setGpsAccuracyM(null);
               }}
-              className="tabular-data mt-1 min-h-11 text-xs"
+              className="tabular-data mt-1 min-h-12 text-xs"
             />
           </div>
           <div>
@@ -431,7 +461,7 @@ function QuickScoutingFormInner({
                 setLocationSource("map_pin");
                 setGpsAccuracyM(null);
               }}
-              className="tabular-data mt-1 min-h-11 text-xs"
+              className="tabular-data mt-1 min-h-12 text-xs"
             />
           </div>
         </div>
@@ -456,6 +486,15 @@ function QuickScoutingFormInner({
             />
           </label>
         </div>
+
+        {pendingAttachmentBytes > maxPendingAttachmentBytes * 0.8 ? (
+          <InlineAlert variant="warning">
+            {ts("pendingQuotaWarning", {
+              usedMb: (pendingAttachmentBytes / (1024 * 1024)).toFixed(1),
+              maxMb: (maxPendingAttachmentBytes / (1024 * 1024)).toFixed(0),
+            })}
+          </InlineAlert>
+        ) : null}
 
         <p className="flex items-center gap-1.5 text-[11px] text-(--lg-ink-muted)">
           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />

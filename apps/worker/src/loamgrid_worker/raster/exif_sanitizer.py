@@ -40,7 +40,7 @@ class SanitizedImageBundle:
 def _reconstruct_clean_image(img: Image.Image, *, allow_alpha: bool) -> Image.Image:
     """Copy pixel data onto a fresh Image canvas to guarantee zero EXIF/XMP/ICC/text metadata."""
     has_alpha = allow_alpha and (
-        img.mode in {"RGBA", "LA"}
+        img.mode in {"RGBA", "LA", "PA"}
         or (img.mode == "P" and "transparency" in img.info)
     )
     target_mode = "RGBA" if has_alpha else "RGB"
@@ -79,6 +79,11 @@ def sanitize_image_bytes(
                         raise ExifSanitizationError(
                             "unsupported_image_format",
                             f"Unsupported image format: {detected_format or 'unknown'}.",
+                        )
+                    if getattr(opened, "is_animated", False) or getattr(opened, "n_frames", 1) > 1:
+                        raise ExifSanitizationError(
+                            "animated_images_not_supported",
+                            "Animated multi-frame images are not supported.",
                         )
                     opened.load()
                     transposed = ImageOps.exif_transpose(opened)
@@ -120,12 +125,23 @@ def sanitize_image_bytes(
 
     clean_bytes = clean_buf.getvalue()
 
-    # Post-check: verify zero EXIF tags remain on re-opened output bytes.
+    # Post-check: verify zero EXIF, XMP, ICC, or PNG text metadata survives on output bytes.
     with Image.open(io.BytesIO(clean_bytes)) as verify_img:
-        if len(verify_img.getexif()) != 0 or bool(verify_img.info.get("exif")):
+        verify_img.load()
+        has_exif = len(verify_img.getexif()) != 0 or bool(verify_img.info.get("exif"))
+        has_meta_info = any(
+            isinstance(k, str)
+            and (
+                k.lower() in {"exif", "xmp", "icc_profile", "photoshop", "iptc", "comment"}
+                or k.lower().startswith(("raw profile", "xml:", "xmp", "exif"))
+            )
+            for k in verify_img.info
+        )
+        has_png_text = bool(getattr(verify_img, "text", None))
+        if has_exif or has_meta_info or has_png_text:
             raise ExifSanitizationError(
                 "exif_verification_failed",
-                "Sanitized image unexpectedly retained EXIF metadata.",
+                "Sanitized image unexpectedly retained metadata.",
             )
 
     thumb_source = clean_img.copy()
