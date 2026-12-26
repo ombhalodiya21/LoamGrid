@@ -160,6 +160,7 @@ class UpdateInventoryLotRequest(BaseModel):
 
     batch_code: str | None = Field(default=None, min_length=1, max_length=64)
     supplier_name: str | None = Field(default=None, max_length=140)
+    quantity_initial: SafeDecimal | None = Field(default=None, gt=Decimal("0"))
     quantity_remaining: SafeDecimal | None = Field(default=None, ge=Decimal("0"))
     unit_cost: SafeDecimal | None = Field(default=None, ge=Decimal("0"))
     currency_code: str | None = Field(default=None, min_length=3, max_length=3)
@@ -205,12 +206,69 @@ class ApplicationLogSchema(BaseModel):
     updated_at: datetime
 
 
+class ActivePhiAlertItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    application_id: uuid.UUID
+    parcel_id: uuid.UUID
+    parcel_name: str | None = None
+    input_item_name: str | None = None
+    earliest_safe_harvest_date: date
+    days_remaining: int
+
+
+class ActiveReiAlertItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    application_id: uuid.UUID
+    parcel_id: uuid.UUID
+    parcel_name: str | None = None
+    input_item_name: str | None = None
+    earliest_reentry_at: datetime
+
+
+class LowStockLotAlertItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lot_id: uuid.UUID
+    input_item_id: uuid.UUID
+    input_item_name: str
+    batch_code: str
+    quantity_remaining: Decimal
+    quantity_initial: Decimal
+    unit: MeasurementUnit
+    remaining_fraction: Decimal
+
+
+class ExpiringLotAlertItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lot_id: uuid.UUID
+    input_item_id: uuid.UUID
+    input_item_name: str
+    batch_code: str
+    expires_at: date
+    days_until_expiry: int
+    quantity_remaining: Decimal
+    unit: MeasurementUnit
+
+
+class OperationsAlertsSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    active_phi: list[ActivePhiAlertItem] = Field(default_factory=list)
+    active_rei: list[ActiveReiAlertItem] = Field(default_factory=list)
+    low_stock_lots: list[LowStockLotAlertItem] = Field(default_factory=list)
+    expiring_lots: list[ExpiringLotAlertItem] = Field(default_factory=list)
+
+
 class ApplicationLogListData(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     farm_id: uuid.UUID
     parcel_id: uuid.UUID | None = None
     items: list[ApplicationLogSchema] = Field(default_factory=list)
+    alerts: OperationsAlertsSummary | None = None
     total: int
     limit: int
     offset: int
@@ -241,6 +299,7 @@ class AppliedNutrientsData(BaseModel):
 
     parcel_id: uuid.UUID
     season_id: uuid.UUID | None = None
+    scope_note: str | None = None
     applied_n_kg_ha: Decimal
     applied_p2o5_kg_ha: Decimal
     applied_k2o_kg_ha: Decimal
@@ -387,6 +446,8 @@ class CurrencyEconomicsItem(BaseModel):
     status: Literal["computed", "insufficient_inputs"]
     missing_inputs: list[str] = Field(default_factory=list)
     total_cost: Decimal
+    direct_parcel_cost: Decimal = Decimal("0.00")
+    farm_overhead_cost: Decimal = Decimal("0.00")
     cost_by_category: dict[str, Decimal] = Field(default_factory=dict)
     cost_per_ha: Decimal | None = None
     total_gross_revenue: Decimal | None = None

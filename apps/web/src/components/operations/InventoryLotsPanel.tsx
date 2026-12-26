@@ -124,7 +124,7 @@ export function InventoryLotsPanel({
   }
 
   return (
-    <Card>
+    <Card className="min-w-0 max-w-full overflow-hidden">
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
         <div>
           <CardTitle className="flex items-center gap-2">
@@ -160,7 +160,7 @@ export function InventoryLotsPanel({
             <p className="mt-1 text-(--lg-ink-secondary)">{t("emptyBody")}</p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-[10px] border border-(--lg-border)">
+          <div className="min-w-0 max-w-full overflow-x-auto rounded-[10px] border border-(--lg-border)">
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead className="border-b border-(--lg-border) bg-(--lg-canvas) text-[11px] text-(--lg-ink-muted)">
                 <tr>

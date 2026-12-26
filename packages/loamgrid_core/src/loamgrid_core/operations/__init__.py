@@ -14,6 +14,7 @@ from loamgrid_core.operations.accounting import (
     quantize_qty,
     to_decimal,
 )
+from loamgrid_core.operations.irrigation_bridge import load_parcel_daily_irrigation_mm
 from loamgrid_core.operations.safety_intervals import (
     SAFETY_INTERVAL_DISCLAIMER,
     SafetyIntervalResult,
@@ -32,6 +33,7 @@ __all__ = [
     "compute_irrigation_mm",
     "compute_moisture_adjusted_weight",
     "compute_safety_intervals",
+    "load_parcel_daily_irrigation_mm",
     "quantize_mm",
     "quantize_money",
     "quantize_qty",

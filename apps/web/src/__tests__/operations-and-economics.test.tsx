@@ -24,7 +24,9 @@ import { ApplicationLogPanel } from "@/components/operations/ApplicationLogPanel
 import { InputCatalogPanel } from "@/components/operations/InputCatalogPanel";
 import { SeasonEconomicsCard } from "@/components/operations/SeasonEconomicsCard";
 import { NutrientBalanceCard } from "@/components/soil/NutrientBalanceCard";
+import { ParcelOperationsTab } from "@/components/operations/ParcelOperationsTab";
 import { AppLeftRail } from "@/components/workspace/AppLeftRail";
+import SettingsHubPage from "@/app/app/settings/page";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/app/operations",
@@ -222,6 +224,8 @@ describe("Phase 13 Operations, Inventory, Economics & NPK Bridge", () => {
             status: "insufficient_inputs",
             missing_inputs: ["harvest_records.sale_price_per_kg"],
             total_cost: "12000.00",
+            direct_parcel_cost: "12000.00",
+            farm_overhead_cost: "0.00",
             cost_by_category: { labor: "12000.00" },
             cost_per_ha: "3000.00",
             total_gross_revenue: null,
@@ -236,6 +240,8 @@ describe("Phase 13 Operations, Inventory, Economics & NPK Bridge", () => {
             status: "computed",
             missing_inputs: [],
             total_cost: "400.00",
+            direct_parcel_cost: "400.00",
+            farm_overhead_cost: "0.00",
             cost_by_category: { fertilizer: "400.00" },
             cost_per_ha: "100.00",
             total_gross_revenue: "2400.00",
@@ -366,6 +372,187 @@ describe("Phase 13 Operations, Inventory, Economics & NPK Bridge", () => {
     expect(screen.getByText(/Pre-filled from 2 logged fertilizer application\(s\)/i)).toBeInTheDocument();
   });
 
+  it("NutrientBalanceCard converts SI applied NPK to lb/ac on Imperial pre-fill and back to kg/ha on submit", async () => {
+    const user = userEvent.setup();
+    const presets: CropPresetSummary[] = [
+      {
+        id: "10000000-0000-4000-8000-000000000001",
+        slug: "winter_wheat",
+        name: "Winter Wheat",
+        color_key: "wheat",
+        base_temp_c: 4.0,
+        upper_temp_c: 30.0,
+        kc_ini: 0.4,
+        kc_mid: 1.15,
+        kc_end: 0.25,
+        stage_days_json: { ini: 30, dev: 140, mid: 40, late: 30 },
+        source_citation: "FAO-56 Table 12",
+        version: "fao56-t12-v1.0.0",
+        region: "global",
+      },
+    ];
+
+    const appliedResp: AppliedNutrientsResponse = {
+      data: {
+        parcel_id: PARCEL_ID,
+        season_id: null,
+        scope_note: "Scoped to active season 2026 (Winter Wheat).",
+        applied_n_kg_ha: "46.0000",
+        applied_p2o5_kg_ha: "23.0000",
+        applied_k2o_kg_ha: "0.0000",
+        fertilizer_application_count: 1,
+        skipped_non_mass_entries: [],
+      },
+      provenance: {
+        data_kind: "observed",
+        epistemic_badge: "MEASURED",
+        source_name: "Farm Field Operations Ledger",
+        source_identifier: `parcel:${PARCEL_ID}:applications`,
+        source_citation: "Logged applications.",
+        retrieved_at: "2026-06-15T00:00:00Z",
+        observed_at: "2026-06-15T00:00:00Z",
+        method_name: "Logged fertilizer N-P2O5-K2O",
+        method_version: "farm-operations-v1.0",
+        spatial_resolution_m: null,
+        resampling_method: null,
+        uncertainty: { metric: "record_count", value: 1, unit: "records" },
+        assumptions: [],
+        missing_inputs: [],
+        advisory_boundary_note: "Verify physical product labels.",
+      },
+    };
+
+    const getSpy = vi.spyOn(apiClient, "GET").mockResolvedValueOnce({
+      data: appliedResp,
+      response: new Response(null, { status: 200 }),
+    } as never);
+    const postSpy = vi.spyOn(apiClient, "POST").mockResolvedValueOnce({
+      data: {
+        data: {
+          parcel_id: PARCEL_ID,
+          crop_slug: "winter_wheat",
+          crop_name: "Winter Wheat",
+          target_yield_t_ha: 5.0,
+          status: "computed",
+          nitrogen_fixing: false,
+          missing_inputs: [],
+          lines: [],
+        },
+        provenance: appliedResp.provenance,
+      },
+      response: new Response(null, { status: 200 }),
+    } as never);
+
+    renderWithIntl(
+      <NutrientBalanceCard
+        parcel={SAMPLE_PARCEL}
+        cropPresets={presets}
+        activeYearSeason={null}
+        preferredUnits="imperial"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Load from application logs/i }));
+
+    // 46.0 kg/ha * 0.89217912 = 41.0 lb/ac; 23.0 kg/ha * 0.89217912 = 20.5 lb/ac
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Applied N \(lb\/ac\)/i)).toHaveValue(41.0);
+      expect(screen.getByLabelText(/Applied P2O5 \(lb\/ac\)/i)).toHaveValue(20.5);
+      expect(screen.getByLabelText(/Applied K2O \(lb\/ac\)/i)).toHaveValue(0);
+    });
+    expect(getSpy).toHaveBeenCalledTimes(1);
+
+    await user.selectOptions(screen.getByLabelText(/Crop preset/i), "winter_wheat");
+    await user.type(screen.getByLabelText(/Target yield/i), "2.0");
+    await user.click(screen.getByRole("button", { name: /Calculate balance/i }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledTimes(1);
+    });
+    const postArgs = postSpy.mock.calls[0]?.[1] as unknown as {
+      body: { applied_n_kg_ha: number };
+    };
+    // 41.0 lb/ac * 1.12085116 ≈ 45.95 kg/ha
+    expect(postArgs.body.applied_n_kg_ha).toBeCloseTo(45.95, 1);
+  });
+
+  it("ParcelOperationsTab surfaces active PHI and REI safety pills cleanly", async () => {
+    vi.spyOn(apiClient, "GET").mockImplementation(async (url: string) => {
+      if (url.includes("/applications")) {
+        return {
+          data: {
+            data: {
+              farm_id: FARM_ID,
+              parcel_id: PARCEL_ID,
+              items: [SAMPLE_APP],
+              alerts: {
+                active_phi: [
+                  {
+                    application_id: SAMPLE_APP.id,
+                    parcel_id: PARCEL_ID,
+                    parcel_name: "North Block",
+                    input_item_name: "Azoxystrobin 250 SC",
+                    earliest_safe_harvest_date: "2026-06-24",
+                    days_remaining: 14,
+                  },
+                ],
+                active_rei: [
+                  {
+                    application_id: SAMPLE_APP.id,
+                    parcel_id: PARCEL_ID,
+                    parcel_name: "North Block",
+                    input_item_name: "Azoxystrobin 250 SC",
+                    earliest_reentry_at: "2026-06-10T20:00:00Z",
+                  },
+                ],
+                low_stock_lots: [],
+                expiring_lots: [],
+              },
+              total: 1,
+              limit: 15,
+              offset: 0,
+            },
+            provenance: {
+              data_kind: "observed",
+              epistemic_badge: "MEASURED",
+              source_name: "Farm Field Operations Ledger",
+              source_identifier: `parcel:${PARCEL_ID}:applications`,
+              source_citation: "Logged applications.",
+              retrieved_at: "2026-06-10T08:00:00Z",
+              observed_at: "2026-06-10T08:00:00Z",
+              method_name: "Parcel journal",
+              method_version: "farm-operations-v1.0",
+              spatial_resolution_m: null,
+              resampling_method: null,
+              uncertainty: { metric: "record_count", value: 1, unit: "records" },
+              assumptions: [],
+              missing_inputs: [],
+              advisory_boundary_note: "Verify labels.",
+            },
+          },
+          response: new Response(null, { status: 200 }),
+        } as never;
+      }
+      return {
+        data: { items: [], total: 0, limit: 100, offset: 0 },
+        response: new Response(null, { status: 200 }),
+      } as never;
+    });
+
+    renderWithIntl(
+      <ParcelOperationsTab
+        parcel={SAMPLE_PARCEL}
+        seasons={[]}
+        preferredUnits="metric"
+        canWriteOperations={true}
+      />,
+    );
+
+    const safetyBanner = await screen.findByTestId("parcel-active-safety-pills");
+    expect(within(safetyBanner).getByText(/Safe harvest after 2026-06-24/i)).toBeInTheDocument();
+    expect(within(safetyBanner).getByText(/Re-entry after 2026-06-10 20:00:00 UTC/i)).toBeInTheDocument();
+  });
+
   it("enforces agronomist vs researcher permissions and 5-slot mobile AppLeftRail", async () => {
     const agroPerms = getFarmPermissions("agronomist");
     expect(agroPerms.canWriteOperations).toBe(true);
@@ -447,5 +634,16 @@ describe("Phase 13 Operations, Inventory, Economics & NPK Bridge", () => {
     for (const link of mobileLinks) {
       expect(link.className).toContain("min-h-11");
     }
+    const settingsMobileLink = mobileLinks[4]!;
+    expect(settingsMobileLink.getAttribute("href")).toBe("/app/settings");
+
+    // Settings hub reaches BOTH /app/settings/profile and /app/settings/members in 1 tap (>= 44px)
+    const hub = renderWithIntl(<SettingsHubPage />);
+    const profileLink = within(hub.container).getByRole("link", { name: /Profile & Units/i });
+    const membersLink = within(hub.container).getByRole("link", { name: /Members & Quotas/i });
+    expect(profileLink.getAttribute("href")).toBe("/app/settings/profile");
+    expect(membersLink.getAttribute("href")).toBe("/app/settings/members");
+    expect(profileLink.className).toContain("min-h-14");
+    expect(membersLink.className).toContain("min-h-14");
   });
 });

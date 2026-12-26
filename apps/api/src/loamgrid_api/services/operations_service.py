@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from loamgrid_api.errors import AppError
 from loamgrid_api.schemas.operations import (
+    ActivePhiAlertItem,
+    ActiveReiAlertItem,
     ApplicationLogListData,
     ApplicationLogListResponse,
     ApplicationLogResponse,
@@ -22,10 +24,13 @@ from loamgrid_api.schemas.operations import (
     CreateApplicationLogRequest,
     CreateInputCatalogRequest,
     CreateInventoryLotRequest,
+    ExpiringLotAlertItem,
     InputCatalogItemSchema,
     InputCatalogListResponse,
     InventoryLotListResponse,
     InventoryLotSchema,
+    LowStockLotAlertItem,
+    OperationsAlertsSummary,
     UpdateInputCatalogRequest,
     UpdateInventoryLotRequest,
 )
@@ -46,9 +51,8 @@ from loamgrid_core.models.operations import (
     MeasurementUnit,
     OperationType,
 )
-from loamgrid_core.models.parcels import Parcel, Season
+from loamgrid_core.models.parcels import Parcel, Season, SeasonStatus
 from loamgrid_core.operations.accounting import (
-    compute_applied_npk_kg_ha,
     compute_irrigation_mm,
     quantize_money,
     quantize_qty,
@@ -205,6 +209,7 @@ def _application_provenance(
     rows: list[ApplicationLog],
     method_name: str,
     method_version: str = OPERATIONS_METHOD_VERSION,
+    extra_assumptions: list[str] | None = None,
 ) -> ProvenanceEnvelope:
     now_utc = datetime.now(UTC)
     if rows:
@@ -217,6 +222,13 @@ def _application_provenance(
     else:
         obs_at = now_utc
         retrieved_at = now_utc
+
+    assumptions = [
+        "Irrigation depth conversion assumes uniform application across area_treated_ha (1 mm * 1 ha = 10 m3).",
+        "Safety intervals (PHI/REI) reflect user-entered product catalog values.",
+    ]
+    if extra_assumptions:
+        assumptions.extend(extra_assumptions)
 
     scope = f"parcel:{parcel_id}" if parcel_id is not None else f"farm:{farm_id}"
     return ProvenanceEnvelope(
@@ -237,10 +249,7 @@ def _application_provenance(
             unit="records",
             notes="Exact Decimal arithmetic applied to unit rates, inventory drawdowns, and irrigation mm.",
         ),
-        assumptions=[
-            "Irrigation depth conversion assumes uniform application across area_treated_ha (1 mm * 1 ha = 10 m3).",
-            "Safety intervals (PHI/REI) reflect user-entered product catalog values.",
-        ],
+        assumptions=assumptions,
         missing_inputs=[],
         advisory_boundary_note=OPERATIONS_ADVISORY_NOTE,
     )
@@ -586,21 +595,62 @@ def update_inventory_lot(
     request_id: str | None = None,
     ip_address: str | None = None,
 ) -> InventoryLotSchema:
+    locked_lot = (
+        db.execute(
+            select(InventoryLot)
+            .where(InventoryLot.id == lot.id)
+            .with_for_update()
+        )
+        .scalars()
+        .first()
+    )
+    if locked_lot is None or locked_lot.archived_at is not None:
+        raise AppError(
+            status_code=404,
+            code="not_found",
+            message="Inventory lot not found.",
+        )
+
+    already_used = quantize_qty(locked_lot.quantity_initial - locked_lot.quantity_remaining)
+    if payload.quantity_initial is not None:
+        new_initial = quantize_qty(payload.quantity_initial)
+        if new_initial <= Decimal("0"):
+            raise AppError(
+                status_code=422,
+                code="invalid_input",
+                message="quantity_initial must be positive.",
+            )
+        if new_initial < already_used:
+            raise AppError(
+                status_code=409,
+                code="duplicate_or_state_conflict",
+                message=(
+                    f"Cannot reduce quantity_initial ({new_initial}) below already consumed "
+                    f"quantity ({already_used})."
+                ),
+                details={
+                    "reason": "quantity_below_consumed",
+                    "already_used": str(already_used),
+                },
+            )
+        locked_lot.quantity_initial = new_initial
+        locked_lot.quantity_remaining = quantize_qty(new_initial - already_used)
+
     if payload.batch_code is not None:
-        lot.batch_code = payload.batch_code.strip()
+        locked_lot.batch_code = payload.batch_code.strip()
     if "supplier_name" in payload.model_fields_set:
-        lot.supplier_name = payload.supplier_name.strip() if payload.supplier_name else None
+        locked_lot.supplier_name = payload.supplier_name.strip() if payload.supplier_name else None
     if payload.quantity_remaining is not None:
         q_rem = quantize_qty(payload.quantity_remaining)
-        if q_rem < Decimal("0") or q_rem > lot.quantity_initial:
+        if q_rem < Decimal("0") or q_rem > locked_lot.quantity_initial:
             raise AppError(
                 status_code=422,
                 code="invalid_input",
                 message="quantity_remaining must be between 0 and quantity_initial.",
             )
-        lot.quantity_remaining = q_rem
+        locked_lot.quantity_remaining = q_rem
     if "unit_cost" in payload.model_fields_set:
-        lot.unit_cost = quantize_qty(payload.unit_cost) if payload.unit_cost is not None else None
+        locked_lot.unit_cost = quantize_qty(payload.unit_cost) if payload.unit_cost is not None else None
     if payload.currency_code is not None:
         code = payload.currency_code.strip().upper()
         if len(code) != 3 or not code.isalpha():
@@ -609,28 +659,28 @@ def update_inventory_lot(
                 code="invalid_input",
                 message="currency_code must be a 3-letter ISO currency code.",
             )
-        lot.currency_code = code
+        locked_lot.currency_code = code
     if payload.purchased_at is not None:
-        lot.purchased_at = payload.purchased_at
+        locked_lot.purchased_at = payload.purchased_at
     if "expires_at" in payload.model_fields_set:
-        lot.expires_at = payload.expires_at
+        locked_lot.expires_at = payload.expires_at
     if "notes" in payload.model_fields_set:
-        lot.notes = payload.notes.strip() if payload.notes else None
+        locked_lot.notes = payload.notes.strip() if payload.notes else None
 
     record_audit_event(
         db,
         action="inventory_lot.update",
         resource_type="inventory_lot",
         actor_user_id=actor.id,
-        farm_id=lot.farm_id,
-        resource_id=str(lot.id),
+        farm_id=locked_lot.farm_id,
+        resource_id=str(locked_lot.id),
         request_id=request_id,
         ip_address=ip_address,
         detail={"updated_fields": sorted(payload.model_fields_set)},
     )
     db.commit()
-    db.refresh(lot)
-    return _to_lot_schema(lot, item)
+    db.refresh(locked_lot)
+    return _to_lot_schema(locked_lot, item)
 
 
 def archive_inventory_lot(
@@ -730,11 +780,13 @@ def _fetch_application_list(
         for app_row, p_name, i_name, b_code in rows
     ]
     app_models = [r[0] for r in rows]
+    alerts = get_farm_operations_alerts(db, farm_id=farm_id, parcel_id=parcel_id)
     return ApplicationLogListResponse(
         data=ApplicationLogListData(
             farm_id=farm_id,
             parcel_id=parcel_id,
             items=items,
+            alerts=alerts,
             total=total,
             limit=limit,
             offset=offset,
@@ -1075,10 +1127,10 @@ def archive_application_log(
     ip_address: str | None = None,
 ) -> ArchiveResourceResponse:
     now_utc = datetime.now(UTC)
-    app_log.archived_at = now_utc
 
-    restored_qty = Decimal("0.0000")
-    if app_log.lot_deducted_quantity > Decimal("0") and app_log.inventory_lot_id is not None:
+    # Acquire row locks in consistent order: inventory_lots -> application_logs
+    lot: InventoryLot | None = None
+    if app_log.inventory_lot_id is not None:
         lot = (
             db.execute(
                 select(InventoryLot)
@@ -1088,17 +1140,37 @@ def archive_application_log(
             .scalars()
             .first()
         )
-        if lot is not None:
-            lot.quantity_remaining = min(
-                lot.quantity_initial,
-                quantize_qty(lot.quantity_remaining + app_log.lot_deducted_quantity),
-            )
-            restored_qty = app_log.lot_deducted_quantity
+
+    locked_app = (
+        db.execute(
+            select(ApplicationLog)
+            .where(ApplicationLog.id == app_log.id)
+            .with_for_update()
+        )
+        .scalars()
+        .first()
+    )
+    if locked_app is None or locked_app.archived_at is not None:
+        raise AppError(
+            status_code=404,
+            code="not_found",
+            message="Application log not found.",
+        )
+
+    locked_app.archived_at = now_utc
+
+    restored_qty = Decimal("0.0000")
+    if locked_app.lot_deducted_quantity > Decimal("0") and lot is not None:
+        lot.quantity_remaining = min(
+            lot.quantity_initial,
+            quantize_qty(lot.quantity_remaining + locked_app.lot_deducted_quantity),
+        )
+        restored_qty = locked_app.lot_deducted_quantity
 
     linked_auto_costs = list(
         db.execute(
             select(CostEntry).where(
-                CostEntry.application_log_id == app_log.id,
+                CostEntry.application_log_id == locked_app.id,
                 CostEntry.auto_generated.is_(True),
                 CostEntry.archived_at.is_(None),
             )
@@ -1111,10 +1183,10 @@ def archive_application_log(
 
     db.flush()
 
-    if app_log.operation_type == OperationType.IRRIGATION:
+    if locked_app.operation_type == OperationType.IRRIGATION:
         target_season: Season | None = None
-        if app_log.season_id is not None:
-            candidate = db.get(Season, app_log.season_id)
+        if locked_app.season_id is not None:
+            candidate = db.get(Season, locked_app.season_id)
             if candidate is not None and candidate.archived_at is None:
                 target_season = candidate
         if target_season is None:
@@ -1134,7 +1206,7 @@ def archive_application_log(
         resource_type="application_log",
         actor_user_id=actor.id,
         farm_id=farm.id,
-        resource_id=str(app_log.id),
+        resource_id=str(locked_app.id),
         request_id=request_id,
         ip_address=ip_address,
         detail={
@@ -1144,7 +1216,140 @@ def archive_application_log(
         },
     )
     db.commit()
-    return ArchiveResourceResponse(id=app_log.id, archived=True, archived_at=now_utc)
+    return ArchiveResourceResponse(id=locked_app.id, archived=True, archived_at=now_utc)
+
+
+# ---------------------------------------------------------------------------
+# Pre-Phase-14 Active Operations Safety & Inventory Alerts Summary
+# ---------------------------------------------------------------------------
+
+
+def get_farm_operations_alerts(
+    db: Session,
+    farm_id: uuid.UUID,
+    parcel_id: uuid.UUID | None = None,
+) -> OperationsAlertsSummary:
+    """Summarize active PHI/REI windows and low-stock or soon-expiring inventory lots."""
+    farm = db.get(Farm, farm_id)
+    tz = _safe_zoneinfo(farm.timezone if farm is not None else "UTC")
+    now_utc = datetime.now(UTC)
+    farm_today = now_utc.astimezone(tz).date()
+
+    phi_where = [
+        ApplicationLog.farm_id == farm_id,
+        ApplicationLog.archived_at.is_(None),
+        ApplicationLog.earliest_safe_harvest_date.is_not(None),
+        ApplicationLog.earliest_safe_harvest_date >= farm_today,
+    ]
+    rei_where = [
+        ApplicationLog.farm_id == farm_id,
+        ApplicationLog.archived_at.is_(None),
+        ApplicationLog.earliest_reentry_at.is_not(None),
+        ApplicationLog.earliest_reentry_at > now_utc,
+    ]
+    if parcel_id is not None:
+        phi_where.append(ApplicationLog.parcel_id == parcel_id)
+        rei_where.append(ApplicationLog.parcel_id == parcel_id)
+
+    phi_rows = db.execute(
+        select(ApplicationLog, Parcel.name, InputCatalogItem.name)
+        .join(Parcel, Parcel.id == ApplicationLog.parcel_id)
+        .outerjoin(InputCatalogItem, InputCatalogItem.id == ApplicationLog.input_item_id)
+        .where(*phi_where)
+        .order_by(ApplicationLog.earliest_safe_harvest_date.asc())
+    ).all()
+
+    active_phi: list[ActivePhiAlertItem] = []
+    for app_row, p_name, item_name in phi_rows:
+        if app_row.earliest_safe_harvest_date is None:
+            continue
+        active_phi.append(
+            ActivePhiAlertItem(
+                application_id=app_row.id,
+                parcel_id=app_row.parcel_id,
+                parcel_name=p_name,
+                input_item_name=item_name,
+                earliest_safe_harvest_date=app_row.earliest_safe_harvest_date,
+                days_remaining=(app_row.earliest_safe_harvest_date - farm_today).days,
+            )
+        )
+
+    rei_rows = db.execute(
+        select(ApplicationLog, Parcel.name, InputCatalogItem.name)
+        .join(Parcel, Parcel.id == ApplicationLog.parcel_id)
+        .outerjoin(InputCatalogItem, InputCatalogItem.id == ApplicationLog.input_item_id)
+        .where(*rei_where)
+        .order_by(ApplicationLog.earliest_reentry_at.asc())
+    ).all()
+
+    active_rei: list[ActiveReiAlertItem] = []
+    for app_row, p_name, item_name in rei_rows:
+        if app_row.earliest_reentry_at is None:
+            continue
+        active_rei.append(
+            ActiveReiAlertItem(
+                application_id=app_row.id,
+                parcel_id=app_row.parcel_id,
+                parcel_name=p_name,
+                input_item_name=item_name,
+                earliest_reentry_at=_ensure_utc(app_row.earliest_reentry_at),
+            )
+        )
+
+    lot_rows = db.execute(
+        select(InventoryLot, InputCatalogItem)
+        .join(InputCatalogItem, InputCatalogItem.id == InventoryLot.input_item_id)
+        .where(
+            InventoryLot.farm_id == farm_id,
+            InventoryLot.archived_at.is_(None),
+            InventoryLot.quantity_remaining > Decimal("0"),
+        )
+        .order_by(InventoryLot.purchased_at.asc())
+    ).all()
+
+    low_stock_lots: list[LowStockLotAlertItem] = []
+    expiring_lots: list[ExpiringLotAlertItem] = []
+    expiry_horizon = farm_today + timedelta(days=14)
+    low_threshold = Decimal("0.15")
+
+    for lot, item in lot_rows:
+        if lot.quantity_initial > Decimal("0"):
+            frac = quantize_qty(lot.quantity_remaining / lot.quantity_initial)
+            if frac <= low_threshold:
+                low_stock_lots.append(
+                    LowStockLotAlertItem(
+                        lot_id=lot.id,
+                        input_item_id=item.id,
+                        input_item_name=item.name,
+                        batch_code=lot.batch_code,
+                        quantity_remaining=lot.quantity_remaining,
+                        quantity_initial=lot.quantity_initial,
+                        unit=item.unit,
+                        remaining_fraction=frac,
+                    )
+                )
+        if lot.expires_at is not None and lot.expires_at <= expiry_horizon:
+            expiring_lots.append(
+                ExpiringLotAlertItem(
+                    lot_id=lot.id,
+                    input_item_id=item.id,
+                    input_item_name=item.name,
+                    batch_code=lot.batch_code,
+                    expires_at=lot.expires_at,
+                    days_until_expiry=(lot.expires_at - farm_today).days,
+                    quantity_remaining=lot.quantity_remaining,
+                    unit=item.unit,
+                )
+            )
+
+    expiring_lots.sort(key=lambda item: item.expires_at)
+
+    return OperationsAlertsSummary(
+        active_phi=active_phi,
+        active_rei=active_rei,
+        low_stock_lots=low_stock_lots,
+        expiring_lots=expiring_lots,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1158,11 +1363,13 @@ def get_parcel_applied_nutrients(
     parcel: Parcel,
     season_id: uuid.UUID | None = None,
 ) -> AppliedNutrientsResponse:
-    if season_id is not None:
-        season = db.get(Season, season_id)
-        if season is None or season.archived_at is not None or season.parcel_id != parcel.id:
-            raise AppError(status_code=404, code="not_found", message="Season not found.")
+    farm = db.get(Farm, parcel.farm_id)
+    tz_name = farm.timezone if farm is not None else "UTC"
+    tz = _safe_zoneinfo(tz_name)
+    farm_today = datetime.now(UTC).astimezone(tz).date()
 
+    resolved_season_id: uuid.UUID | None = None
+    scope_note: str
     stmt = (
         select(ApplicationLog, InputCatalogItem)
         .outerjoin(InputCatalogItem, InputCatalogItem.id == ApplicationLog.input_item_id)
@@ -1172,14 +1379,54 @@ def get_parcel_applied_nutrients(
         )
         .order_by(ApplicationLog.applied_at.asc())
     )
+
     if season_id is not None:
-        stmt = stmt.where(ApplicationLog.season_id == season_id)
+        season = db.get(Season, season_id)
+        if season is None or season.archived_at is not None or season.parcel_id != parcel.id:
+            raise AppError(status_code=404, code="not_found", message="Season not found.")
+        resolved_season_id = season.id
+        scope_note = f"Scoped to season {season.season_year} ({season.crop_name})."
+        stmt = stmt.where(ApplicationLog.season_id == season.id)
+    else:
+        active_season = (
+            db.execute(
+                select(Season)
+                .where(
+                    Season.parcel_id == parcel.id,
+                    Season.archived_at.is_(None),
+                    Season.status == SeasonStatus.ACTIVE,
+                )
+                .order_by(Season.season_year.desc(), Season.created_at.desc())
+                .limit(1)
+            )
+            .scalars()
+            .first()
+        )
+        if active_season is not None:
+            resolved_season_id = active_season.id
+            scope_note = (
+                f"Scoped to active season {active_season.season_year} ({active_season.crop_name})."
+            )
+            stmt = stmt.where(ApplicationLog.season_id == active_season.id)
+        else:
+            current_year = farm_today.year
+            year_start = date(current_year, 1, 1)
+            year_end = date(current_year, 12, 31)
+            scope_note = (
+                f"No active season configured; scoped to current year {current_year} ({tz_name})."
+            )
+            stmt = stmt.where(
+                ApplicationLog.applied_local_date >= year_start,
+                ApplicationLog.applied_local_date <= year_end,
+            )
 
     rows = db.execute(stmt).all()
-    total_n = Decimal("0.0000")
-    total_p = Decimal("0.0000")
-    total_k = Decimal("0.0000")
+    parcel_area_ha = quantize_qty(Decimal(str(parcel.area_ha)))
+    total_n_kg = Decimal("0.0000")
+    total_p_kg = Decimal("0.0000")
+    total_k_kg = Decimal("0.0000")
     fert_count = 0
+    spot_treatment_count = 0
     skipped: list[str] = []
     included_logs: list[ApplicationLog] = []
 
@@ -1213,27 +1460,58 @@ def get_parcel_applied_nutrients(
             continue
 
         assert item is not None
-        npk = compute_applied_npk_kg_ha(
-            app_row.quantity_total,
-            app_row.unit.value,
-            app_row.area_treated_ha,
-            item.n_pct,
-            item.p2o5_pct,
-            item.k2o_pct,
+        mass_kg = (
+            app_row.quantity_total
+            if app_row.unit == MeasurementUnit.KG
+            else (app_row.quantity_total / Decimal("1000"))
         )
-        total_n += npk["n_kg_ha"]
-        total_p += npk["p2o5_kg_ha"]
-        total_k += npk["k2o_kg_ha"]
+        if item.n_pct is not None and item.n_pct > Decimal("0"):
+            total_n_kg += mass_kg * (item.n_pct / Decimal("100"))
+        if item.p2o5_pct is not None and item.p2o5_pct > Decimal("0"):
+            total_p_kg += mass_kg * (item.p2o5_pct / Decimal("100"))
+        if item.k2o_pct is not None and item.k2o_pct > Decimal("0"):
+            total_k_kg += mass_kg * (item.k2o_pct / Decimal("100"))
+
+        if app_row.area_treated_ha < parcel_area_ha:
+            spot_treatment_count += 1
         fert_count += 1
         included_logs.append(app_row)
+
+    applied_n = (
+        quantize_qty(total_n_kg / parcel_area_ha)
+        if parcel_area_ha > Decimal("0")
+        else Decimal("0.0000")
+    )
+    applied_p = (
+        quantize_qty(total_p_kg / parcel_area_ha)
+        if parcel_area_ha > Decimal("0")
+        else Decimal("0.0000")
+    )
+    applied_k = (
+        quantize_qty(total_k_kg / parcel_area_ha)
+        if parcel_area_ha > Decimal("0")
+        else Decimal("0.0000")
+    )
+
+    extra_assumptions = [
+        scope_note,
+        "Whole-parcel nutrient delivery computed as total applied nutrient mass (kg) divided by parcel.area_ha.",
+    ]
+    if spot_treatment_count > 0:
+        extra_assumptions.append(
+            f"Spot-treatment disclosure: {spot_treatment_count} application(s) treated "
+            f"area_treated_ha < parcel.area_ha ({parcel_area_ha} ha); reported kg/ha "
+            "represents whole-parcel weighted nutrient delivery."
+        )
 
     return AppliedNutrientsResponse(
         data=AppliedNutrientsData(
             parcel_id=parcel.id,
-            season_id=season_id,
-            applied_n_kg_ha=quantize_qty(total_n),
-            applied_p2o5_kg_ha=quantize_qty(total_p),
-            applied_k2o_kg_ha=quantize_qty(total_k),
+            season_id=resolved_season_id,
+            scope_note=scope_note,
+            applied_n_kg_ha=applied_n,
+            applied_p2o5_kg_ha=applied_p,
+            applied_k2o_kg_ha=applied_k,
             fertilizer_application_count=fert_count,
             skipped_non_mass_entries=skipped,
         ),
@@ -1241,6 +1519,7 @@ def get_parcel_applied_nutrients(
             farm_id=parcel.farm_id,
             parcel_id=parcel.id,
             rows=included_logs,
-            method_name="Logged fertilizer N-P2O5-K2O mass conversion to kg/ha",
+            method_name="Logged fertilizer N-P2O5-K2O mass conversion to whole-parcel kg/ha",
+            extra_assumptions=extra_assumptions,
         ),
     )

@@ -55,9 +55,122 @@
         "title": "AcceptInvitationResponse",
         "type": "object"
       },
+      "ActivePhiAlertItem": {
+        "additionalProperties": false,
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "days_remaining": {
+            "title": "Days Remaining",
+            "type": "integer"
+          },
+          "earliest_safe_harvest_date": {
+            "format": "date",
+            "title": "Earliest Safe Harvest Date",
+            "type": "string"
+          },
+          "input_item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Item Name"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "parcel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Name"
+          }
+        },
+        "required": [
+          "application_id",
+          "parcel_id",
+          "earliest_safe_harvest_date",
+          "days_remaining"
+        ],
+        "title": "ActivePhiAlertItem",
+        "type": "object"
+      },
+      "ActiveReiAlertItem": {
+        "additionalProperties": false,
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "earliest_reentry_at": {
+            "format": "date-time",
+            "title": "Earliest Reentry At",
+            "type": "string"
+          },
+          "input_item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Item Name"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "parcel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Name"
+          }
+        },
+        "required": [
+          "application_id",
+          "parcel_id",
+          "earliest_reentry_at"
+        ],
+        "title": "ActiveReiAlertItem",
+        "type": "object"
+      },
       "ApplicationLogListData": {
         "additionalProperties": false,
         "properties": {
+          "alerts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationsAlertsSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "farm_id": {
             "format": "uuid",
             "title": "Farm Id",
@@ -385,6 +498,17 @@
             "format": "uuid",
             "title": "Parcel Id",
             "type": "string"
+          },
+          "scope_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Note"
           },
           "season_id": {
             "anyOf": [
@@ -2495,6 +2619,16 @@
             "title": "Currency Code",
             "type": "string"
           },
+          "direct_parcel_cost": {
+            "default": "0.00",
+            "title": "Direct Parcel Cost",
+            "type": "string"
+          },
+          "farm_overhead_cost": {
+            "default": "0.00",
+            "title": "Farm Overhead Cost",
+            "type": "string"
+          },
           "margin_per_ha": {
             "anyOf": [
               {
@@ -4054,6 +4188,57 @@
           "error"
         ],
         "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "ExpiringLotAlertItem": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_code": {
+            "title": "Batch Code",
+            "type": "string"
+          },
+          "days_until_expiry": {
+            "title": "Days Until Expiry",
+            "type": "integer"
+          },
+          "expires_at": {
+            "format": "date",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "input_item_id": {
+            "format": "uuid",
+            "title": "Input Item Id",
+            "type": "string"
+          },
+          "input_item_name": {
+            "title": "Input Item Name",
+            "type": "string"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "quantity_remaining": {
+            "title": "Quantity Remaining",
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/MeasurementUnit"
+          }
+        },
+        "required": [
+          "lot_id",
+          "input_item_id",
+          "input_item_name",
+          "batch_code",
+          "expires_at",
+          "days_until_expiry",
+          "quantity_remaining",
+          "unit"
+        ],
+        "title": "ExpiringLotAlertItem",
         "type": "object"
       },
       "ExportFormat": {
@@ -6968,6 +7153,56 @@
         "title": "LogoutResponse",
         "type": "object"
       },
+      "LowStockLotAlertItem": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_code": {
+            "title": "Batch Code",
+            "type": "string"
+          },
+          "input_item_id": {
+            "format": "uuid",
+            "title": "Input Item Id",
+            "type": "string"
+          },
+          "input_item_name": {
+            "title": "Input Item Name",
+            "type": "string"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "quantity_initial": {
+            "title": "Quantity Initial",
+            "type": "string"
+          },
+          "quantity_remaining": {
+            "title": "Quantity Remaining",
+            "type": "string"
+          },
+          "remaining_fraction": {
+            "title": "Remaining Fraction",
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/MeasurementUnit"
+          }
+        },
+        "required": [
+          "lot_id",
+          "input_item_id",
+          "input_item_name",
+          "batch_code",
+          "quantity_remaining",
+          "quantity_initial",
+          "unit",
+          "remaining_fraction"
+        ],
+        "title": "LowStockLotAlertItem",
+        "type": "object"
+      },
       "MeasurementUnit": {
         "description": "Canonical measurement units for farm inputs and applications.",
         "enum": [
@@ -7387,6 +7622,41 @@
         ],
         "title": "OperationType",
         "type": "string"
+      },
+      "OperationsAlertsSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "active_phi": {
+            "items": {
+              "$ref": "#/components/schemas/ActivePhiAlertItem"
+            },
+            "title": "Active Phi",
+            "type": "array"
+          },
+          "active_rei": {
+            "items": {
+              "$ref": "#/components/schemas/ActiveReiAlertItem"
+            },
+            "title": "Active Rei",
+            "type": "array"
+          },
+          "expiring_lots": {
+            "items": {
+              "$ref": "#/components/schemas/ExpiringLotAlertItem"
+            },
+            "title": "Expiring Lots",
+            "type": "array"
+          },
+          "low_stock_lots": {
+            "items": {
+              "$ref": "#/components/schemas/LowStockLotAlertItem"
+            },
+            "title": "Low Stock Lots",
+            "type": "array"
+          }
+        },
+        "title": "OperationsAlertsSummary",
+        "type": "object"
       },
       "ParcelDetailResponse": {
         "additionalProperties": false,
@@ -12020,6 +12290,25 @@
               }
             ],
             "title": "Purchased At"
+          },
+          "quantity_initial": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "gt": "0"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Initial"
           },
           "quantity_remaining": {
             "anyOf": [
@@ -17944,6 +18233,101 @@
         ]
       }
     },
+    "/api/v1/farms/{farm_id}/operations/alerts": {
+      "get": {
+        "operationId": "get_farm_operations_alerts_api_v1_farms__farm_id__operations_alerts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "parcel_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parcel Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsAlertsSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Return active PHI/REI safety windows and low-stock or expiring inventory lots",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
     "/api/v1/farms/{farm_id}/parcels": {
       "get": {
         "operationId": "list_farm_parcels_api_v1_farms__farm_id__parcels_get",
@@ -19235,6 +19619,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {

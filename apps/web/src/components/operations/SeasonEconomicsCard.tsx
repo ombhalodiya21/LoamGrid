@@ -89,7 +89,7 @@ export function SeasonEconomicsCard({
       : (data?.missing_inputs ?? []);
 
   return (
-    <Card className="overflow-hidden">
+    <Card className="min-w-0 max-w-full overflow-hidden">
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b border-(--lg-border)">
         <div>
           <CardTitle className="flex items-center gap-2">
@@ -164,13 +164,28 @@ export function SeasonEconomicsCard({
                   </div>
                 </div>
 
-                <div className="rounded-[10px] border border-(--lg-border) bg-(--lg-canvas) p-3">
+                <div className="min-w-0 rounded-[10px] border border-(--lg-border) bg-(--lg-canvas) p-3">
                   <div className="text-[11px] text-(--lg-ink-secondary)">{t("costsLabel")}</div>
                   <div className="tabular-data mt-1 font-display text-lg font-semibold text-(--lg-ink-primary)">
                     {activeBreakdown
                       ? formatCurrency(activeBreakdown.total_cost, activeBreakdown.currency_code)
                       : "—"}
                   </div>
+                  {activeBreakdown &&
+                  (parseDecimalNumber(activeBreakdown.farm_overhead_cost) ?? 0) > 0 ? (
+                    <div className="tabular-data mt-0.5 text-[11px] text-(--lg-ink-muted)">
+                      {t("directVsOverheadNote", {
+                        direct: formatCurrency(
+                          activeBreakdown.direct_parcel_cost ?? activeBreakdown.total_cost,
+                          activeBreakdown.currency_code,
+                        ),
+                        overhead: formatCurrency(
+                          activeBreakdown.farm_overhead_cost,
+                          activeBreakdown.currency_code,
+                        ),
+                      })}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="rounded-[10px] border border-(--lg-border) bg-(--lg-canvas) p-3">

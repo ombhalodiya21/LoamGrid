@@ -141,6 +141,7 @@ class CostLedgerInput:
     category: str
     amount: Decimal
     currency_code: str
+    is_overhead: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +163,8 @@ class CurrencyEconomicsBreakdown:
     status: str  # "computed" | "insufficient_inputs"
     missing_inputs: list[str] = field(default_factory=list)
     total_cost: Decimal = Decimal("0.00")
+    direct_parcel_cost: Decimal = Decimal("0.00")
+    farm_overhead_cost: Decimal = Decimal("0.00")
     cost_by_category: dict[str, Decimal] = field(default_factory=dict)
     cost_per_ha: Decimal | None = None
     total_gross_revenue: Decimal | None = None
@@ -203,7 +206,9 @@ def compute_currency_economics_summary(
     )
     all_harvest_area = sum((to_decimal(h.harvested_area_ha) for h in harvests), _ZERO)
     overall_yield_t_ha = (
-        quantize_qty(all_harvest_t / all_harvest_area) if all_harvest_area > _ZERO else None
+        quantize_qty(all_harvest_t / all_harvest_area)
+        if all_harvest_t > _ZERO and all_harvest_area > _ZERO
+        else None
     )
 
     if not all_currencies:
@@ -218,7 +223,13 @@ def compute_currency_economics_summary(
         cur_costs = cost_by_currency.get(code, [])
         cur_priced_harvests = priced_harvests_by_currency.get(code, [])
 
-        total_cost = quantize_money(sum((to_decimal(c.amount) for c in cur_costs), _ZERO))
+        direct_parcel_cost = quantize_money(
+            sum((to_decimal(c.amount) for c in cur_costs if not c.is_overhead), _ZERO)
+        )
+        farm_overhead_cost = quantize_money(
+            sum((to_decimal(c.amount) for c in cur_costs if c.is_overhead), _ZERO)
+        )
+        total_cost = quantize_money(direct_parcel_cost + farm_overhead_cost)
         cat_totals: dict[str, Decimal] = defaultdict(lambda: _ZERO)
         for c in cur_costs:
             cat_totals[c.category] += to_decimal(c.amount)
@@ -245,12 +256,14 @@ def compute_currency_economics_summary(
             )
             # Include any unpriced harvests in physical yield summary only when single currency exists
             if len(all_currencies) == 1 and unpriced_harvests:
-                display_t = all_harvest_t
+                display_t: Decimal | None = all_harvest_t if all_harvest_t > _ZERO else None
                 display_yield = overall_yield_t_ha
             else:
-                display_t = quantize_qty(priced_t)
+                display_t = quantize_qty(priced_t) if priced_t > _ZERO else None
                 display_yield = (
-                    quantize_qty(priced_t / priced_area) if priced_area > _ZERO else None
+                    quantize_qty(priced_t / priced_area)
+                    if priced_t > _ZERO and priced_area > _ZERO
+                    else None
                 )
 
             weighted_price_per_t = (cur_revenue / priced_t) if priced_t > _ZERO else _ZERO
@@ -259,12 +272,22 @@ def compute_currency_economics_summary(
                 if cost_per_ha is not None and weighted_price_per_t > _ZERO
                 else None
             )
+            computed_missing: list[str] = []
+            if area <= _ZERO:
+                computed_missing.append("parcel.area_ha")
+            if priced_t <= _ZERO:
+                computed_missing.append("harvest_records.effective_quantity_kg")
+            if weighted_price_per_t <= _ZERO:
+                computed_missing.append("harvest_records.sale_price_per_kg")
+
             breakdowns.append(
                 CurrencyEconomicsBreakdown(
                     currency_code=code,
-                    status="computed",
-                    missing_inputs=[],
+                    status="insufficient_inputs" if computed_missing else "computed",
+                    missing_inputs=computed_missing,
                     total_cost=total_cost,
+                    direct_parcel_cost=direct_parcel_cost,
+                    farm_overhead_cost=farm_overhead_cost,
                     cost_by_category=cost_by_cat,
                     cost_per_ha=cost_per_ha,
                     total_gross_revenue=cur_revenue,
@@ -277,6 +300,8 @@ def compute_currency_economics_summary(
             )
         else:
             missing: list[str] = []
+            if area <= _ZERO:
+                missing.append("parcel.area_ha")
             if not harvests:
                 missing.append("harvest_records")
             missing.append("harvest_records.sale_price_per_kg")
@@ -286,13 +311,19 @@ def compute_currency_economics_summary(
                     status="insufficient_inputs",
                     missing_inputs=missing,
                     total_cost=total_cost,
+                    direct_parcel_cost=direct_parcel_cost,
+                    farm_overhead_cost=farm_overhead_cost,
                     cost_by_category=cost_by_cat,
                     cost_per_ha=cost_per_ha,
                     total_gross_revenue=None,
                     net_margin=None,
                     margin_per_ha=None,
-                    total_harvested_t=all_harvest_t if (len(all_currencies) == 1 and harvests) else None,
-                    weighted_yield_t_ha=overall_yield_t_ha if (len(all_currencies) == 1 and harvests) else None,
+                    total_harvested_t=(
+                        all_harvest_t if (len(all_currencies) == 1 and all_harvest_t > _ZERO) else None
+                    ),
+                    weighted_yield_t_ha=(
+                        overall_yield_t_ha if (len(all_currencies) == 1 and harvests) else None
+                    ),
                     breakeven_yield_t_ha=None,
                 )
             )

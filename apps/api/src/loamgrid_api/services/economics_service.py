@@ -715,6 +715,7 @@ def _build_economics_response(
             category=c.category.value,
             amount=c.amount,
             currency_code=c.currency_code,
+            is_overhead=c.parcel_id is None,
         )
         for c in cost_rows
     ]
@@ -736,6 +737,8 @@ def _build_economics_response(
             status="computed" if b.status == "computed" else "insufficient_inputs",
             missing_inputs=b.missing_inputs,
             total_cost=b.total_cost,
+            direct_parcel_cost=b.direct_parcel_cost,
+            farm_overhead_cost=b.farm_overhead_cost,
             cost_by_category=b.cost_by_category,
             cost_per_ha=b.cost_per_ha,
             total_gross_revenue=b.total_gross_revenue,
@@ -762,7 +765,7 @@ def _build_economics_response(
         total_harvest_area = sum((h.harvested_area_ha for h in harvest_rows), Decimal("0"))
         weighted_yield_t_ha = (
             quantize_qty(total_harvested_t / total_harvest_area)
-            if total_harvest_area > Decimal("0")
+            if total_harvested_t > Decimal("0") and total_harvest_area > Decimal("0")
             else None
         )
     else:
@@ -848,6 +851,15 @@ def _build_economics_response(
             assumptions=[
                 "All monetary totals use exact Decimal rounding (ROUND_HALF_UP to 0.01).",
                 "Multi-currency entries are never summed or FX-converted automatically.",
+                (
+                    "Parcel-scoped query includes only costs linked to this parcel; "
+                    "farm-level overhead costs (parcel_id IS NULL) are excluded from parcel-only margins."
+                    if parcel_id is not None
+                    else (
+                        "Farm-wide summary separates direct_parcel_cost from farm_overhead_cost "
+                        "(parcel_id IS NULL) and sums both into total_cost."
+                    )
+                ),
             ],
             missing_inputs=missing_inputs if overall_status != "computed" else [],
             advisory_boundary_note=ECONOMICS_ADVISORY_NOTE,

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections import defaultdict
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -24,7 +23,6 @@ from loamgrid_core.agromet.gdd import compute_gdd_series
 from loamgrid_core.agromet.series import select_best_daily_series
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.infra import Job
-from loamgrid_core.models.operations import ApplicationLog, OperationType
 from loamgrid_core.models.parcels import CropPreset, Parcel, Season, SeasonStatus
 from loamgrid_core.models.weather import (
     WaterBalance,
@@ -33,6 +31,7 @@ from loamgrid_core.models.weather import (
     WeatherGranularity,
     WeatherRecord,
 )
+from loamgrid_core.operations.irrigation_bridge import load_parcel_daily_irrigation_mm
 from loamgrid_core.providers.errors import ProviderUnavailableError
 from loamgrid_worker.handlers.enrichment_stubs import _extract_lon_lat
 from loamgrid_worker.providers.nasa_power import NasaPowerConnector
@@ -165,6 +164,7 @@ def _upsert_water_balance_rows(
             "crop_stage": stmt.excluded.crop_stage,
             "precip_mm": stmt.excluded.precip_mm,
             "effective_precip_mm": stmt.excluded.effective_precip_mm,
+            "irrigation_mm": stmt.excluded.irrigation_mm,
             "daily_balance_mm": stmt.excluded.daily_balance_mm,
             "cumulative_deficit_mm": stmt.excluded.cumulative_deficit_mm,
             "gdd_daily": stmt.excluded.gdd_daily,
@@ -364,20 +364,11 @@ def handle_enrichment_weather_sync(
                 .scalars()
                 .all()
             )
-            irr_rows = session.execute(
-                select(ApplicationLog.applied_local_date, ApplicationLog.irrigation_mm).where(
-                    ApplicationLog.parcel_id == parcel_uuid,
-                    ApplicationLog.archived_at.is_(None),
-                    ApplicationLog.operation_type == OperationType.IRRIGATION,
-                    ApplicationLog.irrigation_mm.is_not(None),
-                )
-            ).all()
-            irrigation_by_date: dict[date, float] = defaultdict(float)
-            for local_d, irr_mm in irr_rows:
-                if irr_mm is not None:
-                    irrigation_by_date[local_d] = round(
-                        irrigation_by_date[local_d] + float(irr_mm), 2
-                    )
+            irrigation_by_date = load_parcel_daily_irrigation_mm(
+                session,
+                parcel_uuid,
+                start_date=window_start_date,
+            )
 
         # Pick 1 canonical record per local_date using shared precedence resolver
         ordered_records = select_best_daily_series(stored_daily)
@@ -424,7 +415,7 @@ def handle_enrichment_weather_sync(
             preset_params,
             as_of_date=today_local,
             expected_harvest_date=active_season.expected_harvest_date,
-            irrigation_by_date=dict(irrigation_by_date),
+            irrigation_by_date=irrigation_by_date,
         )
         gdd_res = compute_gdd_series(
             daily_inputs,

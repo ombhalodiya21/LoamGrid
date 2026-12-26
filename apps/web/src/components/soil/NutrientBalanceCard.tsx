@@ -69,6 +69,7 @@ export function NutrientBalanceCard({
   const [logsNotice, setLogsNotice] = React.useState<{
     count: number;
     skipped: string[];
+    scopeNote?: string | null;
   } | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [response, setResponse] = React.useState<NutrientBalanceResponse | null>(null);
@@ -79,7 +80,10 @@ export function NutrientBalanceCard({
     setLogsNotice(null);
     try {
       const res = await apiClient.GET("/api/v1/parcels/{parcel_id}/applied-nutrients", {
-        params: { path: { parcel_id: parcel.id } },
+        params: {
+          path: { parcel_id: parcel.id },
+          query: activeYearSeason?.id ? { season_id: activeYearSeason.id } : undefined,
+        },
       });
       if (res.data) {
         const d = res.data.data;
@@ -94,6 +98,7 @@ export function NutrientBalanceCard({
         setLogsNotice({
           count: d.fertilizer_application_count,
           skipped: d.skipped_non_mass_entries ?? [],
+          scopeNote: d.scope_note ?? null,
         });
         return;
       }
@@ -281,6 +286,9 @@ export function NutrientBalanceCard({
                   ? t("loadedFromLogsNote", { count: logsNotice.count })
                   : t("loadedFromLogsEmpty")}
               </span>
+              {logsNotice.scopeNote ? (
+                <span className="text-(--lg-ink-secondary)">({logsNotice.scopeNote})</span>
+              ) : null}
               {logsNotice.skipped.length > 0 ? (
                 <span className="text-(--lg-ink-secondary)">
                   ({logsNotice.skipped.join("; ")})

@@ -244,7 +244,7 @@ export function CostsAndHarvestsPanel({
   }
 
   return (
-    <Card>
+    <Card className="min-w-0 max-w-full overflow-hidden">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2">
           <Coins className="h-4 w-4 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />

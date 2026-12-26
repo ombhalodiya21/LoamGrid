@@ -418,6 +418,9 @@
     "railMobileSettings": "Settings",
     "railMobileMembers": "Members",
     "railMobileProfile": "Profile",
+    "settingsHubSubtitle": "Manage your account preferences, measurement units, farm members, and resource quotas.",
+    "settingsProfileCardDesc": "Display name, metric or imperial units, currency code, and interface locale.",
+    "settingsMembersCardDesc": "Farm roles, pending invitations, and parcel or storage quotas.",
     "railMethodology": "Methodology (M)",
     "signOut": "Sign out",
     "signingOut": "Signing out...",
@@ -1459,7 +1462,13 @@
     "emptyParcelApplications": "No applications logged for this parcel yet.",
     "emptyParcelHarvests": "No harvest records logged for this parcel yet.",
     "emptyParcelCosts": "No parcel-specific costs recorded yet.",
-    "loadErrorFallback": "Unable to load operations data."
+    "loadErrorFallback": "Unable to load operations data.",
+    "activeSafetyHeading": "Active Label Safety Windows",
+    "activePhiSummary": "Active PHI: {count} window(s) — earliest safe harvest {date} ({days}d remaining)",
+    "activeReiSummary": "Active REI: {count} window(s) — re-entry after {time}",
+    "inventoryAlertsHeading": "Inventory Stock & Expiry Notices",
+    "lowStockAlertItem": "Low stock: {name} ({batch}) — {remaining} / {initial} {unit}",
+    "expiringLotAlertItem": "Expiring: {name} ({batch}) — {date} ({days}d)"
   },
   "catalog": {
     "title": "Controlled Input Catalog",
@@ -1673,6 +1682,7 @@
     "insufficientBody": "Costs are summarized below, while revenue, net margin, and breakeven yield stay withheld until priced harvest records are entered.",
     "costBreakdownTitle": "Costs by Category ({currency})",
     "chartAriaLabel": "Bar chart of recorded operational costs by category",
-    "multiCurrencyNote": "Different currencies are isolated per tab and never summed or auto-converted."
+    "multiCurrencyNote": "Different currencies are isolated per tab and never summed or auto-converted.",
+    "directVsOverheadNote": "Direct parcel: {direct} · Farm overhead: {overhead}"
   }
 }

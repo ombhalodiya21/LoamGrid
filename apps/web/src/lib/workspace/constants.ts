@@ -84,7 +84,7 @@ export function getSupportedTimezones(): string[] {
     if (typeof intlWithSupported.supportedValuesOf === "function") {
       const list = intlWithSupported.supportedValuesOf("timeZone");
       if (list.length > 0) {
-        const set = new Set<string>(["UTC", detected, ...list]);
+        const set = new Set<string>(["UTC", detected, ...FALLBACK_TIMEZONES, ...list]);
         return Array.from(set);
       }
     }

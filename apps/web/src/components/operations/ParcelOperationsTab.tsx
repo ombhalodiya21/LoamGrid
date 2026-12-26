@@ -14,6 +14,7 @@ import {
   type HarvestRecordSchema,
   type InputCatalogItemSchema,
   type InventoryLotSchema,
+  type OperationsAlertsSummary,
   type ParcelSummary,
   type SeasonSummary,
 } from "@/lib/api/client";
@@ -49,6 +50,7 @@ export function ParcelOperationsTab({
     status: DataPanelStatus;
     errorMsg: string | null;
     applications: ApplicationLogSchema[];
+    alerts: OperationsAlertsSummary | null;
     harvests: HarvestRecordSchema[];
     costs: CostEntrySchema[];
     catalogItems: InputCatalogItemSchema[];
@@ -95,6 +97,7 @@ export function ParcelOperationsTab({
             status: "ready",
             errorMsg: null,
             applications: appsRes.data.data.items ?? [],
+            alerts: appsRes.data.data.alerts ?? null,
             harvests: harvRes.data.items ?? [],
             costs: costRes.data.items ?? [],
             catalogItems: catRes.data?.items ?? [],
@@ -110,6 +113,7 @@ export function ParcelOperationsTab({
             t("loadErrorFallback"),
           ),
           applications: [],
+          alerts: null,
           harvests: [],
           costs: [],
           catalogItems: [],
@@ -122,6 +126,7 @@ export function ParcelOperationsTab({
           status: "error",
           errorMsg: extractErrorMessage(err, t("loadErrorFallback")),
           applications: [],
+          alerts: null,
           harvests: [],
           costs: [],
           catalogItems: [],
@@ -139,13 +144,16 @@ export function ParcelOperationsTab({
   const status: DataPanelStatus = activeSnapshot ? activeSnapshot.status : "loading";
   const errorMsg = activeSnapshot?.errorMsg ?? null;
   const applications = activeSnapshot?.applications ?? [];
+  const alerts = activeSnapshot?.alerts ?? null;
   const harvests = activeSnapshot?.harvests ?? [];
   const costs = activeSnapshot?.costs ?? [];
   const catalogItems = activeSnapshot?.catalogItems ?? [];
   const lots = activeSnapshot?.lots ?? [];
+  const activePhiList = alerts?.active_phi ?? [];
+  const activeReiList = alerts?.active_rei ?? [];
 
   return (
-    <div className="space-y-3.5">
+    <div className="min-w-0 max-w-full space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-(--lg-ink-primary)">
           <ClipboardList className="h-4 w-4 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
@@ -175,6 +183,38 @@ export function ParcelOperationsTab({
         minHeightClassName="min-h-[120px]"
       >
         <div className="space-y-3">
+          {activePhiList.length > 0 || activeReiList.length > 0 ? (
+            <div
+              data-testid="parcel-active-safety-pills"
+              className="space-y-1.5 rounded-[10px] border border-(--lg-badge-provisional-border) bg-(--lg-badge-provisional-bg) p-2.5 text-[11px] text-(--lg-badge-provisional-text)"
+            >
+              <div className="flex items-center gap-1.5 font-semibold">
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t("activeSafetyHeading")}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {activePhiList.map((phi) => (
+                  <span
+                    key={`phi-${phi.application_id}`}
+                    className="tabular-data inline-flex items-center rounded-full border border-(--lg-badge-provisional-border) bg-(--lg-surface) px-2 py-0.5 font-medium"
+                  >
+                    {tApp("safeHarvestPill", { date: phi.earliest_safe_harvest_date })}
+                    {phi.input_item_name ? ` (${phi.input_item_name})` : ""}
+                  </span>
+                ))}
+                {activeReiList.map((rei) => (
+                  <span
+                    key={`rei-${rei.application_id}`}
+                    className="tabular-data inline-flex items-center rounded-full border border-(--lg-badge-provisional-border) bg-(--lg-surface) px-2 py-0.5 font-medium"
+                  >
+                    {tApp("reentryPill", { time: formatUtcTimestamp(rei.earliest_reentry_at) })}
+                    {rei.input_item_name ? ` (${rei.input_item_name})` : ""}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {/* Recent Applications */}
           <div className="space-y-2 rounded-[10px] border border-(--lg-border) bg-(--lg-surface) p-3">
             <h4 className="text-xs font-semibold text-(--lg-ink-primary)">
