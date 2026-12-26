@@ -3,7 +3,8 @@
 "use client";
 
 import * as React from "react";
-import { BookOpen, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { BookOpen, ExternalLink, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { apiClient, extractErrorMessage } from "@/lib/api/client";
 import type { components } from "@/lib/api/generated";
@@ -278,19 +279,29 @@ export function MethodologyDrawer({
               <BookOpen className="h-4 w-4 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
               <SheetTitle>{t("title")}</SheetTitle>
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void onRefresh()}
-              disabled={fetchState.status === "loading"}
-            >
-              <RefreshCw
-                className={cn("h-3.5 w-3.5", fetchState.status === "loading" ? "animate-spin" : "")}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              {tc("refresh")}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/methodology"
+                onClick={() => onOpenChange(false)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs font-medium text-(--lg-pine) transition-colors duration-150 hover:bg-(--lg-surface-muted)"
+              >
+                <span>{t("openFullReferenceLink")}</span>
+                <ExternalLink className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+              </Link>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void onRefresh()}
+                disabled={fetchState.status === "loading"}
+              >
+                <RefreshCw
+                  className={cn("h-3.5 w-3.5", fetchState.status === "loading" ? "animate-spin" : "")}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                {tc("refresh")}
+              </Button>
+            </div>
           </div>
           <SheetDescription>{t("subtitle")}</SheetDescription>
         </SheetHeader>

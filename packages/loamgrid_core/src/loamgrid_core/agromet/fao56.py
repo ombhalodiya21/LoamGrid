@@ -328,6 +328,8 @@ def compute_water_balance_series(
     default_taw_mm: float = DEFAULT_ROOT_ZONE_TAW_MM,
     taw_mm: float | None = None,
     taw_source: str = "default_uncalibrated",
+    kc_overrides: Mapping[str, float | None] | None = None,
+    calibration_id: str | None = None,
     as_of_date: date | None = None,
     expected_harvest_date: date | None = None,
     irrigation_by_date: Mapping[date, float] | None = None,
@@ -338,16 +340,43 @@ def compute_water_balance_series(
         raise ValueError("taw_mm must be positive.")
 
     taw_label = int(active_taw_mm) if float(active_taw_mm).is_integer() else round(float(active_taw_mm), 2)
-    taw_note = (
-        f"Uncalibrated default root-zone TAW = {taw_label} mm (source: {taw_source}); "
-        "calibrate with soil lab/sensor data in Phases 9/15."
-        if taw_mm is None and taw_source == "default_uncalibrated"
-        else f"Root-zone TAW = {taw_label} mm (source: {taw_source})."
-    )
+    if taw_mm is None and taw_source == "default_uncalibrated":
+        taw_note = (
+            f"Uncalibrated default root-zone TAW = {taw_label} mm (source: {taw_source}); "
+            "calibrate with soil lab/sensor data in Phases 9/15."
+        )
+    elif calibration_id is not None:
+        taw_note = f"Calibrated TAW = {taw_label} mm ({taw_source}, calibration_id={calibration_id})."
+    else:
+        taw_note = f"Root-zone TAW = {taw_label} mm (source: {taw_source})."
+
+    effective_kc_ini = crop_preset.kc_ini if crop_preset is not None else None
+    effective_kc_mid = crop_preset.kc_mid if crop_preset is not None else None
+    effective_kc_end = crop_preset.kc_end if crop_preset is not None else None
+    applied_kc_notes: list[str] = []
+    if kc_overrides:
+        if kc_overrides.get("kc_ini") is not None:
+            val = float(kc_overrides["kc_ini"])  # type: ignore[arg-type]
+            effective_kc_ini = val
+            applied_kc_notes.append(f"kc_ini={round(val, 4)}")
+        if kc_overrides.get("kc_mid") is not None:
+            val = float(kc_overrides["kc_mid"])  # type: ignore[arg-type]
+            effective_kc_mid = val
+            applied_kc_notes.append(f"kc_mid={round(val, 4)}")
+        if kc_overrides.get("kc_end") is not None:
+            val = float(kc_overrides["kc_end"])  # type: ignore[arg-type]
+            effective_kc_end = val
+            applied_kc_notes.append(f"kc_end={round(val, 4)}")
+
     base_assumptions = [
         taw_note,
         "Effective precipitation estimated as P_eff = 0.8 * P when P > 0 (0.0 when P == 0).",
     ]
+    if applied_kc_notes:
+        cal_suffix = f" (calibration_id={calibration_id})" if calibration_id is not None else ""
+        base_assumptions.append(
+            f"Calibrated Kc overrides applied: {', '.join(applied_kc_notes)}{cal_suffix}."
+        )
 
     if (
         as_of_date is not None
@@ -437,11 +466,14 @@ def compute_water_balance_series(
             kc_missing: float | None = None
             stage_missing: str | None = None
             if season_sowing_date is not None and crop_preset is not None:
+                assert effective_kc_ini is not None
+                assert effective_kc_mid is not None
+                assert effective_kc_end is not None
                 kc_missing, stage_missing = compute_crop_kc(
                     (target_date - season_sowing_date).days,
-                    crop_preset.kc_ini,
-                    crop_preset.kc_mid,
-                    crop_preset.kc_end,
+                    effective_kc_ini,
+                    effective_kc_mid,
+                    effective_kc_end,
                     crop_preset.stage_days_json,
                 )
             logged_irr_missing = (
@@ -543,12 +575,15 @@ def compute_water_balance_series(
 
         assert season_sowing_date is not None
         assert crop_preset is not None
+        assert effective_kc_ini is not None
+        assert effective_kc_mid is not None
+        assert effective_kc_end is not None
         days_since = (day.local_date - season_sowing_date).days
         kc, crop_stage = compute_crop_kc(
             days_since,
-            crop_preset.kc_ini,
-            crop_preset.kc_mid,
-            crop_preset.kc_end,
+            effective_kc_ini,
+            effective_kc_mid,
+            effective_kc_end,
             crop_preset.stage_days_json,
         )
 

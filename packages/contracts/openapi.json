@@ -823,6 +823,39 @@
         "title": "AppliedNutrientsData",
         "type": "object"
       },
+      "ArchiveCalibrationResponse": {
+        "additionalProperties": false,
+        "description": "Confirmation payload after soft-archiving a parcel calibration override.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "recomputed_water_balance_days": {
+            "default": 0,
+            "title": "Recomputed Water Balance Days",
+            "type": "integer"
+          },
+          "status": {
+            "const": "archived",
+            "default": "archived",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "parcel_id"
+        ],
+        "title": "ArchiveCalibrationResponse",
+        "type": "object"
+      },
       "ArchiveDeviceResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1309,6 +1342,17 @@
         "title": "AuthTokenResponse",
         "type": "object"
       },
+      "CalibrationSource": {
+        "description": "Evidence origin for a local parcel FAO-56 calibration override.",
+        "enum": [
+          "lab_calibrated",
+          "sensor_calibrated",
+          "field_trial",
+          "agronomist_override"
+        ],
+        "title": "CalibrationSource",
+        "type": "string"
+      },
       "CircuitState": {
         "description": "Durable circuit-breaker states for external scientific data providers.",
         "enum": [
@@ -1318,6 +1362,427 @@
         ],
         "title": "CircuitState",
         "type": "string"
+      },
+      "ComparisonCurrencyEconomicsItem": {
+        "additionalProperties": false,
+        "description": "Currency-isolated operational cost, revenue, and margin summary for one parcel.",
+        "properties": {
+          "cost_per_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Ha"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "gross_revenue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Revenue"
+          },
+          "net_margin_per_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Margin Per Ha"
+          },
+          "total_cost": {
+            "title": "Total Cost",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency_code",
+          "total_cost"
+        ],
+        "title": "ComparisonCurrencyEconomicsItem",
+        "type": "object"
+      },
+      "ComparisonDeficitPoint": {
+        "additionalProperties": false,
+        "description": "Single daily FAO-56 water balance point in a multi-parcel comparison series.",
+        "properties": {
+          "balance_date": {
+            "format": "date",
+            "title": "Balance Date",
+            "type": "string"
+          },
+          "cumulative_deficit_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cumulative Deficit Mm"
+          },
+          "et0_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Et0 Mm"
+          },
+          "etc_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Etc Mm"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "balance_date",
+          "status"
+        ],
+        "title": "ComparisonDeficitPoint",
+        "type": "object"
+      },
+      "ComparisonParcelSummary": {
+        "additionalProperties": false,
+        "description": "Strict epistemically separated metrics for one parcel in a comparison run.",
+        "properties": {
+          "active_crop_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Crop Name"
+          },
+          "applied_k2o_kg_ha": {
+            "title": "Applied K2O Kg Ha",
+            "type": "number"
+          },
+          "applied_n_kg_ha": {
+            "title": "Applied N Kg Ha",
+            "type": "number"
+          },
+          "applied_p2o5_kg_ha": {
+            "title": "Applied P2O5 Kg Ha",
+            "type": "number"
+          },
+          "area_ha": {
+            "title": "Area Ha",
+            "type": "number"
+          },
+          "cloudy_scene_count": {
+            "title": "Cloudy Scene Count",
+            "type": "integer"
+          },
+          "deficit_series": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonDeficitPoint"
+            },
+            "title": "Deficit Series",
+            "type": "array"
+          },
+          "economics_by_currency": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonCurrencyEconomicsItem"
+            },
+            "title": "Economics By Currency",
+            "type": "array"
+          },
+          "harvest_yield_t_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Harvest Yield T Ha"
+          },
+          "lab_mean_oc_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Mean Oc Pct"
+          },
+          "lab_mean_ph": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Mean Ph"
+          },
+          "lab_sample_count": {
+            "title": "Lab Sample Count",
+            "type": "integer"
+          },
+          "latest_deficit_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Deficit Mm"
+          },
+          "latest_observed_moisture_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Observed Moisture Pct"
+          },
+          "latest_satellite_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Satellite Mean"
+          },
+          "latest_simulated_moisture_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Simulated Moisture Pct"
+          },
+          "latest_valid_pixel_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Valid Pixel Fraction"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "native_resolution_m": {
+            "title": "Native Resolution M",
+            "type": "integer"
+          },
+          "parcel_code": {
+            "title": "Parcel Code",
+            "type": "string"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "ready_scene_count": {
+            "title": "Ready Scene Count",
+            "type": "integer"
+          },
+          "satellite_series": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonSatellitePoint"
+            },
+            "title": "Satellite Series",
+            "type": "array"
+          },
+          "scouting_event_count": {
+            "title": "Scouting Event Count",
+            "type": "integer"
+          },
+          "soilgrids_topsoil_ph": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soilgrids Topsoil Ph"
+          },
+          "soilgrids_topsoil_soc_g_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soilgrids Topsoil Soc G Kg"
+          },
+          "taw_mm": {
+            "title": "Taw Mm",
+            "type": "number"
+          },
+          "taw_source": {
+            "title": "Taw Source",
+            "type": "string"
+          },
+          "total_et0_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Et0 Mm"
+          },
+          "total_etc_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Etc Mm"
+          },
+          "total_gdd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Gdd"
+          },
+          "total_irrigation_mm": {
+            "title": "Total Irrigation Mm",
+            "type": "number"
+          },
+          "total_precip_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Precip Mm"
+          },
+          "water_balance_status": {
+            "title": "Water Balance Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "parcel_code",
+          "name",
+          "area_ha",
+          "taw_source",
+          "taw_mm",
+          "total_irrigation_mm",
+          "water_balance_status",
+          "native_resolution_m",
+          "ready_scene_count",
+          "cloudy_scene_count",
+          "lab_sample_count",
+          "applied_n_kg_ha",
+          "applied_p2o5_kg_ha",
+          "applied_k2o_kg_ha",
+          "scouting_event_count"
+        ],
+        "title": "ComparisonParcelSummary",
+        "type": "object"
+      },
+      "ComparisonSatellitePoint": {
+        "additionalProperties": false,
+        "description": "Single acquisition point in a multi-parcel spectral comparison series.",
+        "properties": {
+          "acquired_date": {
+            "format": "date",
+            "title": "Acquired Date",
+            "type": "string"
+          },
+          "mean_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Value"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "valid_pixel_fraction": {
+            "title": "Valid Pixel Fraction",
+            "type": "number"
+          }
+        },
+        "required": [
+          "acquired_date",
+          "valid_pixel_fraction",
+          "status"
+        ],
+        "title": "ComparisonSatellitePoint",
+        "type": "object"
       },
       "ConvertAdvisoryToTaskRequest": {
         "additionalProperties": false,
@@ -2582,6 +3047,116 @@
         "title": "CreateInvitationRequest",
         "type": "object"
       },
+      "CreateParcelCalibrationRequest": {
+        "additionalProperties": false,
+        "description": "Create or replace an active FAO-56 TAW / Kc calibration override for a parcel or season.",
+        "properties": {
+          "calibration_source": {
+            "$ref": "#/components/schemas/CalibrationSource"
+          },
+          "kc_end_override": {
+            "anyOf": [
+              {
+                "maximum": 1.6,
+                "minimum": 0.15,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kc End Override"
+          },
+          "kc_ini_override": {
+            "anyOf": [
+              {
+                "maximum": 1.6,
+                "minimum": 0.15,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kc Ini Override"
+          },
+          "kc_mid_override": {
+            "anyOf": [
+              {
+                "maximum": 1.6,
+                "minimum": 0.15,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kc Mid Override"
+          },
+          "rationale": {
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "root_depth_m": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 0.1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Depth M"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "soil_sample_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soil Sample Id"
+          },
+          "taw_mm": {
+            "anyOf": [
+              {
+                "maximum": 350.0,
+                "minimum": 20.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taw Mm"
+          }
+        },
+        "required": [
+          "calibration_source",
+          "rationale"
+        ],
+        "title": "CreateParcelCalibrationRequest",
+        "type": "object"
+      },
       "CreateParcelRequest": {
         "additionalProperties": false,
         "description": "Payload for creating a parcel with PostGIS geometry validation and optional initial season.",
@@ -2644,6 +3219,93 @@
         "title": "CreateParcelRequest",
         "type": "object"
       },
+      "CreateResearchExperimentRequest": {
+        "additionalProperties": false,
+        "description": "Save a multi-parcel comparison configuration for repeatable research review.",
+        "properties": {
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "hypothesis_notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis Notes"
+          },
+          "include_simulated_telemetry": {
+            "default": false,
+            "title": "Include Simulated Telemetry",
+            "type": "boolean"
+          },
+          "metrics": {
+            "items": {
+              "enum": [
+                "water_balance",
+                "satellite_ndvi",
+                "satellite_ndmi",
+                "satellite_evi",
+                "satellite_ndre",
+                "soil",
+                "operations_economics",
+                "telemetry"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Metrics",
+            "type": "array"
+          },
+          "parcel_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Parcel Ids",
+            "type": "array"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "title": {
+            "maxLength": 140,
+            "minLength": 2,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "parcel_ids"
+        ],
+        "title": "CreateResearchExperimentRequest",
+        "type": "object"
+      },
       "CreateResearchExportRequest": {
         "additionalProperties": false,
         "description": "Request payload for queuing an async provenance-complete research export.",
@@ -2659,7 +3321,13 @@
                 "soil_lab",
                 "satellite_indices",
                 "telemetry_observed",
-                "telemetry_simulated"
+                "telemetry_simulated",
+                "field_events",
+                "application_logs",
+                "cost_entries",
+                "harvest_records",
+                "advisories",
+                "parcel_calibrations"
               ],
               "type": "string"
             },
@@ -3305,6 +3973,34 @@
           "attachment_id"
         ],
         "title": "DeleteAttachmentResponse",
+        "type": "object"
+      },
+      "DeleteResearchExperimentResponse": {
+        "additionalProperties": false,
+        "description": "Confirmation payload after soft-archiving a saved comparison experiment.",
+        "properties": {
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "deleted",
+            "default": "deleted",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id"
+        ],
+        "title": "DeleteResearchExperimentResponse",
         "type": "object"
       },
       "DeleteResearchExportResponse": {
@@ -4590,6 +5286,121 @@
           "disclaimer"
         ],
         "title": "DiseaseScreeningData",
+        "type": "object"
+      },
+      "EffectiveCalibrationSummary": {
+        "additionalProperties": false,
+        "description": "Effective FAO-56 parameters currently applied to a parcel or active season.",
+        "properties": {
+          "calibration_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibration Id"
+          },
+          "calibration_source": {
+            "title": "Calibration Source",
+            "type": "string"
+          },
+          "is_calibrated": {
+            "title": "Is Calibrated",
+            "type": "boolean"
+          },
+          "kc_end_override": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kc End Override"
+          },
+          "kc_ini_override": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kc Ini Override"
+          },
+          "kc_mid_override": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kc Mid Override"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          },
+          "root_depth_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Depth M"
+          },
+          "soil_sample_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soil Sample Code"
+          },
+          "soil_sample_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soil Sample Id"
+          },
+          "taw_mm": {
+            "title": "Taw Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "is_calibrated",
+          "calibration_source",
+          "taw_mm"
+        ],
+        "title": "EffectiveCalibrationSummary",
         "type": "object"
       },
       "EnrichmentSummaryItem": {
@@ -8209,6 +9020,90 @@
         "title": "MethodologyResponse",
         "type": "object"
       },
+      "MultiParcelComparisonData": {
+        "additionalProperties": false,
+        "description": "Side-by-side multi-parcel comparison dataset.",
+        "properties": {
+          "aligned_satellite_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Aligned Satellite Dates",
+            "type": "array"
+          },
+          "aligned_water_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Aligned Water Dates",
+            "type": "array"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "include_simulated_telemetry": {
+            "default": false,
+            "title": "Include Simulated Telemetry",
+            "type": "boolean"
+          },
+          "index_code": {
+            "enum": [
+              "ndvi",
+              "ndmi",
+              "evi",
+              "ndre"
+            ],
+            "title": "Index Code",
+            "type": "string"
+          },
+          "native_resolution_m": {
+            "title": "Native Resolution M",
+            "type": "integer"
+          },
+          "parcels": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonParcelSummary"
+            },
+            "title": "Parcels",
+            "type": "array"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          }
+        },
+        "required": [
+          "farm_id",
+          "index_code",
+          "native_resolution_m"
+        ],
+        "title": "MultiParcelComparisonData",
+        "type": "object"
+      },
       "NotificationPreferenceResponse": {
         "additionalProperties": false,
         "properties": {
@@ -8591,6 +9486,260 @@
           }
         },
         "title": "OperationsAlertsSummary",
+        "type": "object"
+      },
+      "ParcelCalibrationItem": {
+        "additionalProperties": false,
+        "description": "Persisted parcel or season calibration override record.",
+        "properties": {
+          "calibration_source": {
+            "$ref": "#/components/schemas/CalibrationSource"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By User Id"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "kc_end_override": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kc End Override"
+          },
+          "kc_ini_override": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kc Ini Override"
+          },
+          "kc_mid_override": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kc Mid Override"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "rationale": {
+            "title": "Rationale",
+            "type": "string"
+          },
+          "root_depth_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Depth M"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "soil_sample_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soil Sample Code"
+          },
+          "soil_sample_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soil Sample Id"
+          },
+          "taw_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taw Mm"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "parcel_id",
+          "calibration_source",
+          "rationale",
+          "is_active",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ParcelCalibrationItem",
+        "type": "object"
+      },
+      "ParcelCalibrationsData": {
+        "additionalProperties": false,
+        "description": "Active calibration, effective FAO-56 defaults/overrides, and audit history.",
+        "properties": {
+          "active_calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParcelCalibrationItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effective": {
+            "$ref": "#/components/schemas/EffectiveCalibrationSummary"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ParcelCalibrationItem"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "effective"
+        ],
+        "title": "ParcelCalibrationsData",
+        "type": "object"
+      },
+      "ParcelComparisonRequest": {
+        "additionalProperties": false,
+        "description": "Side-by-side comparison query across 2 to 6 parcels within the same farm.",
+        "properties": {
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "include_simulated_telemetry": {
+            "default": false,
+            "title": "Include Simulated Telemetry",
+            "type": "boolean"
+          },
+          "index_code": {
+            "default": "ndvi",
+            "enum": [
+              "ndvi",
+              "ndmi",
+              "evi",
+              "ndre"
+            ],
+            "title": "Index Code",
+            "type": "string"
+          },
+          "parcel_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Parcel Ids",
+            "type": "array"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          }
+        },
+        "required": [
+          "parcel_ids"
+        ],
+        "title": "ParcelComparisonRequest",
         "type": "object"
       },
       "ParcelDetailResponse": {
@@ -9562,6 +10711,23 @@
         "title": "ProvenancedResponse[IngestReadingsData]",
         "type": "object"
       },
+      "ProvenancedResponse_MultiParcelComparisonData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MultiParcelComparisonData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[MultiParcelComparisonData]",
+        "type": "object"
+      },
       "ProvenancedResponse_NutrientBalanceData_": {
         "additionalProperties": false,
         "properties": {
@@ -9577,6 +10743,40 @@
           "provenance"
         ],
         "title": "ProvenancedResponse[NutrientBalanceData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_ParcelCalibrationItem_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ParcelCalibrationItem"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[ParcelCalibrationItem]",
+        "type": "object"
+      },
+      "ProvenancedResponse_ParcelCalibrationsData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ParcelCalibrationsData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[ParcelCalibrationsData]",
         "type": "object"
       },
       "ProvenancedResponse_ParcelWeatherData_": {
@@ -10124,6 +11324,137 @@
           "farm_id"
         ],
         "title": "RemoveMemberResponse",
+        "type": "object"
+      },
+      "ResearchExperimentItem": {
+        "additionalProperties": false,
+        "description": "Saved multi-parcel comparison experiment.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By User Id"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "hypothesis_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis Notes"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "include_simulated_telemetry": {
+            "default": false,
+            "title": "Include Simulated Telemetry",
+            "type": "boolean"
+          },
+          "metrics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "parcel_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Parcel Ids",
+            "type": "array"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "title",
+          "parcel_ids",
+          "metrics",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ResearchExperimentItem",
+        "type": "object"
+      },
+      "ResearchExperimentListResponse": {
+        "additionalProperties": false,
+        "description": "List of saved comparison experiments for a farm.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ResearchExperimentItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ResearchExperimentListResponse",
         "type": "object"
       },
       "ResearchExportDownloadResponse": {
@@ -15729,6 +17060,84 @@
         ]
       }
     },
+    "/api/v1/calibrations/{calibration_id}": {
+      "delete": {
+        "operationId": "archive_parcel_calibration_api_v1_calibrations__calibration_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calibration_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Calibration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveCalibrationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Archive a parcel calibration and revert FAO-56 water balance to fallback/default",
+        "tags": [
+          "research"
+        ]
+      }
+    },
     "/api/v1/catalog/{item_id}": {
       "delete": {
         "operationId": "delete_catalog_item_api_v1_catalog__item_id__delete",
@@ -20679,6 +22088,258 @@
         ]
       }
     },
+    "/api/v1/farms/{farm_id}/research/compare": {
+      "post": {
+        "operationId": "compare_parcels_api_v1_farms__farm_id__research_compare_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParcelComparisonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_MultiParcelComparisonData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Compare 2 to 6 parcels side-by-side across water balance, satellite, soil, and economics",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/research/experiments": {
+      "get": {
+        "operationId": "list_research_experiments_api_v1_farms__farm_id__research_experiments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchExperimentListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List saved multi-parcel comparison experiments for a farm newest-first",
+        "tags": [
+          "research"
+        ]
+      },
+      "post": {
+        "operationId": "create_research_experiment_api_v1_farms__farm_id__research_experiments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateResearchExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchExperimentItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save a multi-parcel comparison configuration for repeatable research review",
+        "tags": [
+          "research"
+        ]
+      }
+    },
     "/api/v1/farms/{farm_id}/tasks": {
       "get": {
         "operationId": "list_farm_tasks_api_v1_farms__farm_id__tasks_get",
@@ -22941,6 +24602,187 @@
         "summary": "Sum logged fertilizer N, P2O5, and K2O kg/ha for a parcel",
         "tags": [
           "operations"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/calibrations": {
+      "get": {
+        "operationId": "list_parcel_calibrations_api_v1_parcels__parcel_id__calibrations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "season_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Season Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_ParcelCalibrationsData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List parcel FAO-56 calibration audit trail and active effective parameters",
+        "tags": [
+          "research"
+        ]
+      },
+      "post": {
+        "operationId": "create_parcel_calibration_api_v1_parcels__parcel_id__calibrations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateParcelCalibrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_ParcelCalibrationItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create or replace active parcel/season TAW and Kc calibration and recompute FAO-56",
+        "tags": [
+          "research"
         ]
       }
     },
@@ -25275,6 +27117,84 @@
         "summary": "Read sanitized circuit-breaker health states for external scientific providers",
         "tags": [
           "providers"
+        ]
+      }
+    },
+    "/api/v1/research/experiments/{experiment_id}": {
+      "delete": {
+        "operationId": "delete_research_experiment_api_v1_research_experiments__experiment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResearchExperimentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Soft-archive a saved multi-parcel comparison experiment",
+        "tags": [
+          "research"
         ]
       }
     },

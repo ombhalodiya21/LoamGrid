@@ -581,6 +581,24 @@ export function PlatformDiagnostics() {
           </CardContent>
         </Card>
       </DataPanel>
+
+      <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-(--lg-border) pt-5 text-xs text-(--lg-ink-secondary)">
+        <span>LoamGrid Daylight Diagnostics &amp; Provenance</span>
+        <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
+          <Link href="/" className="font-medium hover:text-(--lg-ink-primary) hover:underline">
+            {t("backToOverview")}
+          </Link>
+          <Link href="/demo" className="font-medium hover:text-(--lg-ink-primary) hover:underline">
+            Public Demo
+          </Link>
+          <Link
+            href="/methodology"
+            className="font-medium text-(--lg-pine) hover:underline"
+          >
+            {t("openMethodology")}
+          </Link>
+        </nav>
+      </footer>
     </main>
   );
 }

@@ -316,9 +316,15 @@ export function DemoWorkspace() {
                 {fetchState.workspace.region_label}
               </span>
             ) : null}
-            <Button variant="secondary" size="sm" onClick={() => openMethodology()}>
+            <Link
+              href="/methodology"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3 text-xs font-medium text-(--lg-ink-primary) transition-colors duration-150 hover:bg-(--lg-surface-muted)"
+            >
               <BookOpen className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
               {tc("methodology")}
+            </Link>
+            <Button variant="secondary" size="sm" onClick={() => openMethodology()}>
+              <BookOpen className="h-3.5 w-3.5 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
               <kbd className="tabular-data rounded border border-(--lg-border) bg-(--lg-surface-muted) px-1 py-0.5 text-[10px] text-(--lg-ink-muted)">
                 {tc("shortcutM")}
               </kbd>

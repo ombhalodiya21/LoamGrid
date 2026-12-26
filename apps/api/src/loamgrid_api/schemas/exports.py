@@ -22,6 +22,12 @@ ExportDomainCode = Literal[
     "satellite_indices",
     "telemetry_observed",
     "telemetry_simulated",
+    "field_events",
+    "application_logs",
+    "cost_entries",
+    "harvest_records",
+    "advisories",
+    "parcel_calibrations",
 ]
 
 

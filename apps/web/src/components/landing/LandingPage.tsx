@@ -85,7 +85,6 @@ const HERO_LAB_PROVENANCE: ProvenanceEnvelope = {
 
 export function LandingPage() {
   const t = useTranslations("landing");
-  const tc = useTranslations("common");
   const { openMethodology } = useMethodology();
 
   const workflows = [
@@ -162,16 +161,12 @@ export function LandingPage() {
               >
                 {t("navProvenance")}
               </a>
-              <button
-                type="button"
-                onClick={() => openMethodology()}
-                className="inline-flex items-center gap-1.5 font-medium text-(--lg-ink-secondary) transition-colors duration-150 hover:text-(--lg-ink-primary) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lg-pine)"
+              <Link
+                href="/methodology"
+                className="font-medium text-(--lg-ink-secondary) transition-colors duration-150 hover:text-(--lg-ink-primary)"
               >
-                <span>{t("navMethodology")}</span>
-                <kbd className="tabular-data rounded border border-(--lg-border) bg-(--lg-surface-muted) px-1 py-0.5 text-[10px] text-(--lg-ink-muted)">
-                  {tc("shortcutM")}
-                </kbd>
-              </button>
+                {t("navMethodology")}
+              </Link>
               <Link
                 href="/status"
                 className="font-medium text-(--lg-ink-secondary) transition-colors duration-150 hover:text-(--lg-ink-primary)"
@@ -471,13 +466,12 @@ export function LandingPage() {
                 </Link>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => openMethodology()}
+                <Link
+                  href="/methodology"
                   className="font-medium text-(--lg-ink-secondary) hover:text-(--lg-ink-primary) hover:underline"
                 >
                   {t("footerMethodology")}
-                </button>
+                </Link>
               </li>
               <li>
                 <a

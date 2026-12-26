@@ -186,6 +186,30 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
         ],
     ),
     MethodologyFormula(
+        id="parcel_calibration_override",
+        name="Local Parcel TAW & Kc Calibration Override",
+        category="agronomy_water",
+        formula="TAW_eff = season_cal.taw_mm ?? parcel_cal.taw_mm ?? 100.0 mm; Kc_eff = override ?? FAO56_T12",
+        method_version="calibration-override-v1.0",
+        data_kind=DataKind.LAB_MEASURED,
+        native_resolution_m=None,
+        resampling_note=None,
+        assumptions=[
+            (
+                "Season-scoped active calibration takes precedence over parcel-wide calibration "
+                "(taw_mm in [20, 350] mm; Kc in [0.15, 1.60])."
+            ),
+            (
+                "Active calibration overrides persist automatically across scheduled and manual "
+                "Open-Meteo / NASA POWER weather syncs."
+            ),
+            "Archiving an active calibration immediately reverts water balance to fallback or 100 mm default.",
+        ],
+        limitations=[
+            "Local TAW and Kc overrides refine model boundaries; outputs remain modeled water-balance estimates.",
+        ],
+    ),
+    MethodologyFormula(
         id="gdd",
         name="Growing Degree Days (GDD)",
         category="agronomy_phenology",
@@ -255,6 +279,23 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
         ],
         limitations=[
             "Static 250 m global model; does not reflect recent management, compost, or current soil moisture.",
+        ],
+    ),
+    MethodologyFormula(
+        id="soil_lab_csv_import",
+        name="Laboratory Soil Assay CSV Import & Proximity Verification",
+        category="soil_measured",
+        formula="ST_DWithin(parcel.boundary::geography, sample.location::geography, 50.0 m); strict SI analyte bounds",
+        method_version="soil-lab-csv-v1.0",
+        data_kind=DataKind.LAB_MEASURED,
+        native_resolution_m=None,
+        resampling_note="Point composite laboratory assays stored strictly separate from SoilGrids 250 m predictions.",
+        assumptions=[
+            "Rejects spreadsheet formula triggers (=, +, -, @, tab, CR) and supports dry_run validation before commit.",
+            "Supports atomic all-or-nothing or partial row-level error reporting.",
+        ],
+        limitations=[
+            "Composite core assays represent the sampled depth interval and collection date only.",
         ],
     ),
     MethodologyFormula(
@@ -338,6 +379,33 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
         ],
         limitations=[
             "Export bundles snapshot persisted records at generation time and expire after EXPORT_RETENTION_DAYS.",
+        ],
+    ),
+    MethodologyFormula(
+        id="research_compare",
+        name="Multi-Parcel Side-by-Side Comparison & Saved Experiments",
+        category="research_exports",
+        formula=(
+            "Compare(2..6 parcels): FAO-56 deficit + S2(10m/20m null-preserved) + "
+            "Soil(ESTIMATED vs MEASURED) + Economics(per currency)"
+        ),
+        method_version="research-compare-v1.0",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        native_resolution_m=20.0,
+        resampling_note=(
+            "Aligns dates across 2 to 6 farm parcels without interpolating cloud-masked gaps "
+            "or blending soil/currency domains."
+        ),
+        assumptions=[
+            "Strictly preserves SoilGrids (ESTIMATED) and lab assays (MEASURED) in separate columns.",
+            "Groups operational costs and net margins strictly by currency_code.",
+            "Virtual simulator telemetry (SYNTHETIC) remains excluded unless explicitly requested.",
+        ],
+        limitations=[
+            (
+                "Cross-parcel comparisons highlight differences to investigate in-field and "
+                "do not establish causal treatment efficacy."
+            ),
         ],
     ),
     MethodologyFormula(
@@ -468,6 +536,21 @@ NOTICE_ATTRIBUTIONS: tuple[DatasetAttribution, ...] = (
         attribution="© OpenStreetMap contributors (https://www.openstreetmap.org/copyright).",
         license="ODbL v1.0",
         terms_note="Visible attribution required in every map viewport.",
+    ),
+    DatasetAttribution(
+        provider="FAO Irrigation and Drainage Paper No. 56",
+        attribution="Allen, R.G., Pereira, L.S., Raes, D., Smith, M. (1998). Crop Evapotranspiration (FAO-56).",
+        license="Scientific methodological reference",
+        terms_note="Reference Penman-Monteith ET0 and single crop coefficient methodology.",
+    ),
+    DatasetAttribution(
+        provider="Stull (2011) Wet-Bulb Approximation",
+        attribution=(
+            "Stull, R. (2011). Wet-Bulb Temperature from Relative Humidity and Air Temperature. "
+            "J. Appl. Meteor. Climatol."
+        ),
+        license="Scientific methodological reference",
+        terms_note="Empirical wet-bulb Delta-T calculation for hourly spray workability screening.",
     ),
 )
 

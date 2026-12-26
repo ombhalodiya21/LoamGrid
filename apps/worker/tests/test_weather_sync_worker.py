@@ -31,6 +31,7 @@ from loamgrid_core.models.infra import (
 )
 from loamgrid_core.models.operations import ApplicationLog, InputCatalogItem, InventoryLot
 from loamgrid_core.models.parcels import CropPreset, Parcel, ParcelStatus, Season, SeasonStatus
+from loamgrid_core.models.research import ParcelCalibration
 from loamgrid_core.models.satellite import IndexSummary, SatelliteScene
 from loamgrid_core.models.telemetry import Device, SensorReading
 from loamgrid_core.models.weather import (
@@ -117,6 +118,7 @@ def weather_worker_db() -> Generator[tuple[sessionmaker[Session], Settings], Non
         CropPreset.__table__,
         Parcel.__table__,
         Season.__table__,
+        ParcelCalibration.__table__,
         WeatherRecord.__table__,
         WaterBalance.__table__,
         InputCatalogItem.__table__,

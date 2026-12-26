@@ -39,6 +39,7 @@ class ExportParcelRecord:
     lab_sample_count: int
     created_at_utc: str
     updated_at_utc: str
+    active_calibration: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,6 +263,129 @@ class ExportDeviceGeoRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class ExportFieldEventRecord:
+    """Field scouting observation record (ready attachment SHA-256s only; zero staging keys)."""
+
+    event_id: str
+    parcel_id: str
+    client_event_id: str
+    version: int
+    category: str
+    severity: str
+    title: str
+    notes: str | None
+    longitude: float
+    latitude: float
+    within_parcel_boundary: bool
+    gps_accuracy_m: float | None
+    location_source: str
+    observed_at_utc: str
+    ready_attachment_count: int
+    ready_attachment_sha256s: list[str]
+
+
+@dataclass(frozen=True, slots=True)
+class ExportApplicationLogRecord:
+    """Parcel application, fertilization, spray, or irrigation log record."""
+
+    application_id: str
+    parcel_id: str
+    season_id: str | None
+    operation_type: str
+    input_name: str | None
+    batch_code: str | None
+    applied_at_utc: str
+    applied_local_date: str
+    quantity_total: str | None
+    unit: str | None
+    area_treated_ha: str
+    rate_per_ha: str | None
+    irrigation_mm: str | None
+    earliest_safe_harvest_date: str | None
+    earliest_reentry_at_utc: str | None
+    notes: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ExportCostEntryRecord:
+    """Exact Decimal cost ledger entry isolated by currency_code."""
+
+    cost_id: str
+    parcel_id: str | None
+    season_id: str | None
+    application_log_id: str | None
+    category: str
+    description: str
+    incurred_on: str
+    amount: str
+    currency_code: str
+    auto_generated: bool
+    notes: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ExportHarvestRecord:
+    """Parcel harvest mass, moisture adjustment, and optional revenue record."""
+
+    harvest_id: str
+    parcel_id: str
+    season_id: str | None
+    harvested_at: str
+    crop_name: str
+    harvested_area_ha: str
+    gross_quantity_kg: str
+    moisture_pct: str | None
+    standard_moisture_pct: str | None
+    dry_quantity_kg: str | None
+    yield_t_ha: str
+    sale_price_per_kg: str | None
+    gross_revenue: str | None
+    currency_code: str | None
+    phi_warning_flag: bool
+    notes: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ExportAdvisoryRecord:
+    """Deterministic rule-based inspection advisory record."""
+
+    advisory_id: str
+    parcel_id: str | None
+    rule_code: str
+    severity: str
+    status: str
+    epistemic_badge: str
+    data_kind: str
+    title: str
+    method_version: str
+    first_detected_at_utc: str
+    last_evaluated_at_utc: str
+    resolved_at_utc: str | None
+    thresholds_json: dict[str, Any]
+    evidence_json: dict[str, Any]
+    advisory_boundary_note: str
+
+
+@dataclass(frozen=True, slots=True)
+class ExportParcelCalibrationRecord:
+    """Parcel or season FAO-56 calibration override record."""
+
+    calibration_id: str
+    parcel_id: str
+    season_id: str | None
+    calibration_source: str
+    taw_mm: float | None
+    root_depth_m: float | None
+    kc_ini_override: float | None
+    kc_mid_override: float | None
+    kc_end_override: float | None
+    soil_sample_id: str | None
+    is_active: bool
+    rationale: str
+    created_at_utc: str
+
+
+@dataclass(frozen=True, slots=True)
 class ExportDatasetBundle:
     """Typed, strictly epistemically separated dataset passed to export serializers."""
 
@@ -276,6 +400,12 @@ class ExportDatasetBundle:
     sensor_readings_observed: tuple[ExportSensorReadingRecord, ...] = ()
     sensor_readings_simulated: tuple[ExportSensorReadingRecord, ...] = ()
     devices: tuple[ExportDeviceGeoRecord, ...] = ()
+    field_events: tuple[ExportFieldEventRecord, ...] = ()
+    application_logs: tuple[ExportApplicationLogRecord, ...] = ()
+    cost_entries: tuple[ExportCostEntryRecord, ...] = ()
+    harvest_records: tuple[ExportHarvestRecord, ...] = ()
+    advisories: tuple[ExportAdvisoryRecord, ...] = ()
+    parcel_calibrations: tuple[ExportParcelCalibrationRecord, ...] = ()
     requested_domains: tuple[str, ...] = ()
     include_farm_features: bool = True
     include_simulated_telemetry: bool = False
@@ -332,6 +462,11 @@ def serialize_geojson_bundle(
                             "data_kind": "lab_measured",
                             "epistemic_badge": "MEASURED",
                         },
+                        **(
+                            {"active_calibration": parcel.active_calibration}
+                            if parcel.active_calibration is not None
+                            else {}
+                        ),
                         "created_at_utc": parcel.created_at_utc,
                         "updated_at_utc": parcel.updated_at_utc,
                     },
@@ -430,6 +565,38 @@ def serialize_geojson_bundle(
                         "epistemic_badge": "SYNTHETIC" if dev.is_virtual else "MEASURED",
                         "status": dev.status,
                         "last_seen_at_utc": dev.last_seen_at_utc,
+                    },
+                }
+            )
+
+    if "field_events" in requested:
+        for ev in bundle.field_events:
+            features.append(
+                {
+                    "type": "Feature",
+                    "id": f"field_event:{ev.event_id}",
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [ev.longitude, ev.latitude],
+                    },
+                    "properties": {
+                        "feature_kind": "field_event",
+                        "event_id": ev.event_id,
+                        "parcel_id": ev.parcel_id,
+                        "client_event_id": ev.client_event_id,
+                        "version": ev.version,
+                        "category": ev.category,
+                        "severity": ev.severity,
+                        "title": ev.title,
+                        "notes": ev.notes,
+                        "within_parcel_boundary": ev.within_parcel_boundary,
+                        "gps_accuracy_m": ev.gps_accuracy_m,
+                        "location_source": ev.location_source,
+                        "observed_at_utc": ev.observed_at_utc,
+                        "ready_attachment_count": ev.ready_attachment_count,
+                        "ready_attachment_sha256s": ev.ready_attachment_sha256s,
+                        "data_kind": "field_observation",
+                        "epistemic_badge": "MEASURED",
                     },
                 }
             )
@@ -719,6 +886,145 @@ def serialize_json_bundle(
                 "quality_flag": r.quality_flag,
             }
             for r in bundle.sensor_readings_simulated
+        ]
+
+    if "field_events" in requested:
+        payload["field_events"] = [
+            {
+                "event_id": ev.event_id,
+                "parcel_id": ev.parcel_id,
+                "client_event_id": ev.client_event_id,
+                "version": ev.version,
+                "category": ev.category,
+                "severity": ev.severity,
+                "title": ev.title,
+                "notes": ev.notes,
+                "longitude": ev.longitude,
+                "latitude": ev.latitude,
+                "within_parcel_boundary": ev.within_parcel_boundary,
+                "gps_accuracy_m": ev.gps_accuracy_m,
+                "location_source": ev.location_source,
+                "observed_at_utc": ev.observed_at_utc,
+                "ready_attachment_count": ev.ready_attachment_count,
+                "ready_attachment_sha256s": ev.ready_attachment_sha256s,
+                "data_kind": "observed",
+                "epistemic_badge": "MEASURED",
+            }
+            for ev in bundle.field_events
+        ]
+
+    if "application_logs" in requested:
+        payload["application_logs"] = [
+            {
+                "application_id": a.application_id,
+                "parcel_id": a.parcel_id,
+                "season_id": a.season_id,
+                "operation_type": a.operation_type,
+                "input_name": a.input_name,
+                "batch_code": a.batch_code,
+                "applied_at_utc": a.applied_at_utc,
+                "applied_local_date": a.applied_local_date,
+                "quantity_total": a.quantity_total,
+                "unit": a.unit,
+                "area_treated_ha": a.area_treated_ha,
+                "rate_per_ha": a.rate_per_ha,
+                "irrigation_mm": a.irrigation_mm,
+                "earliest_safe_harvest_date": a.earliest_safe_harvest_date,
+                "earliest_reentry_at_utc": a.earliest_reentry_at_utc,
+                "notes": a.notes,
+                "data_kind": "observed",
+                "epistemic_badge": "MEASURED",
+            }
+            for a in bundle.application_logs
+        ]
+
+    if "cost_entries" in requested:
+        payload["cost_entries"] = [
+            {
+                "cost_id": c.cost_id,
+                "parcel_id": c.parcel_id,
+                "season_id": c.season_id,
+                "application_log_id": c.application_log_id,
+                "category": c.category,
+                "description": c.description,
+                "incurred_on": c.incurred_on,
+                "amount": c.amount,
+                "currency_code": c.currency_code,
+                "auto_generated": c.auto_generated,
+                "notes": c.notes,
+                "data_kind": "observed",
+                "epistemic_badge": "MEASURED",
+            }
+            for c in bundle.cost_entries
+        ]
+
+    if "harvest_records" in requested:
+        payload["harvest_records"] = [
+            {
+                "harvest_id": h.harvest_id,
+                "parcel_id": h.parcel_id,
+                "season_id": h.season_id,
+                "harvested_at": h.harvested_at,
+                "crop_name": h.crop_name,
+                "harvested_area_ha": h.harvested_area_ha,
+                "gross_quantity_kg": h.gross_quantity_kg,
+                "moisture_pct": h.moisture_pct,
+                "standard_moisture_pct": h.standard_moisture_pct,
+                "dry_quantity_kg": h.dry_quantity_kg,
+                "yield_t_ha": h.yield_t_ha,
+                "sale_price_per_kg": h.sale_price_per_kg,
+                "gross_revenue": h.gross_revenue,
+                "currency_code": h.currency_code,
+                "phi_warning_flag": h.phi_warning_flag,
+                "notes": h.notes,
+                "data_kind": "observed",
+                "epistemic_badge": "MEASURED",
+            }
+            for h in bundle.harvest_records
+        ]
+
+    if "advisories" in requested:
+        payload["advisories"] = [
+            {
+                "advisory_id": adv.advisory_id,
+                "parcel_id": adv.parcel_id,
+                "rule_code": adv.rule_code,
+                "severity": adv.severity,
+                "status": adv.status,
+                "epistemic_badge": adv.epistemic_badge,
+                "data_kind": adv.data_kind,
+                "title": adv.title,
+                "method_version": adv.method_version,
+                "first_detected_at_utc": adv.first_detected_at_utc,
+                "last_evaluated_at_utc": adv.last_evaluated_at_utc,
+                "resolved_at_utc": adv.resolved_at_utc,
+                "thresholds_json": adv.thresholds_json,
+                "evidence_json": adv.evidence_json,
+                "advisory_boundary_note": adv.advisory_boundary_note,
+            }
+            for adv in bundle.advisories
+        ]
+
+    if "parcel_calibrations" in requested:
+        payload["parcel_calibrations"] = [
+            {
+                "calibration_id": cal.calibration_id,
+                "parcel_id": cal.parcel_id,
+                "season_id": cal.season_id,
+                "calibration_source": cal.calibration_source,
+                "taw_mm": cal.taw_mm,
+                "root_depth_m": cal.root_depth_m,
+                "kc_ini_override": cal.kc_ini_override,
+                "kc_mid_override": cal.kc_mid_override,
+                "kc_end_override": cal.kc_end_override,
+                "soil_sample_id": cal.soil_sample_id,
+                "is_active": cal.is_active,
+                "rationale": cal.rationale,
+                "created_at_utc": cal.created_at_utc,
+                "data_kind": "lab_measured",
+                "epistemic_badge": "MEASURED",
+            }
+            for cal in bundle.parcel_calibrations
         ]
 
     return (json.dumps(payload, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
@@ -1406,6 +1712,276 @@ def serialize_csv_zip_bundle(
                             "SYNTHETIC virtual sensor stream; do not use for operational decisions",
                         ]
                         for r in bundle.sensor_readings_simulated
+                    ],
+                ),
+            )
+
+        if "field_events" in requested:
+            _add_zip_entry(
+                zf,
+                arcname="field_events.csv",
+                date_time=dt_tuple,
+                data=_write_csv_bytes(
+                    [
+                        "event_id",
+                        "parcel_id",
+                        "client_event_id",
+                        "version",
+                        "category",
+                        "severity",
+                        "title",
+                        "notes",
+                        "longitude",
+                        "latitude",
+                        "within_parcel_boundary",
+                        "gps_accuracy_m",
+                        "location_source",
+                        "observed_at_utc",
+                        "ready_attachment_count",
+                        "ready_attachment_sha256s",
+                    ],
+                    [
+                        [
+                            ev.event_id,
+                            ev.parcel_id,
+                            ev.client_event_id,
+                            ev.version,
+                            ev.category,
+                            ev.severity,
+                            ev.title,
+                            ev.notes,
+                            ev.longitude,
+                            ev.latitude,
+                            ev.within_parcel_boundary,
+                            ev.gps_accuracy_m,
+                            ev.location_source,
+                            ev.observed_at_utc,
+                            ev.ready_attachment_count,
+                            ev.ready_attachment_sha256s,
+                        ]
+                        for ev in bundle.field_events
+                    ],
+                ),
+            )
+
+        if "application_logs" in requested:
+            _add_zip_entry(
+                zf,
+                arcname="application_logs.csv",
+                date_time=dt_tuple,
+                data=_write_csv_bytes(
+                    [
+                        "application_id",
+                        "parcel_id",
+                        "season_id",
+                        "operation_type",
+                        "input_name",
+                        "batch_code",
+                        "applied_at_utc",
+                        "applied_local_date",
+                        "quantity_total",
+                        "unit",
+                        "area_treated_ha",
+                        "rate_per_ha",
+                        "irrigation_mm",
+                        "earliest_safe_harvest_date",
+                        "earliest_reentry_at_utc",
+                        "notes",
+                    ],
+                    [
+                        [
+                            a.application_id,
+                            a.parcel_id,
+                            a.season_id,
+                            a.operation_type,
+                            a.input_name,
+                            a.batch_code,
+                            a.applied_at_utc,
+                            a.applied_local_date,
+                            a.quantity_total,
+                            a.unit,
+                            a.area_treated_ha,
+                            a.rate_per_ha,
+                            a.irrigation_mm,
+                            a.earliest_safe_harvest_date,
+                            a.earliest_reentry_at_utc,
+                            a.notes,
+                        ]
+                        for a in bundle.application_logs
+                    ],
+                ),
+            )
+
+        if "cost_entries" in requested:
+            _add_zip_entry(
+                zf,
+                arcname="cost_entries.csv",
+                date_time=dt_tuple,
+                data=_write_csv_bytes(
+                    [
+                        "cost_id",
+                        "parcel_id",
+                        "season_id",
+                        "application_log_id",
+                        "category",
+                        "description",
+                        "incurred_on",
+                        "amount",
+                        "currency_code",
+                        "auto_generated",
+                        "notes",
+                    ],
+                    [
+                        [
+                            c.cost_id,
+                            c.parcel_id,
+                            c.season_id,
+                            c.application_log_id,
+                            c.category,
+                            c.description,
+                            c.incurred_on,
+                            c.amount,
+                            c.currency_code,
+                            c.auto_generated,
+                            c.notes,
+                        ]
+                        for c in bundle.cost_entries
+                    ],
+                ),
+            )
+
+        if "harvest_records" in requested:
+            _add_zip_entry(
+                zf,
+                arcname="harvest_records.csv",
+                date_time=dt_tuple,
+                data=_write_csv_bytes(
+                    [
+                        "harvest_id",
+                        "parcel_id",
+                        "season_id",
+                        "harvested_at",
+                        "crop_name",
+                        "harvested_area_ha",
+                        "gross_quantity_kg",
+                        "moisture_pct",
+                        "standard_moisture_pct",
+                        "dry_quantity_kg",
+                        "yield_t_ha",
+                        "sale_price_per_kg",
+                        "gross_revenue",
+                        "currency_code",
+                        "phi_warning_flag",
+                        "notes",
+                    ],
+                    [
+                        [
+                            h.harvest_id,
+                            h.parcel_id,
+                            h.season_id,
+                            h.harvested_at,
+                            h.crop_name,
+                            h.harvested_area_ha,
+                            h.gross_quantity_kg,
+                            h.moisture_pct,
+                            h.standard_moisture_pct,
+                            h.dry_quantity_kg,
+                            h.yield_t_ha,
+                            h.sale_price_per_kg,
+                            h.gross_revenue,
+                            h.currency_code,
+                            h.phi_warning_flag,
+                            h.notes,
+                        ]
+                        for h in bundle.harvest_records
+                    ],
+                ),
+            )
+
+        if "advisories" in requested:
+            _add_zip_entry(
+                zf,
+                arcname="advisories.csv",
+                date_time=dt_tuple,
+                data=_write_csv_bytes(
+                    [
+                        "advisory_id",
+                        "parcel_id",
+                        "rule_code",
+                        "severity",
+                        "status",
+                        "epistemic_badge",
+                        "data_kind",
+                        "title",
+                        "method_version",
+                        "first_detected_at_utc",
+                        "last_evaluated_at_utc",
+                        "resolved_at_utc",
+                        "thresholds_json",
+                        "evidence_json",
+                        "advisory_boundary_note",
+                    ],
+                    [
+                        [
+                            adv.advisory_id,
+                            adv.parcel_id,
+                            adv.rule_code,
+                            adv.severity,
+                            adv.status,
+                            adv.epistemic_badge,
+                            adv.data_kind,
+                            adv.title,
+                            adv.method_version,
+                            adv.first_detected_at_utc,
+                            adv.last_evaluated_at_utc,
+                            adv.resolved_at_utc,
+                            adv.thresholds_json,
+                            adv.evidence_json,
+                            adv.advisory_boundary_note,
+                        ]
+                        for adv in bundle.advisories
+                    ],
+                ),
+            )
+
+        if "parcel_calibrations" in requested:
+            _add_zip_entry(
+                zf,
+                arcname="parcel_calibrations.csv",
+                date_time=dt_tuple,
+                data=_write_csv_bytes(
+                    [
+                        "calibration_id",
+                        "parcel_id",
+                        "season_id",
+                        "calibration_source",
+                        "taw_mm",
+                        "root_depth_m",
+                        "kc_ini_override",
+                        "kc_mid_override",
+                        "kc_end_override",
+                        "soil_sample_id",
+                        "is_active",
+                        "rationale",
+                        "created_at_utc",
+                    ],
+                    [
+                        [
+                            cal.calibration_id,
+                            cal.parcel_id,
+                            cal.season_id,
+                            cal.calibration_source,
+                            cal.taw_mm,
+                            cal.root_depth_m,
+                            cal.kc_ini_override,
+                            cal.kc_mid_override,
+                            cal.kc_end_override,
+                            cal.soil_sample_id,
+                            cal.is_active,
+                            cal.rationale,
+                            cal.created_at_utc,
+                        ]
+                        for cal in bundle.parcel_calibrations
                     ],
                 ),
             )

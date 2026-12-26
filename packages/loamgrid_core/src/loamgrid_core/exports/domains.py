@@ -201,6 +201,92 @@ EXPORT_DOMAIN_REGISTRY: dict[str, ExportDomainDescriptor] = {
         ),
         resampling_notes=None,
     ),
+    "field_events": ExportDomainDescriptor(
+        key="field_events",
+        label="Field Scouting Observations",
+        data_kind=DataKind.OBSERVED,
+        epistemic_badge=EpistemicBadge.MEASURED,
+        method_versions=("field-scouting-v1.0",),
+        units={"gps_accuracy_m": "m", "crs": "EPSG:4326"},
+        csv_filename="field_events.csv",
+        json_key="field_events",
+        uncertainty_notes=(
+            "Operator-logged field scouting entries with GPS horizontal accuracy and EXIF-verified "
+            "ready attachment SHA-256 digests (staging keys and private URLs excluded)."
+        ),
+        resampling_notes=None,
+    ),
+    "application_logs": ExportDomainDescriptor(
+        key="application_logs",
+        label="Application & Irrigation Logs",
+        data_kind=DataKind.OBSERVED,
+        epistemic_badge=EpistemicBadge.MEASURED,
+        method_versions=("farm-operations-v1.0",),
+        units={"area_treated_ha": "ha", "irrigation_mm": "mm"},
+        csv_filename="application_logs.csv",
+        json_key="application_logs",
+        uncertainty_notes=(
+            "Operator-recorded fertilization, spraying, irrigation, and tillage applications "
+            "with informational PHI/REI label safety snapshots."
+        ),
+        resampling_notes=None,
+    ),
+    "cost_entries": ExportDomainDescriptor(
+        key="cost_entries",
+        label="Direct Operational Costs",
+        data_kind=DataKind.OBSERVED,
+        epistemic_badge=EpistemicBadge.MEASURED,
+        method_versions=("farm-economics-v1.0",),
+        units={"amount": "currency_code"},
+        csv_filename="cost_entries.csv",
+        json_key="cost_entries",
+        uncertainty_notes=(
+            "Exact Decimal cost ledger entries isolated by currency_code without cross-currency blending."
+        ),
+        resampling_notes=None,
+    ),
+    "harvest_records": ExportDomainDescriptor(
+        key="harvest_records",
+        label="Harvest & Yield Records",
+        data_kind=DataKind.OBSERVED,
+        epistemic_badge=EpistemicBadge.MEASURED,
+        method_versions=("farm-economics-v1.0",),
+        units={"harvested_area_ha": "ha", "gross_quantity_kg": "kg", "yield_t_ha": "t/ha"},
+        csv_filename="harvest_records.csv",
+        json_key="harvest_records",
+        uncertainty_notes=(
+            "Harvested mass, optional moisture-adjusted dry weight, and optional revenue per currency_code."
+        ),
+        resampling_notes=None,
+    ),
+    "advisories": ExportDomainDescriptor(
+        key="advisories",
+        label="Inspection Advisories (Rule-Based)",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        epistemic_badge=EpistemicBadge.PROVISIONAL,
+        method_versions=("advisory-rules-v1.0",),
+        units={"native_resolution_m": "m"},
+        csv_filename="advisories.csv",
+        json_key="advisories",
+        uncertainty_notes=(
+            "Deterministic rule-based inspection alerts excluding simulated telemetry and cloudy scenes."
+        ),
+        resampling_notes="Preserves underlying rule spatial resolution (10 m NDVI / 20 m SWIR NDMI).",
+    ),
+    "parcel_calibrations": ExportDomainDescriptor(
+        key="parcel_calibrations",
+        label="Parcel FAO-56 Calibrations",
+        data_kind=DataKind.LAB_MEASURED,
+        epistemic_badge=EpistemicBadge.MEASURED,
+        method_versions=("calibration-override-v1.0",),
+        units={"taw_mm": "mm", "root_depth_m": "m"},
+        csv_filename="parcel_calibrations.csv",
+        json_key="parcel_calibrations",
+        uncertainty_notes=(
+            "Local parcel or season TAW and Kc calibration overrides with evidence rationale."
+        ),
+        resampling_notes=None,
+    ),
 }
 
 ALL_EXPORT_DOMAINS: tuple[str, ...] = tuple(EXPORT_DOMAIN_REGISTRY.keys())

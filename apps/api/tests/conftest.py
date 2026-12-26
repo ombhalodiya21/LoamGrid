@@ -45,6 +45,7 @@ from loamgrid_core.models.operations import (
     InventoryLot,
 )
 from loamgrid_core.models.parcels import CropPreset, FarmFeature, Parcel, Season
+from loamgrid_core.models.research import ParcelCalibration, ResearchExperiment
 from loamgrid_core.models.satellite import IndexSummary, RasterAsset, SatelliteScene
 from loamgrid_core.models.scouting import Attachment, FieldEvent
 from loamgrid_core.models.soil import SoilEstimate, SoilLabResult, SoilSample
@@ -134,6 +135,8 @@ for _model_cls in (
     FieldTask,
     NotificationPreference,
     DigestDelivery,
+    ParcelCalibration,
+    ResearchExperiment,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -426,6 +429,8 @@ def test_context() -> Generator[
         FieldTask.__table__,
         NotificationPreference.__table__,
         DigestDelivery.__table__,
+        ParcelCalibration.__table__,
+        ResearchExperiment.__table__,
     ):
         table.create(engine)
 

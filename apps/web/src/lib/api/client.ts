@@ -229,6 +229,27 @@ export type ArchiveTaskResponse = components["schemas"]["ArchiveTaskResponse"];
 export type NotificationPreferenceResponse = components["schemas"]["NotificationPreferenceResponse"];
 export type UpdateNotificationPreferenceRequest = components["schemas"]["UpdateNotificationPreferenceRequest"];
 export type TestDigestResponse = components["schemas"]["TestDigestResponse"];
+export type CalibrationSource = components["schemas"]["CalibrationSource"];
+export type CreateParcelCalibrationRequest = components["schemas"]["CreateParcelCalibrationRequest"];
+export type ParcelCalibrationItem = components["schemas"]["ParcelCalibrationItem"];
+export type EffectiveCalibrationSummary = components["schemas"]["EffectiveCalibrationSummary"];
+export type ParcelCalibrationsData = components["schemas"]["ParcelCalibrationsData"];
+export type ParcelCalibrationsResponse = components["schemas"]["ProvenancedResponse_ParcelCalibrationsData_"];
+export type ParcelCalibrationMutationResponse = components["schemas"]["ProvenancedResponse_ParcelCalibrationItem_"];
+export type ArchiveCalibrationResponse = components["schemas"]["ArchiveCalibrationResponse"];
+export type ComparisonIndexCode = NonNullable<components["schemas"]["ParcelComparisonRequest"]["index_code"]>;
+export type ParcelComparisonRequest = components["schemas"]["ParcelComparisonRequest"];
+export type ComparisonCurrencyEconomicsItem = components["schemas"]["ComparisonCurrencyEconomicsItem"];
+export type ComparisonSatellitePoint = components["schemas"]["ComparisonSatellitePoint"];
+export type ComparisonDeficitPoint = components["schemas"]["ComparisonDeficitPoint"];
+export type ComparisonParcelSummary = components["schemas"]["ComparisonParcelSummary"];
+export type MultiParcelComparisonData = components["schemas"]["MultiParcelComparisonData"];
+export type MultiParcelComparisonResponse = components["schemas"]["ProvenancedResponse_MultiParcelComparisonData_"];
+export type ExperimentMetricCode = NonNullable<components["schemas"]["CreateResearchExperimentRequest"]["metrics"]>[number];
+export type CreateResearchExperimentRequest = components["schemas"]["CreateResearchExperimentRequest"];
+export type ResearchExperimentItem = components["schemas"]["ResearchExperimentItem"];
+export type ResearchExperimentListResponse = components["schemas"]["ResearchExperimentListResponse"];
+export type DeleteResearchExperimentResponse = components["schemas"]["DeleteResearchExperimentResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;
