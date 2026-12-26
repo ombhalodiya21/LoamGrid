@@ -25,6 +25,7 @@ import type { PreferredUnitSystem } from "@/lib/map/units";
 import { useFarms } from "@/lib/workspace/farm-context";
 import { useFarmPermissions } from "@/lib/workspace/permissions";
 import { DataPanel, type DataPanelStatus } from "@/components/epistemic/DataPanel";
+import { FarmActionInboxSummary } from "@/components/advisories/FarmActionInboxSummary";
 import { ApplicationLogPanel } from "@/components/operations/ApplicationLogPanel";
 import { CostsAndHarvestsPanel } from "@/components/operations/CostsAndHarvestsPanel";
 import { InputCatalogPanel } from "@/components/operations/InputCatalogPanel";
@@ -338,6 +339,7 @@ function OperationsWorkspaceInner() {
               </TabsList>
 
               <TabsContent value="overview" className="space-y-5 pt-2">
+                <FarmActionInboxSummary farmId={activeFarm.id} />
                 <SeasonEconomicsCard
                   economics={economics}
                   status={dataStatus}

@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth/auth-context";
 import { formatArea } from "@/lib/map/units";
 import { useFarms } from "@/lib/workspace/farm-context";
 import { CreateFarmDialog } from "@/components/workspace/CreateFarmDialog";
+import { FarmActionInboxSummary } from "@/components/advisories/FarmActionInboxSummary";
 import { DataPanel } from "@/components/epistemic/DataPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ export default function WorkspaceHomePage() {
   const tw = useTranslations("workspace");
   const tf = useTranslations("farms");
   const { user } = useAuth();
-  const { farms, isLoading, error, requestId, refreshFarms, selectFarm } = useFarms();
+  const { farms, activeFarmId, isLoading, error, requestId, refreshFarms, selectFarm } = useFarms();
   const [createOpen, setCreateOpen] = React.useState(false);
   const preferredUnits = user?.preferred_units === "imperial" ? "imperial" : "metric";
 
@@ -88,75 +89,78 @@ export default function WorkspaceHomePage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {farms.map((farm) => {
-              const isOwner = farm.owner_user_id === user?.id;
-              return (
-                <Card key={farm.id} className="flex flex-col justify-between">
-                  <CardHeader className="items-start">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <CardTitle className="truncate">{farm.name}</CardTitle>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="pine">{tf(`roles.${farm.my_role}`)}</Badge>
-                        {isOwner ? <Badge variant="neutral">{tf("ownerBadge")}</Badge> : null}
+          <div className="space-y-6">
+            {activeFarmId ? <FarmActionInboxSummary farmId={activeFarmId} /> : null}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {farms.map((farm) => {
+                const isOwner = farm.owner_user_id === user?.id;
+                return (
+                  <Card key={farm.id} className="flex flex-col justify-between">
+                    <CardHeader className="items-start">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <CardTitle className="truncate">{farm.name}</CardTitle>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant="pine">{tf(`roles.${farm.my_role}`)}</Badge>
+                          {isOwner ? <Badge variant="neutral">{tf("ownerBadge")}</Badge> : null}
+                        </div>
                       </div>
-                    </div>
-                  </CardHeader>
+                    </CardHeader>
 
-                  <CardContent className="space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-(--lg-ink-secondary)">
-                        <Globe2 className="h-3.5 w-3.5 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
-                        {tf("countryLabel")} / {tf("timezoneLabel")}
-                      </span>
-                      <span className="tabular-data truncate font-medium text-(--lg-ink-primary)">
-                        {farm.country_code} · {farm.timezone}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-(--lg-ink-secondary)">
-                        <Users className="h-3.5 w-3.5 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
-                        {tf("memberCountLabel", { count: farm.member_count })}
-                      </span>
-                      <span className="tabular-data text-(--lg-ink-muted)">
-                        {`${farm.quotas.max_parcels} · ${formatArea(farm.quotas.max_total_area_ha, preferredUnits)}`}
-                      </span>
-                    </div>
-
-                    {farm.default_location ? (
+                    <CardContent className="space-y-2.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-(--lg-ink-secondary)">
-                          <MapPin className="h-3.5 w-3.5 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
-                          {tf("locationLabel")}
+                          <Globe2 className="h-3.5 w-3.5 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
+                          {tf("countryLabel")} / {tf("timezoneLabel")}
                         </span>
-                        <span className="tabular-data font-medium text-(--lg-ink-primary)">
-                          {farm.default_location.lat.toFixed(4)}, {farm.default_location.lon.toFixed(4)}
+                        <span className="tabular-data truncate font-medium text-(--lg-ink-primary)">
+                          {farm.country_code} · {farm.timezone}
                         </span>
                       </div>
-                    ) : null}
-                  </CardContent>
 
-                  <CardFooter>
-                    <Link
-                      href={`/app/settings/members?farmId=${encodeURIComponent(farm.id)}`}
-                      onClick={() => selectFarm(farm.id)}
-                      className="text-xs font-medium text-(--lg-ink-secondary) hover:text-(--lg-ink-primary) hover:underline"
-                    >
-                      {tf("manageMembersLink")}
-                    </Link>
-                    <Link
-                      href={`/app/farms/${farm.id}`}
-                      onClick={() => selectFarm(farm.id)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-(--lg-pine) hover:underline"
-                    >
-                      {tf("openWorkspaceLink")}
-                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    </Link>
-                  </CardFooter>
-                </Card>
-              );
-            })}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-(--lg-ink-secondary)">
+                          <Users className="h-3.5 w-3.5 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
+                          {tf("memberCountLabel", { count: farm.member_count })}
+                        </span>
+                        <span className="tabular-data text-(--lg-ink-muted)">
+                          {`${farm.quotas.max_parcels} · ${formatArea(farm.quotas.max_total_area_ha, preferredUnits)}`}
+                        </span>
+                      </div>
+
+                      {farm.default_location ? (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-(--lg-ink-secondary)">
+                            <MapPin className="h-3.5 w-3.5 text-(--lg-ink-muted)" strokeWidth={1.75} aria-hidden="true" />
+                            {tf("locationLabel")}
+                          </span>
+                          <span className="tabular-data font-medium text-(--lg-ink-primary)">
+                            {farm.default_location.lat.toFixed(4)}, {farm.default_location.lon.toFixed(4)}
+                          </span>
+                        </div>
+                      ) : null}
+                    </CardContent>
+
+                    <CardFooter>
+                      <Link
+                        href={`/app/settings/members?farmId=${encodeURIComponent(farm.id)}`}
+                        onClick={() => selectFarm(farm.id)}
+                        className="text-xs font-medium text-(--lg-ink-secondary) hover:text-(--lg-ink-primary) hover:underline"
+                      >
+                        {tf("manageMembersLink")}
+                      </Link>
+                      <Link
+                        href={`/app/farms/${farm.id}`}
+                        onClick={() => selectFarm(farm.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-(--lg-pine) hover:underline"
+                      >
+                        {tf("openWorkspaceLink")}
+                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      </Link>
+                    </CardFooter>
+                  </Card>
+                );
+              })}
+            </div>
           </div>
         )}
       </DataPanel>

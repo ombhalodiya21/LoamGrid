@@ -14,9 +14,11 @@ from pydantic import ValidationError
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from loamgrid_core.adapters.email import EmailAdapter
 from loamgrid_core.adapters.storage import StorageAdapter
 from loamgrid_core.config import Settings
 from loamgrid_core.models.infra import Job, JobStatus
+from loamgrid_core.notifications.digest_service import enqueue_due_scheduled_digests
 from loamgrid_core.providers.errors import (
     ProviderRateLimitError,
     ProviderUnavailableError,
@@ -34,7 +36,9 @@ from loamgrid_core.providers.maintenance import (
     sweep_orphaned_export_objects,
     sweep_orphaned_satellite_objects,
 )
+from loamgrid_worker.handlers.advisories_eval import handle_advisories_evaluate_farm
 from loamgrid_worker.handlers.attachment_exif import handle_attachment_sanitize_exif
+from loamgrid_worker.handlers.digest_sender import handle_notifications_send_digest
 from loamgrid_worker.handlers.registry import validate_job_payload
 from loamgrid_worker.handlers.research_export import handle_export_research_bundle
 from loamgrid_worker.handlers.satellite_discovery import (
@@ -70,6 +74,7 @@ class WorkerContext:
     settings: Settings
     storage_adapter: StorageAdapter
     session_factory: sessionmaker[Session] | None = None
+    email_adapter: EmailAdapter | None = None
 
     def update_progress(
         self,
@@ -116,6 +121,8 @@ class JobRunner:
             "enrichment.satellite_discovery": handle_enrichment_satellite_discovery,
             "export.research_bundle": handle_export_research_bundle,
             "attachment.sanitize_exif": handle_attachment_sanitize_exif,
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
+            "notifications.send_digest": handle_notifications_send_digest,
         }
 
     def reclaim_stale_jobs(self, *, now: datetime | None = None) -> int:
@@ -425,6 +432,13 @@ class JobRunner:
                 dry_run=dry_run,
                 commit=True,
             )
+
+    def enqueue_due_digests(self, *, now: datetime | None = None) -> int:
+        """Enqueue scheduled operational email digests due at the current farm local hour."""
+        with self.session_factory() as session:
+            count = enqueue_due_scheduled_digests(session, now_utc=now)
+            session.commit()
+            return count
 
     def drain(
         self,

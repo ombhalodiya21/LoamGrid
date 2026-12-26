@@ -900,6 +900,119 @@ for (const vp of VIEWPORTS) {
         updated_at: "2026-12-20T04:00:00Z",
       };
 
+      await page.route(`**/api/v1/farms/${smokeFarmId}/advisories*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            farm_id: smokeFarmId,
+            items: [
+              {
+                id: "77777777-7777-4777-8777-777777777777",
+                farm_id: smokeFarmId,
+                parcel_id: smokeParcelId,
+                parcel_name: "Smoke North Block",
+                rule_code: "water_deficit_inspect",
+                fingerprint: `water_deficit:${smokeParcelId}:season`,
+                severity: "high",
+                status: "open",
+                epistemic_badge: "ESTIMATED",
+                data_kind: "reanalysis",
+                title: "Root-zone water deficit elevated on Smoke North Block",
+                summary: "Cumulative deficit reached 80.0 mm.",
+                recommended_action: "Inspect soil moisture in field.",
+                method_version: "advisory-rules-v1.0",
+                thresholds_json: { high_deficit_mm: 75.0 },
+                evidence_json: { cumulative_deficit_mm: 80.0 },
+                advisory_boundary_note: "Model estimate only.",
+                first_detected_at: "2026-12-20T04:00:00Z",
+                last_evaluated_at: "2026-12-20T04:00:00Z",
+                snoozed_until: null,
+                acknowledged_by_user_id: null,
+                acknowledged_at: null,
+                resolved_at: null,
+                dismissed_reason: null,
+                task_count: 0,
+                created_at: "2026-12-20T04:00:00Z",
+                updated_at: "2026-12-20T04:00:00Z",
+              },
+            ],
+            total: 1,
+            limit: 25,
+            offset: 0,
+            open_high: 1,
+            open_moderate: 0,
+            open_info: 0,
+            open_total: 1,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/tasks*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            farm_id: smokeFarmId,
+            items: [],
+            total: 0,
+            limit: 25,
+            offset: 0,
+            todo_count: 0,
+            in_progress_count: 0,
+            overdue_count: 0,
+            done_count: 0,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/members*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            farm_id: smokeFarmId,
+            items: [],
+            total: 0,
+            limit: 100,
+            offset: 0,
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/notification-preferences*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            user_id: smokeUserId,
+            farm_id: smokeFarmId,
+            farm_timezone: "America/Chicago",
+            digest_frequency: "off",
+            digest_hour_local: 7,
+            digest_weekday: 0,
+            include_open_advisories: true,
+            include_due_tasks: true,
+            include_low_stock: true,
+            send_when_empty: false,
+            last_digest_sent_at: null,
+          }),
+        });
+      });
+      await page.route("**/api/v1/me", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            id: smokeUserId,
+            email: "smoke@example.org",
+            display_name: "Smoke Agronomist",
+            email_verified_at: "2026-12-20T04:00:00Z",
+            preferred_units: "metric",
+            currency_code: "USD",
+            locale: "en",
+            created_at: "2026-12-20T04:00:00Z",
+          }),
+        });
+      });
+
       await page.route(`**/api/v1/farms/${smokeFarmId}/exports*`, async (route) => {
         await route.fulfill({
           status: 200,
@@ -1874,6 +1987,23 @@ for (const vp of VIEWPORTS) {
       ).toBeVisible({ timeout: 15_000 });
       await assertZeroHorizontalOverflow(page, `/app/operations @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/operations @ ${vp.name}`);
+
+      await page.goto("/app/advisories", { waitUntil: "load" });
+      await expect(
+        page
+          .getByRole("heading", { name: "Action Inbox & Advisories" })
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await assertZeroHorizontalOverflow(page, `/app/advisories @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/advisories @ ${vp.name}`);
+
+      await page.goto("/app/settings/profile", { waitUntil: "load" });
+      await expect(
+        page.getByText("Operational Email Digests").first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await assertZeroHorizontalOverflow(page, `/app/settings/profile @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/settings/profile @ ${vp.name}`);
 
       guard.assertClean();
     });

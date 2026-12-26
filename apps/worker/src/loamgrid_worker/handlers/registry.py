@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -62,6 +62,25 @@ class SanitizeAttachmentExifPayload(BaseModel):
     attachment_id: uuid.UUID
 
 
+class EvaluateFarmAdvisoriesPayload(BaseModel):
+    """Strict payload schema for advisories.evaluate_farm."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    farm_id: uuid.UUID
+    parcel_id: uuid.UUID | None = None
+
+
+class SendFarmDigestPayload(BaseModel):
+    """Strict payload schema for notifications.send_digest."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: uuid.UUID
+    farm_id: uuid.UUID
+    delivery_kind: Literal["scheduled", "test"] = "scheduled"
+
+
 JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "system.noop_health": NoopHealthPayload,
     "enrichment.weather_sync": WeatherSyncPayload,
@@ -69,6 +88,8 @@ JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "enrichment.satellite_discovery": SatelliteDiscoveryPayload,
     "export.research_bundle": ExportResearchBundlePayload,
     "attachment.sanitize_exif": SanitizeAttachmentExifPayload,
+    "advisories.evaluate_farm": EvaluateFarmAdvisoriesPayload,
+    "notifications.send_digest": SendFarmDigestPayload,
 }
 
 

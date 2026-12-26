@@ -46,6 +46,7 @@ import { ParcelSoilTab } from "@/components/soil/ParcelSoilTab";
 import { ParcelSensorsTab } from "@/components/telemetry/ParcelSensorsTab";
 import { ParcelScoutingTab } from "@/components/scouting/ParcelScoutingTab";
 import { ParcelOperationsTab } from "@/components/operations/ParcelOperationsTab";
+import { ParcelAdvisoriesTab } from "@/components/advisories/ParcelAdvisoriesTab";
 
 export interface ParcelInspectorDrawerProps {
   parcel: ParcelSummary;
@@ -306,6 +307,9 @@ export function ParcelInspectorDrawer({
             <TabsTrigger value="operations" className="shrink-0 px-2 text-[11px]">
               {tp("tabOperations")}
             </TabsTrigger>
+            <TabsTrigger value="advisories" className="shrink-0 px-2 text-[11px]">
+              {tp("tabAdvisories")}
+            </TabsTrigger>
             <TabsTrigger value="readiness" className="shrink-0 px-2 text-[11px]">
               {tp("tabReadiness")}
             </TabsTrigger>
@@ -540,6 +544,14 @@ export function ParcelInspectorDrawer({
               parcel={parcel}
               seasons={seasons}
               preferredUnits={preferredUnits}
+              canWriteOperations={resolvedCanWriteOperations}
+            />
+          </TabsContent>
+
+          {/* ADVISORIES & TASKS TAB */}
+          <TabsContent value="advisories" className="space-y-3">
+            <ParcelAdvisoriesTab
+              parcel={parcel}
               canWriteOperations={resolvedCanWriteOperations}
             />
           </TabsContent>

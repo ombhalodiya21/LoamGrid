@@ -22,6 +22,12 @@ from loamgrid_api.main import create_app
 from loamgrid_core.adapters.email import EmailAdapter, EmailMessage
 from loamgrid_core.adapters.storage import StorageHealth, sanitize_download_filename
 from loamgrid_core.config import Settings
+from loamgrid_core.models.advisories import (
+    Advisory,
+    DigestDelivery,
+    FieldTask,
+    NotificationPreference,
+)
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
 from loamgrid_core.models.exports import ResearchExport
 from loamgrid_core.models.farms import (
@@ -124,6 +130,10 @@ for _model_cls in (
     ApplicationLog,
     CostEntry,
     HarvestRecord,
+    Advisory,
+    FieldTask,
+    NotificationPreference,
+    DigestDelivery,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -412,6 +422,10 @@ def test_context() -> Generator[
         ApplicationLog.__table__,
         CostEntry.__table__,
         HarvestRecord.__table__,
+        Advisory.__table__,
+        FieldTask.__table__,
+        NotificationPreference.__table__,
+        DigestDelivery.__table__,
     ):
         table.create(engine)
 

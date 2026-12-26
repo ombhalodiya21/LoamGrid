@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/v1/advisories/{advisory_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Acknowledge, snooze, dismiss, resolve, or reopen an advisory */
+        patch: operations["update_advisory_api_v1_advisories__advisory_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/advisories/{advisory_id}/convert-to-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a delegated field task from an advisory and acknowledge it */
+        post: operations["convert_advisory_to_task_api_v1_advisories__advisory_id__convert_to_task_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{application_id}": {
         parameters: {
             query?: never;
@@ -436,6 +470,40 @@ export interface paths {
         patch: operations["update_farm_api_v1_farms__farm_id__patch"];
         trace?: never;
     };
+    "/api/v1/farms/{farm_id}/advisories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List evidence-linked inspection advisories for a farm */
+        get: operations["list_farm_advisories_api_v1_farms__farm_id__advisories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/advisories/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Evaluate deterministic advisory rules across a farm or single parcel */
+        post: operations["evaluate_farm_advisories_api_v1_farms__farm_id__advisories_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms/{farm_id}/applications": {
         parameters: {
             query?: never;
@@ -681,6 +749,41 @@ export interface paths {
         patch: operations["update_farm_member_api_v1_farms__farm_id__members__member_id__patch"];
         trace?: never;
     };
+    "/api/v1/farms/{farm_id}/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get current user's opt-in email digest preferences for a farm */
+        get: operations["get_notification_preferences_api_v1_farms__farm_id__notification_preferences_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update current user's opt-in email digest preferences for a farm */
+        patch: operations["update_notification_preferences_api_v1_farms__farm_id__notification_preferences_patch"];
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/notification-preferences/test-digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send an immediate test digest email to the current user without consuming the daily slot */
+        post: operations["send_test_digest_api_v1_farms__farm_id__notification_preferences_test_digest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms/{farm_id}/operations/alerts": {
         parameters: {
             query?: never;
@@ -744,6 +847,24 @@ export interface paths {
         get: operations["get_farm_quotas_api_v1_farms__farm_id__quotas_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List non-archived field tasks for a farm */
+        get: operations["list_farm_tasks_api_v1_farms__farm_id__tasks_get"];
+        put?: never;
+        /** Create a field task scoped to a farm */
+        post: operations["create_farm_task_api_v1_farms__farm_id__tasks_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1444,6 +1565,24 @@ export interface paths {
         patch: operations["update_soil_sample_api_v1_soil_samples__sample_id__patch"];
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-archive a field task */
+        delete: operations["archive_farm_task_api_v1_tasks__task_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update a field task, status, or farm-verified assignee */
+        patch: operations["update_farm_task_api_v1_tasks__task_id__patch"];
+        trace?: never;
+    };
     "/api/v1/telemetry/ingest": {
         parameters: {
             query?: never;
@@ -1561,6 +1700,119 @@ export interface components {
             /** Parcel Name */
             parcel_name?: string | null;
         };
+        /** AdvisoryListResponse */
+        AdvisoryListResponse: {
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Items */
+            items: components["schemas"]["AdvisorySchema"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Open High */
+            open_high: number;
+            /** Open Info */
+            open_info: number;
+            /** Open Moderate */
+            open_moderate: number;
+            /** Open Total */
+            open_total: number;
+            /** Total */
+            total: number;
+        };
+        /** AdvisorySchema */
+        AdvisorySchema: {
+            /** Acknowledged At */
+            acknowledged_at: string | null;
+            /** Acknowledged By User Id */
+            acknowledged_by_user_id: string | null;
+            /** Advisory Boundary Note */
+            advisory_boundary_note: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Data Kind */
+            data_kind: string;
+            /** Dismissed Reason */
+            dismissed_reason: string | null;
+            /** Epistemic Badge */
+            epistemic_badge: string;
+            /** Evidence Json */
+            evidence_json: {
+                [key: string]: unknown;
+            };
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Fingerprint */
+            fingerprint: string;
+            /**
+             * First Detected At
+             * Format: date-time
+             */
+            first_detected_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Last Evaluated At
+             * Format: date-time
+             */
+            last_evaluated_at: string;
+            /** Method Version */
+            method_version: string;
+            /** Parcel Id */
+            parcel_id: string | null;
+            /** Parcel Name */
+            parcel_name: string | null;
+            /** Recommended Action */
+            recommended_action: string;
+            /** Resolved At */
+            resolved_at: string | null;
+            /** Rule Code */
+            rule_code: string;
+            severity: components["schemas"]["AdvisorySeverity"];
+            /** Snoozed Until */
+            snoozed_until: string | null;
+            status: components["schemas"]["AdvisoryStatus"];
+            /** Summary */
+            summary: string;
+            /** Task Count */
+            task_count: number;
+            /** Thresholds Json */
+            thresholds_json: {
+                [key: string]: unknown;
+            };
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * AdvisorySeverity
+         * @description Prioritized inspection severity for evidence-linked advisories.
+         * @enum {string}
+         */
+        AdvisorySeverity: "info" | "moderate" | "high";
+        /**
+         * AdvisoryStatus
+         * @description Lifecycle status for a persisted advisory.
+         * @enum {string}
+         */
+        AdvisoryStatus: "open" | "acknowledged" | "resolved" | "dismissed";
         /** ApplicationLogListData */
         ApplicationLogListData: {
             alerts?: components["schemas"]["OperationsAlertsSummary"] | null;
@@ -1839,6 +2091,21 @@ export interface components {
              */
             id: string;
         };
+        /** ArchiveTaskResponse */
+        ArchiveTaskResponse: {
+            /** Archived */
+            archived: boolean;
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** AttachmentDownloadResponse */
         AttachmentDownloadResponse: {
             /**
@@ -1934,6 +2201,20 @@ export interface components {
          * @enum {string}
          */
         CircuitState: "closed" | "open" | "half_open";
+        /** ConvertAdvisoryToTaskRequest */
+        ConvertAdvisoryToTaskRequest: {
+            /** Assigned To User Id */
+            assigned_to_user_id?: string | null;
+            /** Category */
+            category?: ("inspection" | "irrigation" | "spraying" | "fertilization" | "sampling" | "maintenance" | "harvest" | "other") | null;
+            /** Description */
+            description?: string | null;
+            /** Due Date */
+            due_date?: string | null;
+            priority?: components["schemas"]["TaskPriority"] | null;
+            /** Title */
+            title?: string | null;
+        };
         /**
          * CostCategory
          * @description Farm operational cost ledger categories.
@@ -2136,6 +2417,29 @@ export interface components {
             severity: components["schemas"]["FieldEventSeverity"];
             /** Tags */
             tags?: string[];
+            /** Title */
+            title: string;
+        };
+        /** CreateFieldTaskRequest */
+        CreateFieldTaskRequest: {
+            /** Advisory Id */
+            advisory_id?: string | null;
+            /** Assigned To User Id */
+            assigned_to_user_id?: string | null;
+            /**
+             * Category
+             * @default inspection
+             * @enum {string}
+             */
+            category: "inspection" | "irrigation" | "spraying" | "fertilization" | "sampling" | "maintenance" | "harvest" | "other";
+            /** Description */
+            description?: string | null;
+            /** Due Date */
+            due_date?: string | null;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /** @default medium */
+            priority: components["schemas"]["TaskPriority"];
             /** Title */
             title: string;
         };
@@ -2892,6 +3196,12 @@ export interface components {
          * @enum {string}
          */
         DeviceType: "soil_probe" | "weather_station" | "rain_gauge" | "flow_meter" | "virtual_node";
+        /**
+         * DigestFrequency
+         * @description Opt-in email digest delivery cadence.
+         * @enum {string}
+         */
+        DigestFrequency: "off" | "daily" | "weekly";
         /** DiseaseRuleItem */
         DiseaseRuleItem: {
             /** Label */
@@ -2985,6 +3295,36 @@ export interface components {
          */
         ErrorEnvelope: {
             error: components["schemas"]["ErrorDetail"];
+        };
+        /** EvaluateAdvisoriesRequest */
+        EvaluateAdvisoriesRequest: {
+            /**
+             * Async Mode
+             * @default false
+             */
+            async_mode: boolean;
+            /** Parcel Id */
+            parcel_id?: string | null;
+        };
+        /** EvaluateAdvisoriesResponse */
+        EvaluateAdvisoriesResponse: {
+            /** Async Job Id */
+            async_job_id?: string | null;
+            /** Created */
+            created: number;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Open Total */
+            open_total: number;
+            /** Parcel Id */
+            parcel_id: string | null;
+            /** Resolved */
+            resolved: number;
+            /** Updated */
+            updated: number;
         };
         /** ExpiringLotAlertItem */
         ExpiringLotAlertItem: {
@@ -3437,6 +3777,87 @@ export interface components {
          * @enum {string}
          */
         FieldEventSeverity: "info" | "low" | "moderate" | "high";
+        /** FieldTaskListResponse */
+        FieldTaskListResponse: {
+            /** Done Count */
+            done_count: number;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** In Progress Count */
+            in_progress_count: number;
+            /** Items */
+            items: components["schemas"]["FieldTaskSchema"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Overdue Count */
+            overdue_count: number;
+            /** Todo Count */
+            todo_count: number;
+            /** Total */
+            total: number;
+        };
+        /** FieldTaskSchema */
+        FieldTaskSchema: {
+            /** Advisory Id */
+            advisory_id: string | null;
+            /** Advisory Rule Code */
+            advisory_rule_code: string | null;
+            /** Advisory Title */
+            advisory_title: string | null;
+            /** Assigned To User Id */
+            assigned_to_user_id: string | null;
+            /** Assignee Display Name */
+            assignee_display_name: string | null;
+            /** Category */
+            category: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Completed By User Id */
+            completed_by_user_id: string | null;
+            /** Completion Notes */
+            completion_notes: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id: string | null;
+            /** Description */
+            description: string | null;
+            /** Due Date */
+            due_date: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Overdue */
+            is_overdue: boolean;
+            /** Parcel Id */
+            parcel_id: string | null;
+            /** Parcel Name */
+            parcel_name: string | null;
+            priority: components["schemas"]["TaskPriority"];
+            status: components["schemas"]["TaskStatus"];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
             /**
@@ -4235,6 +4656,36 @@ export interface components {
             timestamp_utc: string;
             /** Version */
             version: string;
+        };
+        /** NotificationPreferenceResponse */
+        NotificationPreferenceResponse: {
+            digest_frequency: components["schemas"]["DigestFrequency"];
+            /** Digest Hour Local */
+            digest_hour_local: number;
+            /** Digest Weekday */
+            digest_weekday: number;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Farm Timezone */
+            farm_timezone: string;
+            /** Include Due Tasks */
+            include_due_tasks: boolean;
+            /** Include Low Stock */
+            include_low_stock: boolean;
+            /** Include Open Advisories */
+            include_open_advisories: boolean;
+            /** Last Digest Sent At */
+            last_digest_sent_at: string | null;
+            /** Send When Empty */
+            send_when_empty: boolean;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
         };
         /** NutrientBalanceData */
         NutrientBalanceData: {
@@ -5799,6 +6250,18 @@ export interface components {
             /** Y */
             y: number;
         };
+        /**
+         * TaskPriority
+         * @description Operational urgency for delegated field tasks.
+         * @enum {string}
+         */
+        TaskPriority: "low" | "medium" | "high" | "urgent";
+        /**
+         * TaskStatus
+         * @description Workflow state for field tasks.
+         * @enum {string}
+         */
+        TaskStatus: "todo" | "in_progress" | "done" | "cancelled";
         /** TelemetrySeriesData */
         TelemetrySeriesData: {
             /** Hours */
@@ -5811,6 +6274,21 @@ export interface components {
             parcel_id: string;
             /** Readings */
             readings?: components["schemas"]["SensorReadingItem"][];
+        };
+        /** TestDigestResponse */
+        TestDigestResponse: {
+            /** Advisory Count */
+            advisory_count: number;
+            /** Due Task Count */
+            due_task_count: number;
+            /** Low Stock Count */
+            low_stock_count: number;
+            /** Message Id */
+            message_id?: string | null;
+            /** Recipient Email */
+            recipient_email: string;
+            /** Sent */
+            sent: boolean;
         };
         /**
          * TransferOwnershipRequest
@@ -5844,6 +6322,18 @@ export interface components {
             valid_pixel_fraction?: number | null;
             /** Value */
             value?: number | components["schemas"]["UncertaintyBounds"] | null;
+        };
+        /** UpdateAdvisoryRequest */
+        UpdateAdvisoryRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "acknowledge" | "snooze" | "dismiss" | "resolve" | "reopen";
+            /** Dismissed Reason */
+            dismissed_reason?: string | null;
+            /** Snooze Days */
+            snooze_days?: number | null;
         };
         /** UpdateCostEntryRequest */
         UpdateCostEntryRequest: {
@@ -5930,6 +6420,25 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** UpdateFieldTaskRequest */
+        UpdateFieldTaskRequest: {
+            /** Assigned To User Id */
+            assigned_to_user_id?: string | null;
+            /** Category */
+            category?: ("inspection" | "irrigation" | "spraying" | "fertilization" | "sampling" | "maintenance" | "harvest" | "other") | null;
+            /** Completion Notes */
+            completion_notes?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Due Date */
+            due_date?: string | null;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            priority?: components["schemas"]["TaskPriority"] | null;
+            status?: components["schemas"]["TaskStatus"] | null;
+            /** Title */
+            title?: string | null;
+        };
         /** UpdateInputCatalogRequest */
         UpdateInputCatalogRequest: {
             /** Active Ingredient */
@@ -5981,6 +6490,22 @@ export interface components {
         UpdateMemberRequest: {
             role?: components["schemas"]["FarmRole"] | null;
             status?: components["schemas"]["MembershipStatus"] | null;
+        };
+        /** UpdateNotificationPreferenceRequest */
+        UpdateNotificationPreferenceRequest: {
+            digest_frequency?: components["schemas"]["DigestFrequency"] | null;
+            /** Digest Hour Local */
+            digest_hour_local?: number | null;
+            /** Digest Weekday */
+            digest_weekday?: number | null;
+            /** Include Due Tasks */
+            include_due_tasks?: boolean | null;
+            /** Include Low Stock */
+            include_low_stock?: boolean | null;
+            /** Include Open Advisories */
+            include_open_advisories?: boolean | null;
+            /** Send When Empty */
+            send_when_empty?: boolean | null;
         };
         /**
          * UpdateParcelRequest
@@ -6299,6 +6824,130 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    update_advisory_api_v1_advisories__advisory_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                advisory_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdvisoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorySchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    convert_advisory_to_task_api_v1_advisories__advisory_id__convert_to_task_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                advisory_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ConvertAdvisoryToTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldTaskSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     delete_application_log_api_v1_applications__application_id__delete: {
         parameters: {
             query?: never;
@@ -8082,6 +8731,142 @@ export interface operations {
             };
         };
     };
+    list_farm_advisories_api_v1_farms__farm_id__advisories_get: {
+        parameters: {
+            query?: {
+                parcel_id?: string | null;
+                status?: components["schemas"]["AdvisoryStatus"] | null;
+                severity?: components["schemas"]["AdvisorySeverity"] | null;
+                include_snoozed?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisoryListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_farm_advisories_api_v1_farms__farm_id__advisories_evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EvaluateAdvisoriesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluateAdvisoriesResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_farm_applications_api_v1_farms__farm_id__applications_get: {
         parameters: {
             query?: {
@@ -9465,6 +10250,202 @@ export interface operations {
             };
         };
     };
+    get_notification_preferences_api_v1_farms__farm_id__notification_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferenceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_notification_preferences_api_v1_farms__farm_id__notification_preferences_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNotificationPreferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferenceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    send_test_digest_api_v1_farms__farm_id__notification_preferences_test_digest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestDigestResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_farm_operations_alerts_api_v1_farms__farm_id__operations_alerts_get: {
         parameters: {
             query?: {
@@ -9792,6 +10773,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_farm_tasks_api_v1_farms__farm_id__tasks_get: {
+        parameters: {
+            query?: {
+                parcel_id?: string | null;
+                status?: components["schemas"]["TaskStatus"] | null;
+                assigned_to_user_id?: string | null;
+                overdue_only?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldTaskListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_farm_task_api_v1_farms__farm_id__tasks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFieldTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldTaskSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
@@ -13059,6 +14167,126 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    archive_farm_task_api_v1_tasks__task_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveTaskResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_farm_task_api_v1_tasks__task_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFieldTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldTaskSchema"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

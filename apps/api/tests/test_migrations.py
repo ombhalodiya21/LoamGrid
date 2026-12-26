@@ -23,12 +23,13 @@ def _alembic_config() -> Config:
     return cfg
 
 
-def test_migrations_0001_to_0012_offline_upgrade_and_downgrade_sql() -> None:
+def test_migrations_0001_to_0013_offline_upgrade_and_downgrade_sql() -> None:
     cfg = _alembic_config()
     script = ScriptDirectory.from_config(cfg)
     revisions = list(script.walk_revisions("base", "head"))
     revision_ids = [rev.revision for rev in revisions]
     assert revision_ids == [
+        "0013_advisories_tasks_digests",
         "0012_operations_inventory_econ",
         "0011_field_events_attachments",
         "0010_research_exports",
@@ -81,6 +82,10 @@ def test_migrations_0001_to_0012_offline_upgrade_and_downgrade_sql() -> None:
         "application_logs",
         "cost_entries",
         "harvest_records",
+        "advisories",
+        "field_tasks",
+        "notification_preferences",
+        "digest_deliveries",
     ):
         assert f"CREATE TABLE {expected_table}" in upgrade_sql
 
@@ -140,6 +145,16 @@ def test_migrations_0001_to_0012_offline_upgrade_and_downgrade_sql() -> None:
     assert "ix_application_logs_parcel_date_archived" in upgrade_sql
     assert "ix_cost_entries_farm_incurred_archived" in upgrade_sql
     assert "ix_harvest_records_parcel_harvested_archived" in upgrade_sql
+    assert "CREATE TYPE advisory_severity" in upgrade_sql
+    assert "CREATE TYPE advisory_status" in upgrade_sql
+    assert "CREATE TYPE task_priority" in upgrade_sql
+    assert "CREATE TYPE task_status" in upgrade_sql
+    assert "CREATE TYPE digest_frequency" in upgrade_sql
+    assert "uq_advisories_active_fingerprint" in upgrade_sql
+    assert "ix_advisories_farm_status_sev_eval_desc" in upgrade_sql
+    assert "ix_field_tasks_farm_status_due" in upgrade_sql
+    assert "uq_notification_prefs_user_farm" in upgrade_sql
+    assert "uq_digest_deliveries_scheduled_once" in upgrade_sql
 
     downgrade_0005_buf = io.StringIO()
     with contextlib.redirect_stdout(downgrade_0005_buf):
@@ -270,8 +285,30 @@ def test_migrations_0001_to_0012_offline_upgrade_and_downgrade_sql() -> None:
     assert "DROP TYPE measurement_unit" in downgrade_0012_sql
     assert "DROP TYPE input_category" in downgrade_0012_sql
 
+    downgrade_0013_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_0013_buf):
+        command.downgrade(
+            _alembic_config(),
+            "0013_advisories_tasks_digests:0012_operations_inventory_econ",
+            sql=True,
+        )
+    downgrade_0013_sql = downgrade_0013_buf.getvalue()
 
-def test_migration_0012_live_round_trip_when_integration_enabled() -> None:
+    for expected_table in (
+        "digest_deliveries",
+        "notification_preferences",
+        "field_tasks",
+        "advisories",
+    ):
+        assert f"DROP TABLE {expected_table}" in downgrade_0013_sql
+    assert "DROP TYPE digest_frequency" in downgrade_0013_sql
+    assert "DROP TYPE task_status" in downgrade_0013_sql
+    assert "DROP TYPE task_priority" in downgrade_0013_sql
+    assert "DROP TYPE advisory_status" in downgrade_0013_sql
+    assert "DROP TYPE advisory_severity" in downgrade_0013_sql
+
+
+def test_migration_0013_live_round_trip_when_integration_enabled() -> None:
     if os.environ.get("LOAMGRID_RUN_INTEGRATION") != "1":
         pytest.skip("Set LOAMGRID_RUN_INTEGRATION=1 with live PostGIS to run live Alembic round-trip.")
 
@@ -286,19 +323,19 @@ def test_migration_0012_live_round_trip_when_integration_enabled() -> None:
     engine = create_db_engine(db_url)
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0012_operations_inventory_econ"
+        assert rev == "0013_advisories_tasks_digests"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
 
-    command.downgrade(cfg, "0011_field_events_attachments")
+    command.downgrade(cfg, "0012_operations_inventory_econ")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0011_field_events_attachments"
+        assert rev == "0012_operations_inventory_econ"
 
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0012_operations_inventory_econ"
+        assert rev == "0013_advisories_tasks_digests"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
     engine.dispose()
