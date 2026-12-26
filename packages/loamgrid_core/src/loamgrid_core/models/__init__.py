@@ -1,5 +1,16 @@
 # Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
 
+from loamgrid_core.models.advisories import (
+    Advisory,
+    AdvisorySeverity,
+    AdvisoryStatus,
+    DigestDelivery,
+    DigestFrequency,
+    FieldTask,
+    NotificationPreference,
+    TaskPriority,
+    TaskStatus,
+)
 from loamgrid_core.models.auth import (
     AuditEvent,
     AuthSession,
@@ -101,6 +112,9 @@ from loamgrid_core.models.weather import (
 
 __all__ = [
     "NAMING_CONVENTION",
+    "Advisory",
+    "AdvisorySeverity",
+    "AdvisoryStatus",
     "ApplicationLog",
     "AuditEvent",
     "AuthSession",
@@ -114,6 +128,8 @@ __all__ = [
     "Device",
     "DeviceStatus",
     "DeviceType",
+    "DigestDelivery",
+    "DigestFrequency",
     "EmailToken",
     "EmailTokenPurpose",
     "ExportFormat",
@@ -129,6 +145,7 @@ __all__ = [
     "FieldEvent",
     "FieldEventCategory",
     "FieldEventSeverity",
+    "FieldTask",
     "HarvestRecord",
     "InputCatalogItem",
     "InputCategory",
@@ -140,6 +157,7 @@ __all__ = [
     "LocationSource",
     "MeasurementUnit",
     "MembershipStatus",
+    "NotificationPreference",
     "OperationType",
     "Parcel",
     "ParcelStatus",
@@ -166,6 +184,8 @@ __all__ = [
     "SoilPropertyCode",
     "SoilSample",
     "SpectralIndexCode",
+    "TaskPriority",
+    "TaskStatus",
     "TimestampMixin",
     "UUIDPrimaryKeyMixin",
     "User",

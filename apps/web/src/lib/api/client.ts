@@ -210,6 +210,25 @@ export type CreateHarvestRecordRequest = components["schemas"]["CreateHarvestRec
 export type CurrencyEconomicsItem = components["schemas"]["CurrencyEconomicsItem"];
 export type FarmEconomicsData = components["schemas"]["FarmEconomicsData"];
 export type FarmEconomicsResponse = components["schemas"]["ProvenancedResponse_FarmEconomicsData_"];
+export type AdvisorySeverity = components["schemas"]["AdvisorySeverity"];
+export type AdvisoryStatus = components["schemas"]["AdvisoryStatus"];
+export type TaskPriority = components["schemas"]["TaskPriority"];
+export type TaskStatus = components["schemas"]["TaskStatus"];
+export type DigestFrequency = components["schemas"]["DigestFrequency"];
+export type AdvisorySchema = components["schemas"]["AdvisorySchema"];
+export type AdvisoryListResponse = components["schemas"]["AdvisoryListResponse"];
+export type EvaluateAdvisoriesRequest = components["schemas"]["EvaluateAdvisoriesRequest"];
+export type EvaluateAdvisoriesResponse = components["schemas"]["EvaluateAdvisoriesResponse"];
+export type UpdateAdvisoryRequest = components["schemas"]["UpdateAdvisoryRequest"];
+export type ConvertAdvisoryToTaskRequest = components["schemas"]["ConvertAdvisoryToTaskRequest"];
+export type FieldTaskSchema = components["schemas"]["FieldTaskSchema"];
+export type FieldTaskListResponse = components["schemas"]["FieldTaskListResponse"];
+export type CreateFieldTaskRequest = components["schemas"]["CreateFieldTaskRequest"];
+export type UpdateFieldTaskRequest = components["schemas"]["UpdateFieldTaskRequest"];
+export type ArchiveTaskResponse = components["schemas"]["ArchiveTaskResponse"];
+export type NotificationPreferenceResponse = components["schemas"]["NotificationPreferenceResponse"];
+export type UpdateNotificationPreferenceRequest = components["schemas"]["UpdateNotificationPreferenceRequest"];
+export type TestDigestResponse = components["schemas"]["TestDigestResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

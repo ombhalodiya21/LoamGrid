@@ -396,6 +396,43 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
             ),
         ],
     ),
+    MethodologyFormula(
+        id="advisory_rules",
+        name="Evidence-Linked Deterministic Inspection Advisory Rules",
+        category="decision_support",
+        formula=(
+            "water_deficit >= 50/75 mm; NDMI <= -0.08/-0.15 (20 m); NDVI <= -0.10/-0.18 (10 m); "
+            "disease_screen == elevated (PROVISIONAL); spray go_hours < 4 (valid >= 12h); "
+            "observed_moisture < 18/12%; active PHI >= today; lot remaining <= 15% or exp <= 14d"
+        ),
+        method_version="advisory-rules-v1.0",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        native_resolution_m=20.0,
+        resampling_note=(
+            "Preserves per-rule native spatial resolution (10 m NDVI, 20 m SWIR NDMI) and "
+            "attaches full source IDs and thresholds inside evidence_json."
+        ),
+        assumptions=[
+            (
+                "Simulated sensor readings (data_kind='simulated' / SYNTHETIC) are strictly "
+                "excluded from all operational rules."
+            ),
+            (
+                "Cloud-masked Sentinel-2 scenes (status='unavailable_cloudy') are strictly "
+                "excluded before spectral change screening."
+            ),
+            (
+                "Deterministic fingerprint deduplication preserves acknowledged/snoozed states "
+                "and auto-resolves cleared conditions."
+            ),
+        ],
+        limitations=[
+            (
+                "Advisories prioritize what to inspect or calculate next; they are never clinical "
+                "diagnoses, autonomous spray orders, or irrigation prescriptions."
+            ),
+        ],
+    ),
 )
 
 NOTICE_ATTRIBUTIONS: tuple[DatasetAttribution, ...] = (

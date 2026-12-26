@@ -118,6 +118,13 @@ def _run_maintenance_safely(runner: JobRunner) -> None:
     except Exception as exc:  # noqa: BLE001
         logger.warning("Abandoned attachment staging sweep skipped due to %s", type(exc).__name__)
 
+    try:
+        digests_enqueued = runner.enqueue_due_digests()
+        if digests_enqueued > 0:
+            logger.info("Enqueued due scheduled digest jobs (count=%s)", digests_enqueued)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Due digest enqueue skipped due to %s", type(exc).__name__)
+
 
 def run_poll(interval: float) -> int:
     """Continuously poll PostgreSQL jobs until SIGTERM or SIGINT."""

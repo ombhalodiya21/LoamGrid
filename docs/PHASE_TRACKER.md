@@ -154,11 +154,13 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 
 ### Phase 14: Cooperative Invitations, Screening Advisories & Task Delegation
 - **Deliverables:**
-  - [ ] `farm_invitations` email invite + acceptance workflow for multi-farm agronomists
-  - [ ] Deterministic screening `advisories` (`PROVISIONAL` badge with visible thresholds) + `field_tasks` assignment & completion linking
-  - [ ] Weekly operational email digest + `notification_preferences`
-- **Exit Gate:**
-  - [ ] Invited agronomist accesses target farm only after token acceptance; advisories display explicit thresholds and non-diagnostic boundary text.
+  - [x] Alembic migration `0013_advisories_tasks_and_digests.py` (`advisories`, `field_tasks`, `notification_preferences`, `digest_deliveries` with partial unique fingerprint & scheduled-delivery idempotency indexes)
+  - [x] Pure-Python stdlib deterministic advisory rule engine (`loamgrid_core.advisories.rules`, `advisory-rules-v1.0`) covering 8 evidence-linked rules with strict `simulated` (`SYNTHETIC`) and `unavailable_cloudy` exclusions
+  - [x] Daylight HTML + plain-text digest email renderer (`loamgrid_core.notifications.digest_email`), worker handlers (`advisories.evaluate_farm`, `notifications.send_digest`), and idempotent due-digest dispatch in `cli.py` + `.github/workflows/worker-drain.yml`
+  - [x] BOLA-scoped Advisories, Field Tasks & opt-in Digest Preferences APIs (`apps/api/src/loamgrid_api/routers/advisories.py`) with cross-tenant assignee validation (`422 invalid_assignee`), synced `/api/v1/methodology`, and OpenAPI/TS contracts
+  - [x] Daylight `/app/advisories` Action Inbox, `/app` & `/app/operations` `FarmActionInboxSummary`, `ParcelAdvisoriesTab` in `ParcelInspectorDrawer` & `/app/parcels/[parcelId]`, 1-click task conversion, and opt-in `DigestPreferencesCard` in `/app/settings/profile` (preserving 5-slot mobile `AppLeftRail`)
+- **Exit Gate (Verified):**
+  - [x] Pure-Python rules/digest worker `pytest`, API BOLA/cross-tenant-assignee/migration `pytest` (`184 passed, 2 skipped`), Vitest (`133 passed`), 4-viewport Playwright smoke (`36 passed`), `preflight_release1.py --mode repo-audit`, and `./scripts/check.ps1` pass cleanly with zero heavy deps in `apps/api` or `loamgrid_core`.
 
 ### Phase 15B: Local Parcel Calibration, Residuals & Optional V2 Educational Gallery
 - **Deliverables:**

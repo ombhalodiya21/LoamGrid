@@ -12,6 +12,7 @@ import {
 } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
 import { DataPanel, type DataPanelStatus } from "@/components/epistemic/DataPanel";
+import { DigestPreferencesCard } from "@/components/advisories/DigestPreferencesCard";
 import { SettingsSubNav } from "@/components/workspace/SettingsSubNav";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -247,6 +248,8 @@ export default function ProfileSettingsPage() {
           </CardContent>
         </Card>
       </DataPanel>
+
+      <DigestPreferencesCard />
     </div>
   );
 }
