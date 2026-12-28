@@ -76,5 +76,8 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM || secrets.EMAIL_FROM || 'noreply@loamgrid.local' }}
           WEB_BASE_URL: ${{ vars.WEB_BASE_URL || secrets.WEB_BASE_URL || 'http://localhost:3000' }}
+          DIGEST_MAX_PER_DRAIN: ${{ vars.DIGEST_MAX_PER_DRAIN || '25' }}
+          ATTACHMENT_MAX_BYTES: ${{ vars.ATTACHMENT_MAX_BYTES || '10485760' }}
+          EXPORT_MAX_ROWS_PER_DOMAIN: ${{ vars.EXPORT_MAX_ROWS_PER_DOMAIN || '50000' }}
         run: |
           python -m loamgrid_worker.cli run-once --drain --max-jobs "${{ inputs.max_jobs || '50' }}" --max-runtime-seconds 240
