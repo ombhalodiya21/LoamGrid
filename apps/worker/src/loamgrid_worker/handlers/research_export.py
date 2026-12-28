@@ -17,6 +17,7 @@ from geoalchemy2 import WKBElement
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from loamgrid_core.agromet.fao56 import DEFAULT_ROOT_ZONE_TAW_MM
 from loamgrid_core.agromet.series import select_best_daily_series
 from loamgrid_core.exports import (
     ALL_EXPORT_DOMAINS,
@@ -83,6 +84,7 @@ from loamgrid_core.models.weather import (
     WeatherGranularity,
     WeatherRecord,
 )
+from loamgrid_core.operations.calibration_bridge import calibration_row_to_config
 from loamgrid_core.provenance import EpistemicBadge
 
 if TYPE_CHECKING:
@@ -441,10 +443,14 @@ def _query_bundle_and_manifest(
     for smp in lab_samples:
         lab_count_by_parcel[smp.parcel_id] += 1
 
-    # Active parcel calibrations (also attached onto GeoJSON parcel features)
+    # Active parcel calibrations (attached onto GeoJSON parcel features and water_balance manifest)
     all_calibrations: list[ParcelCalibration] = []
     active_cal_by_parcel: dict[uuid.UUID, dict[str, Any]] = {}
-    if parcel_ids and ("parcel_calibrations" in domain_set or "parcels" in domain_set):
+    if parcel_ids and (
+        "parcel_calibrations" in domain_set
+        or "parcels" in domain_set
+        or "water_balance" in domain_set
+    ):
         all_calibrations = list(
             session.execute(
                 select(ParcelCalibration)
@@ -631,6 +637,7 @@ def _query_bundle_and_manifest(
     # Water balance
     water_records_out: list[ExportWaterBalanceRecord] = []
     water_sources: set[str] = set()
+    wb_rows: list[WaterBalance] = []
     if "water_balance" in domain_set and parcel_ids:
         wb_stmt = (
             select(WaterBalance)
@@ -1344,6 +1351,55 @@ def _query_bundle_and_manifest(
         include_simulated_telemetry=include_simulated,
     )
 
+    domain_metadata: dict[str, dict[str, Any]] = {}
+    if "water_balance" in domain_set:
+        wb_season_by_parcel: dict[uuid.UUID, uuid.UUID] = {}
+        for wb_item in wb_rows:
+            if wb_item.parcel_id not in wb_season_by_parcel:
+                wb_season_by_parcel[wb_item.parcel_id] = wb_item.season_id
+
+        active_cals_by_parcel: dict[uuid.UUID, list[ParcelCalibration]] = defaultdict(list)
+        for cal in all_calibrations:
+            if cal.is_active:
+                active_cals_by_parcel[cal.parcel_id].append(cal)
+
+        wb_active_calibrations: list[dict[str, Any]] = []
+        any_calibrated = False
+        for p in parcels:
+            target_sid = wb_season_by_parcel.get(p.id)
+            if target_sid is None:
+                active_s = active_season_by_parcel.get(p.id)
+                if active_s and active_s.get("season_id"):
+                    target_sid = uuid.UUID(str(active_s["season_id"]))
+            p_cals = active_cals_by_parcel.get(p.id, [])
+            chosen: ParcelCalibration | None = None
+            if target_sid is not None:
+                chosen = next((c for c in p_cals if c.season_id == target_sid), None)
+            if chosen is None:
+                chosen = next((c for c in p_cals if c.season_id is None), None)
+            cfg = calibration_row_to_config(chosen) if chosen is not None else None
+            if cfg is not None:
+                any_calibrated = True
+            wb_active_calibrations.append(
+                {
+                    "parcel_id": str(p.id),
+                    "parcel_code": p.parcel_code,
+                    "season_id": str(target_sid) if target_sid is not None else None,
+                    "calibration_id": str(cfg.calibration_id) if cfg is not None else None,
+                    "taw_mm": (
+                        cfg.taw_mm
+                        if (cfg is not None and cfg.taw_mm is not None)
+                        else DEFAULT_ROOT_ZONE_TAW_MM
+                    ),
+                    "taw_source": cfg.taw_source if cfg is not None else "default_uncalibrated",
+                    "kc_overrides": dict(cfg.kc_overrides) if cfg is not None else {},
+                }
+            )
+        wb_meta: dict[str, Any] = {"active_calibrations": wb_active_calibrations}
+        if any_calibrated:
+            wb_meta["method_versions"] = ["calibration-override-v1.0"]
+        domain_metadata["water_balance"] = wb_meta
+
     manifest = build_provenance_manifest(
         export_id=export_row.id,
         farm_meta={
@@ -1362,6 +1418,7 @@ def _query_bundle_and_manifest(
         },
         domain_sources=domain_sources,
         row_counts=row_counts,
+        domain_metadata=domain_metadata,
         generated_at_utc=now,
     )
     return bundle, manifest, row_counts

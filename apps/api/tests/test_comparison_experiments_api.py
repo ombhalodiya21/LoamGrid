@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from fastapi.testclient import TestClient
 from geoalchemy2 import WKTElement
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 
 from loamgrid_core.config import Settings
@@ -501,3 +502,119 @@ def test_multi_parcel_comparison_epistemic_separation_currencies_bola_and_experi
     )
     assert exp_list_after.status_code == 200
     assert exp_list_after.json()["total"] == 0
+
+
+def test_comparison_constant_query_count_bounded_dates_and_archived_parcel_resilience(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    client, session_factory, _email, settings = test_context
+
+    _admin_id, admin_token = _create_user(
+        session_factory, settings, email="cmp-batch@example.org", display_name="Batch Admin"
+    )
+    farm_id = client.post(
+        "/api/v1/farms",
+        headers=_headers(admin_token),
+        json={"name": "Batched Compare Farm", "country_code": "IN", "timezone": "Asia/Kolkata"},
+    ).json()["id"]
+
+    parcel_ids: list[str] = []
+    for idx in range(6):
+        lon_base = 70.800 + idx * 0.020
+        poly = {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [lon_base, 22.300],
+                    [lon_base + 0.010, 22.300],
+                    [lon_base + 0.010, 22.310],
+                    [lon_base, 22.310],
+                    [lon_base, 22.300],
+                ]
+            ],
+        }
+        p_resp = client.post(
+            f"/api/v1/farms/{farm_id}/parcels",
+            headers=_headers(admin_token),
+            json={"name": f"Plot {idx + 1}", "boundary": poly},
+        )
+        assert p_resp.status_code == 201, p_resp.text
+        parcel_ids.append(p_resp.json()["id"])
+
+    # Bounded date window validation (> 730 days rejected with 422; omitted defaults to 180d)
+    too_wide = client.post(
+        f"/api/v1/farms/{farm_id}/research/compare",
+        headers=_headers(admin_token),
+        json={
+            "parcel_ids": parcel_ids[:2],
+            "start_date": "2023-01-01",
+            "end_date": "2026-01-01",
+            "index_code": "ndvi",
+        },
+    )
+    assert too_wide.status_code == 422
+
+    # SQL query-count assertion: comparing 6 parcels executes constant query count (<= 14)
+    engine = session_factory.kw["bind"]
+    query_counts: list[int] = []
+
+    def _run_and_count(selected_ids: list[str]) -> tuple[int, dict[str, object]]:
+        counter = [0]
+
+        def _before_cursor(*_args: object) -> None:
+            counter[0] += 1
+
+        event.listen(engine, "before_cursor_execute", _before_cursor)
+        try:
+            resp = client.post(
+                f"/api/v1/farms/{farm_id}/research/compare",
+                headers=_headers(admin_token),
+                json={
+                    "parcel_ids": selected_ids,
+                    "index_code": "ndmi",
+                    "include_simulated_telemetry": True,
+                },
+            )
+        finally:
+            event.remove(engine, "before_cursor_execute", _before_cursor)
+        assert resp.status_code == 200, resp.text
+        query_counts.append(counter[0])
+        return counter[0], resp.json()
+
+    count_2, body_2 = _run_and_count(parcel_ids[:2])
+    count_6, body_6 = _run_and_count(parcel_ids)
+
+    assert count_2 <= 14
+    assert count_6 <= 14
+    assert count_6 == count_2
+    assert len(body_6["data"]["parcels"]) == 6  # type: ignore[arg-type]
+    # Default 180-day window populated when omitted
+    assert body_2["data"]["start_date"] is not None  # type: ignore[index]
+    assert body_2["data"]["end_date"] is not None  # type: ignore[index]
+
+    # Archived-parcel resilience on saved experiments
+    exp_resp = client.post(
+        f"/api/v1/farms/{farm_id}/research/experiments",
+        headers=_headers(admin_token),
+        json={
+            "title": "Archive Resilience Trial",
+            "parcel_ids": parcel_ids[:3],
+            "metrics": ["water_balance", "satellite_ndvi"],
+        },
+    )
+    assert exp_resp.status_code == 201, exp_resp.text
+
+    arch_resp = client.delete(
+        f"/api/v1/parcels/{parcel_ids[1]}",
+        headers=_headers(admin_token),
+    )
+    assert arch_resp.status_code == 200
+
+    list_resp = client.get(
+        f"/api/v1/farms/{farm_id}/research/experiments",
+        headers=_headers(admin_token),
+    )
+    assert list_resp.status_code == 200, list_resp.text
+    exp_item = list_resp.json()["items"][0]
+    assert exp_item["active_parcel_ids"] == [parcel_ids[0], parcel_ids[2]]
+    assert exp_item["archived_parcel_ids"] == [parcel_ids[1]]

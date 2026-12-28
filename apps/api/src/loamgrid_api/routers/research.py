@@ -21,7 +21,7 @@ from loamgrid_api.dependencies.parcels import (
     require_parcel_permission,
 )
 from loamgrid_api.dependencies.rate_limit import get_client_ip
-from loamgrid_api.deps import get_app_settings, get_db_session
+from loamgrid_api.deps import get_app_settings, get_db_session, get_job_dispatcher
 from loamgrid_api.schemas.research import (
     ArchiveCalibrationResponse,
     CreateParcelCalibrationRequest,
@@ -35,6 +35,7 @@ from loamgrid_api.schemas.research import (
     ResearchExperimentListResponse,
 )
 from loamgrid_api.services import calibration_service, comparison_service
+from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.config import Settings
 from loamgrid_core.provenance import ErrorEnvelope
 
@@ -87,6 +88,7 @@ def create_parcel_calibration(
     ),
     session: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
+    dispatcher: JobDispatcher = Depends(get_job_dispatcher),
 ) -> ParcelCalibrationMutationResponse:
     return calibration_service.create_parcel_calibration(
         session,
@@ -96,6 +98,7 @@ def create_parcel_calibration(
         payload=payload,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
+        dispatcher=dispatcher,
     )
 
 
@@ -116,6 +119,7 @@ def archive_parcel_calibration(
     ),
     session: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
+    dispatcher: JobDispatcher = Depends(get_job_dispatcher),
 ) -> ArchiveCalibrationResponse:
     return calibration_service.archive_parcel_calibration(
         session,
@@ -125,6 +129,7 @@ def archive_parcel_calibration(
         actor=ctx.user,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
+        dispatcher=dispatcher,
     )
 
 

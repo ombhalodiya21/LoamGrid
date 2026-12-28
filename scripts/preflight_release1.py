@@ -47,6 +47,9 @@ KNOWN_DEV_JWT_SECRETS: frozenset[str] = frozenset(
 _LOCAL_HOST_FRAGMENTS = ("localhost", "127.0.0.1", "0.0.0.0", "seaweedfs", "mailpit")
 _TAILWIND_V3_BRACKET_RE = re.compile(r"\[var\(--lg-")
 _DARK_CLASS_RE = re.compile(r"""(?:^|["'`\s])dark:[A-Za-z0-9_:/\[\]-]+""")
+_UI_EMOJI_RE = re.compile(
+    r"[\U0001F300-\U0001FAFF\u2600-\u27BF\u23E9-\u23FA\u25AA-\u25FE\u2B50\u2B55]"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,10 +144,11 @@ def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
         )
     )
 
-    # 2. Frontend daylight-only & Tailwind v4 syntax check
+    # 2. Frontend daylight-only, Tailwind v4 syntax & zero-emoji check
     web_src = repo_root / "apps" / "web" / "src"
     legacy_bracket_hits: list[str] = []
     dark_class_hits: list[str] = []
+    emoji_hits: list[str] = []
     if web_src.is_dir():
         for file_path in sorted(web_src.rglob("*")):
             if not file_path.is_file():
@@ -159,6 +163,8 @@ def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
                 legacy_bracket_hits.append(rel)
             if _DARK_CLASS_RE.search(text) or "prefers-color-scheme: dark" in text.lower():
                 dark_class_hits.append(rel)
+            if _UI_EMOJI_RE.search(text):
+                emoji_hits.append(rel)
         checks.append(
             PreflightCheck(
                 name="web_tailwind_v4_no_legacy_brackets",
@@ -178,6 +184,17 @@ def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
                     "Zero dark: classes or dark media queries in apps/web/src."
                     if not dark_class_hits
                     else f"Found dark-mode rules in: {', '.join(dark_class_hits)}"
+                ),
+            )
+        )
+        checks.append(
+            PreflightCheck(
+                name="web_zero_ui_emojis",
+                passed=len(emoji_hits) == 0,
+                detail=(
+                    "Zero UI emojis in apps/web/src."
+                    if not emoji_hits
+                    else f"Found UI emojis in: {', '.join(emoji_hits)}"
                 ),
             )
         )
@@ -216,6 +233,120 @@ def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
                 name="notice_open_data_credits",
                 passed=False,
                 detail="NOTICE file not found.",
+            )
+        )
+
+    # 4. StorageAdapter path-style, zero x-amz-acl, and CORS PUT support
+    storage_path = (
+        repo_root / "packages" / "loamgrid_core" / "src" / "loamgrid_core" / "adapters" / "storage.py"
+    )
+    if storage_path.is_file():
+        raw_storage = storage_path.read_text(encoding="utf-8")
+        code_lines = "\n".join(
+            line for line in raw_storage.splitlines() if not line.lstrip().startswith("#")
+        )
+        has_path_style = (
+            '"addressing_style": "path"' in code_lines
+            or "'addressing_style': 'path'" in code_lines
+        )
+        has_acl = "x-amz-acl" in code_lines.lower() or '"acl"' in code_lines.lower()
+        has_cors_put = bool(re.search(r'"AllowedMethods"\s*:\s*\[[^\]]*"PUT"', code_lines))
+        storage_ok = has_path_style and not has_acl and has_cors_put
+        checks.append(
+            PreflightCheck(
+                name="storage_adapter_r2_compat",
+                passed=storage_ok,
+                detail=(
+                    "StorageAdapter enforces path-style addressing, zero x-amz-acl, and PUT in CORS."
+                    if storage_ok
+                    else (
+                        f"StorageAdapter check failed (path_style={has_path_style}, "
+                        f"has_acl={has_acl}, cors_put={has_cors_put})."
+                    )
+                ),
+            )
+        )
+    else:
+        checks.append(
+            PreflightCheck(
+                name="storage_adapter_r2_compat",
+                passed=False,
+                detail="StorageAdapter source file not found.",
+            )
+        )
+
+    # 5. Service Worker present & never caches /api/v1/*
+    sw_path = repo_root / "apps" / "web" / "public" / "sw.js"
+    if sw_path.is_file():
+        sw_text = sw_path.read_text(encoding="utf-8")
+        bypasses_api = (
+            'url.pathname.startsWith("/api/")' in sw_text
+            and "if (isBypassedSecurityUrl(url)) return;" in sw_text
+        )
+        checks.append(
+            PreflightCheck(
+                name="web_sw_no_api_cache",
+                passed=bypasses_api,
+                detail=(
+                    "apps/web/public/sw.js exists and bypasses /api/ routes before caching."
+                    if bypasses_api
+                    else "apps/web/public/sw.js must bypass /api/ routes before caching."
+                ),
+            )
+        )
+    else:
+        checks.append(
+            PreflightCheck(
+                name="web_sw_no_api_cache",
+                passed=False,
+                detail="apps/web/public/sw.js not found.",
+            )
+        )
+
+    # 6. GitHub Actions worker-drain workflow syntax & email env passthrough
+    wf_path = repo_root / ".github" / "workflows" / "worker-drain.yml"
+    if wf_path.is_file():
+        wf_text = wf_path.read_text(encoding="utf-8")
+        yaml_valid = True
+        yaml_err = ""
+        try:
+            import yaml  # type: ignore[import-untyped]
+
+            parsed_wf = yaml.safe_load(wf_text)
+            if not isinstance(parsed_wf, dict) or "jobs" not in parsed_wf:
+                yaml_valid = False
+                yaml_err = "Missing top-level 'jobs' mapping."
+        except ImportError:
+            yaml_valid = ("name:" in wf_text) and ("jobs:" in wf_text) and ("steps:" in wf_text)
+            if not yaml_valid:
+                yaml_err = "Missing required workflow keys."
+        except Exception as exc:  # noqa: BLE001
+            yaml_valid = False
+            yaml_err = str(exc)
+
+        required_env_keys = ("EMAIL_ADAPTER:", "RESEND_API_KEY:", "EMAIL_FROM:", "WEB_BASE_URL:")
+        missing_env_keys = [k[:-1] for k in required_env_keys if k not in wf_text]
+        wf_ok = yaml_valid and len(missing_env_keys) == 0
+        checks.append(
+            PreflightCheck(
+                name="github_worker_drain_workflow",
+                passed=wf_ok,
+                detail=(
+                    ".github/workflows/worker-drain.yml valid with email env passthrough."
+                    if wf_ok
+                    else (
+                        f"worker-drain.yml invalid (yaml_valid={yaml_valid} {yaml_err}, "
+                        f"missing_env={missing_env_keys})."
+                    )
+                ),
+            )
+        )
+    else:
+        checks.append(
+            PreflightCheck(
+                name="github_worker_drain_workflow",
+                passed=False,
+                detail=".github/workflows/worker-drain.yml not found.",
             )
         )
 

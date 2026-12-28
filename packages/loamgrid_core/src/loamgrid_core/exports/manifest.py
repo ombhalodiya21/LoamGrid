@@ -74,6 +74,7 @@ def build_provenance_manifest(
     filters: Mapping[str, Any],
     domain_sources: Mapping[str, Sequence[str]],
     row_counts: Mapping[str, int],
+    domain_metadata: Mapping[str, Mapping[str, Any]] | None = None,
     generated_at_utc: datetime | None = None,
 ) -> dict[str, Any]:
     """Build the canonical provenance manifest embedded in GeoJSON, JSON, and CSV-ZIP exports."""
@@ -85,7 +86,7 @@ def build_provenance_manifest(
         if desc is None:
             continue
         source_ids = sorted({str(item) for item in domain_sources.get(domain_key, ()) if item})
-        domain_entries[domain_key] = {
+        entry: dict[str, Any] = {
             "label": desc.label,
             "data_kind": desc.data_kind.value,
             "epistemic_badge": desc.epistemic_badge.value,
@@ -96,6 +97,15 @@ def build_provenance_manifest(
             "resampling_notes": desc.resampling_notes,
             "row_count": int(row_counts.get(domain_key, 0)),
         }
+        extra_meta = domain_metadata.get(domain_key) if domain_metadata else None
+        if extra_meta:
+            for k, v in extra_meta.items():
+                if k == "method_versions" and isinstance(v, (list, tuple)):
+                    merged_versions = list(dict.fromkeys([*entry["method_versions"], *v]))
+                    entry["method_versions"] = merged_versions
+                else:
+                    entry[k] = v
+        domain_entries[domain_key] = entry
 
     return {
         "export_id": str(export_id),

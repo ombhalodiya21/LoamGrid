@@ -398,3 +398,228 @@ def test_worker_weather_sync_preserves_active_parcel_calibration(
         assert "160 mm" in assumptions_text
         assert "lab_calibrated" in assumptions_text
         assert str(season_cal_id) in assumptions_text
+
+
+def test_3tier_calibration_precedence_worker_survival_and_archive_fallback(
+    cal_worker_db: tuple[sessionmaker[Session], Settings],
+) -> None:
+    session_factory, settings = cal_worker_db
+    today = datetime.now(UTC).date()
+    sowing_date = today - timedelta(days=50)
+
+    with session_factory() as db:
+        user = User(
+            email="cal-3tier@example.org",
+            password_hash=hash_password("Cal3Tier2026!"),
+            display_name="Cal 3Tier",
+            is_active=True,
+            email_verified_at=datetime.now(UTC),
+        )
+        db.add(user)
+        db.flush()
+
+        farm = Farm(
+            name="3-Tier Precedence Farm",
+            country_code="IN",
+            timezone="Asia/Kolkata",
+            owner_user_id=user.id,
+        )
+        db.add(farm)
+        db.flush()
+
+        preset = CropPreset(
+            slug="tier_wheat",
+            name="Winter Wheat",
+            color_key="wheat",
+            base_temp_c=4.0,
+            upper_temp_c=30.0,
+            kc_ini=0.40,
+            kc_mid=1.15,
+            kc_end=0.25,
+            stage_days_json={"ini": 15, "dev": 20, "mid": 35, "late": 20},
+            source_citation="FAO-56 Table 12",
+            version="fao56-t12-v1.0.0",
+            region="global",
+        )
+        db.add(preset)
+        db.flush()
+
+        parcel = Parcel(
+            farm_id=farm.id,
+            parcel_code="P-3T-1",
+            name="3-Tier Block",
+            boundary="SRID=4326;POLYGON((70.80 22.30,70.81 22.30,70.81 22.31,70.80 22.31,70.80 22.30))",
+            area_ha=10.0,
+            perimeter_m=1260.0,
+            perimeter_crs_epsg=32642,
+            centroid="SRID=4326;POINT(70.805 22.305)",
+            status=ParcelStatus.ACTIVE,
+            created_by_user_id=user.id,
+        )
+        db.add(parcel)
+        db.flush()
+
+        season = Season(
+            parcel_id=parcel.id,
+            farm_id=farm.id,
+            season_year=today.year,
+            crop_name="Winter Wheat",
+            crop_preset_id=preset.id,
+            sowing_date=sowing_date,
+            status=SeasonStatus.ACTIVE,
+        )
+        db.add(season)
+        db.flush()
+
+        # 1. Parcel-wide calibration (TAW=140) + Season-scoped calibration (TAW=175, kc_mid=1.25)
+        parcel_cal = ParcelCalibration(
+            farm_id=farm.id,
+            parcel_id=parcel.id,
+            season_id=None,
+            calibration_source=CalibrationSource.AGRONOMIST_OVERRIDE,
+            taw_mm=140.0,
+            rationale="Parcel-wide 140 mm baseline",
+            is_active=True,
+            created_by_user_id=user.id,
+        )
+        season_cal = ParcelCalibration(
+            farm_id=farm.id,
+            parcel_id=parcel.id,
+            season_id=season.id,
+            calibration_source=CalibrationSource.LAB_CALIBRATED,
+            taw_mm=175.0,
+            kc_mid_override=1.25,
+            rationale="Season-scoped 175 mm & Kc_mid 1.25",
+            is_active=True,
+            created_by_user_id=user.id,
+        )
+        db.add_all([parcel_cal, season_cal])
+        db.commit()
+        farm_id = farm.id
+        parcel_id = parcel.id
+        season_id = season.id
+        parcel_cal_id = parcel_cal.id
+        season_cal_id = season_cal.id
+
+    def _om_handler(request: httpx.Request) -> httpx.Response:
+        if "archive-api.open-meteo.com" in str(request.url):
+            arch_days = [(sowing_date + timedelta(days=i)).isoformat() for i in range(43)]
+            return httpx.Response(
+                200,
+                json={
+                    "elevation": 125.0,
+                    "daily": {
+                        "time": arch_days,
+                        "temperature_2m_max": [32.0] * len(arch_days),
+                        "temperature_2m_min": [16.0] * len(arch_days),
+                        "temperature_2m_mean": [24.0] * len(arch_days),
+                        "relative_humidity_2m_mean": [35.0] * len(arch_days),
+                        "relative_humidity_2m_max": [50.0] * len(arch_days),
+                        "relative_humidity_2m_min": [20.0] * len(arch_days),
+                        "precipitation_sum": [0.0] * len(arch_days),
+                        "wind_speed_10m_max": [5.0] * len(arch_days),
+                        "wind_speed_10m_mean": [3.0] * len(arch_days),
+                        "shortwave_radiation_sum": [23.0] * len(arch_days),
+                    },
+                },
+            )
+        f_days = [(today + timedelta(days=i)).isoformat() for i in range(-7, 5)]
+        return httpx.Response(
+            200,
+            json={
+                "elevation": 125.0,
+                "daily": {
+                    "time": f_days,
+                    "temperature_2m_max": [32.0] * len(f_days),
+                    "temperature_2m_min": [16.0] * len(f_days),
+                    "temperature_2m_mean": [24.0] * len(f_days),
+                    "relative_humidity_2m_mean": [35.0] * len(f_days),
+                    "relative_humidity_2m_max": [50.0] * len(f_days),
+                    "relative_humidity_2m_min": [20.0] * len(f_days),
+                    "precipitation_sum": [0.0] * len(f_days),
+                    "precipitation_probability_max": [0.0] * len(f_days),
+                    "wind_speed_10m_max": [5.0] * len(f_days),
+                    "wind_speed_10m_mean": [3.0] * len(f_days),
+                    "shortwave_radiation_sum": [23.0] * len(f_days),
+                },
+                "hourly": {"time": []},
+            },
+        )
+
+    dispatcher = JobDispatcher()
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(settings=settings, storage_adapter=MagicMock()),
+        handlers={
+            "enrichment.weather_sync": lambda j, c: handle_enrichment_weather_sync(
+                j, c, open_meteo_transport=httpx.MockTransport(_om_handler)
+            ),
+            "advisories.evaluate_farm": handle_advisories_evaluate_farm,
+        },
+    )
+
+    def _enqueue_and_run_weather_sync() -> None:
+        with session_factory() as db:
+            dispatcher.enqueue(
+                db,
+                job_type="enrichment.weather_sync",
+                provider="open_meteo",
+                farm_id=farm_id,
+                resource_type="parcel",
+                resource_id=parcel_id,
+                payload={"parcel_id": str(parcel_id), "force_refresh": True},
+            )
+            db.commit()
+        runner.drain(max_jobs=5)
+
+    # Run worker weather_sync -> asserts 175 mm & 1.25 survive!
+    _enqueue_and_run_weather_sync()
+    with session_factory() as db:
+        wb_rows = list(
+            db.execute(select(WaterBalance).where(WaterBalance.parcel_id == parcel_id)).scalars()
+        )
+        mid_rows = [r for r in wb_rows if r.crop_stage == "mid_season"]
+        assert mid_rows and all(r.kc == 1.25 for r in mid_rows)
+        assert max(r.cumulative_deficit_mm or 0.0 for r in wb_rows) > 140.0
+        assert max(r.cumulative_deficit_mm or 0.0 for r in wb_rows) <= 175.0
+        assert "175 mm" in " ".join(wb_rows[-1].assumptions_json or [])
+
+        # Archive season-scoped calibration -> immediate fallback to parcel-wide 140 mm (NOT 100 mm)
+        sc = db.get(ParcelCalibration, season_cal_id)
+        assert sc is not None
+        sc.is_active = False
+        sc.archived_at = datetime.now(UTC)
+        db.commit()
+
+        cfg_mid = load_active_parcel_calibration(db, parcel_id, season_id=season_id)
+        assert cfg_mid is not None
+        assert cfg_mid.calibration_id == parcel_cal_id
+        assert cfg_mid.taw_mm == 140.0
+
+    _enqueue_and_run_weather_sync()
+    with session_factory() as db:
+        wb_pw = list(
+            db.execute(select(WaterBalance).where(WaterBalance.parcel_id == parcel_id)).scalars()
+        )
+        mid_pw = [r for r in wb_pw if r.crop_stage == "mid_season"]
+        assert mid_pw and all(r.kc == 1.15 for r in mid_pw)
+        assert max(r.cumulative_deficit_mm or 0.0 for r in wb_pw) > 100.0
+        assert max(r.cumulative_deficit_mm or 0.0 for r in wb_pw) <= 140.0
+        assert "140 mm" in " ".join(wb_pw[-1].assumptions_json or [])
+
+        # Archive parcel-wide calibration -> fallback to 100 mm default
+        pc = db.get(ParcelCalibration, parcel_cal_id)
+        assert pc is not None
+        pc.is_active = False
+        pc.archived_at = datetime.now(UTC)
+        db.commit()
+
+        assert load_active_parcel_calibration(db, parcel_id, season_id=season_id) is None
+
+    _enqueue_and_run_weather_sync()
+    with session_factory() as db:
+        wb_def = list(
+            db.execute(select(WaterBalance).where(WaterBalance.parcel_id == parcel_id)).scalars()
+        )
+        assert max(r.cumulative_deficit_mm or 0.0 for r in wb_def) <= 100.0
+        assert "default_uncalibrated" in " ".join(wb_def[-1].assumptions_json or [])

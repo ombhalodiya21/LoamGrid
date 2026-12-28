@@ -57,7 +57,14 @@ from loamgrid_core.models.scouting import (
     LocationSource,
 )
 from loamgrid_core.models.soil import SoilEstimate, SoilLabResult, SoilSample
-from loamgrid_core.models.telemetry import Device, SensorReading
+from loamgrid_core.models.telemetry import (
+    Device,
+    DeviceStatus,
+    DeviceType,
+    SensorDataKind,
+    SensorMetricCode,
+    SensorReading,
+)
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 from loamgrid_core.security import hash_password
 from loamgrid_worker.runner import JobRunner, WorkerContext
@@ -529,3 +536,235 @@ def test_worker_release2_export_domains_across_geojson_csv_json(
         assert len(doc["harvest_records"]) == 1
         assert len(doc["advisories"]) == 1
         assert len(doc["parcel_calibrations"]) == 1
+
+
+def test_release2_export_formula_safety_zero_staging_leak_and_water_balance_calibration_manifest(
+    r2_export_db: tuple[sessionmaker[Session], Settings],
+) -> None:
+    session_factory, settings = r2_export_db
+    now = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)
+
+    with session_factory() as db:
+        user = User(
+            email="r2-safety@example.org",
+            password_hash=hash_password("R2Safety2026!"),
+            display_name="R2 Safety",
+            is_active=True,
+            email_verified_at=now,
+        )
+        db.add(user)
+        db.flush()
+
+        farm = Farm(
+            name="Safety Export Farm",
+            country_code="IN",
+            timezone="Asia/Kolkata",
+            owner_user_id=user.id,
+        )
+        db.add(farm)
+        db.flush()
+
+        parcel = Parcel(
+            farm_id=farm.id,
+            parcel_code="P-SAFE-1",
+            name="Safety Plot",
+            boundary=WKTElement(
+                "POLYGON((70.800 22.300,70.810 22.300,70.810 22.310,70.800 22.310,70.800 22.300))",
+                srid=4326,
+            ),
+            centroid=WKTElement("POINT(70.805 22.305)", srid=4326),
+            area_ha=10.0,
+            perimeter_m=1260.0,
+            perimeter_crs_epsg=32642,
+            status=ParcelStatus.ACTIVE,
+            created_by_user_id=user.id,
+        )
+        db.add(parcel)
+        db.flush()
+
+        # Formula injection across field_events.notes, advisories.title, parcel_calibrations.rationale
+        ev = FieldEvent(
+            farm_id=farm.id,
+            parcel_id=parcel.id,
+            client_event_id=uuid.uuid4(),
+            version=1,
+            category=FieldEventCategory.SCOUTING,
+            severity=FieldEventSeverity.MODERATE,
+            title="Check plot",
+            notes="=SUM(1,2)",
+            location=WKTElement("POINT(70.805 22.305)", srid=4326),
+            within_parcel_boundary=True,
+            location_source=LocationSource.GPS_LIVE,
+            observed_at=now,
+            synced_at=now,
+        )
+        db.add(ev)
+        db.flush()
+        db.add(
+            Attachment(
+                farm_id=farm.id,
+                parcel_id=parcel.id,
+                field_event_id=ev.id,
+                status=AttachmentStatus.PENDING_UPLOAD,
+                original_filename="pending.jpg",
+                declared_mime_type="image/jpeg",
+                staging_object_key="staging/pending/secret_do_not_export.jpg",
+            )
+        )
+        db.add(
+            Advisory(
+                farm_id=farm.id,
+                parcel_id=parcel.id,
+                rule_code="water_deficit_inspect",
+                fingerprint=f"wd:{parcel.id}",
+                severity=AdvisorySeverity.HIGH,
+                status=AdvisoryStatus.OPEN,
+                epistemic_badge="ESTIMATED",
+                data_kind="reanalysis",
+                title="=SUM(1,2)",
+                summary="High deficit",
+                recommended_action="Inspect",
+                thresholds_json={"threshold": 75},
+                evidence_json={"note": "=SUM(1,2)"},
+                advisory_boundary_note="Decision support only.",
+                first_detected_at=now,
+                last_evaluated_at=now,
+            )
+        )
+        cal = ParcelCalibration(
+            farm_id=farm.id,
+            parcel_id=parcel.id,
+            calibration_source=CalibrationSource.LAB_CALIBRATED,
+            taw_mm=165.0,
+            kc_mid_override=1.24,
+            rationale="=SUM(1,2)",
+            is_active=True,
+            created_by_user_id=user.id,
+        )
+        db.add(cal)
+
+        # SYNTHETIC sensor reading that must NEVER appear when include_simulated_telemetry=False
+        sim_dev = Device(
+            farm_id=farm.id,
+            parcel_id=parcel.id,
+            device_code="VSIM-LEAK-CHECK",
+            name="Virtual Node",
+            device_type=DeviceType.VIRTUAL_NODE,
+            location=WKTElement("POINT(70.805 22.305)", srid=4326),
+            is_virtual=True,
+            status=DeviceStatus.ACTIVE,
+        )
+        db.add(sim_dev)
+        db.flush()
+        db.add(
+            SensorReading(
+                device_id=sim_dev.id,
+                farm_id=farm.id,
+                parcel_id=parcel.id,
+                data_kind=SensorDataKind.SIMULATED,
+                metric_code=SensorMetricCode.SOIL_MOISTURE_PCT,
+                value=15.0,
+                unit="%",
+                observed_at=now,
+                ingested_at=now,
+                source_tag="virtual_simulator",
+                scenario_name="drought",
+            )
+        )
+        db.commit()
+        user_id = user.id
+        farm_id = farm.id
+        parcel_id = parcel.id
+        cal_id = str(cal.id)
+
+    storage = InMemoryExportStorage()
+    dispatcher = JobDispatcher()
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(
+            settings=settings,
+            storage_adapter=storage,
+            session_factory=session_factory,
+        ),
+    )
+
+    # Note: water_balance requested WITHOUT parcel_calibrations in domains!
+    domains = ["water_balance", "field_events", "advisories", "parcel_calibrations"]
+    domains_no_cal = ["water_balance", "field_events", "advisories"]
+
+    with session_factory() as db:
+        exp_full = ResearchExport(
+            farm_id=farm_id,
+            requested_by_user_id=user_id,
+            format=ExportFormat.CSV,
+            status=ExportStatus.QUEUED,
+            title="Formula Safety Bundle",
+            domains_json=domains,
+            filters_json={
+                "parcel_ids": [str(parcel_id)],
+                "include_farm_features": False,
+                "include_simulated_telemetry": False,
+            },
+        )
+        exp_wb_only = ResearchExport(
+            farm_id=farm_id,
+            requested_by_user_id=user_id,
+            format=ExportFormat.CSV,
+            status=ExportStatus.QUEUED,
+            title="WB Auto Calibration Manifest Bundle",
+            domains_json=domains_no_cal,
+            filters_json={
+                "parcel_ids": [str(parcel_id)],
+                "include_farm_features": False,
+                "include_simulated_telemetry": False,
+            },
+        )
+        db.add_all([exp_full, exp_wb_only])
+        db.flush()
+        for exp in (exp_full, exp_wb_only):
+            j = dispatcher.enqueue(
+                db,
+                job_type="export.research_bundle",
+                farm_id=farm_id,
+                resource_type="research_export",
+                resource_id=exp.id,
+                payload={"export_id": str(exp.id)},
+            )
+            exp.job_id = j.id
+        db.commit()
+        exp_full_id = exp_full.id
+        exp_wb_only_id = exp_wb_only.id
+
+    assert runner.drain(max_jobs=10) == 2
+
+    with session_factory() as db:
+        row_full = db.get(ResearchExport, exp_full_id)
+        assert row_full is not None and row_full.object_key is not None
+        with zipfile.ZipFile(io.BytesIO(storage.get_bytes(row_full.object_key)), "r") as zf:
+            assert "sensor_readings_simulated.csv" not in zf.namelist()
+            for fname in zf.namelist():
+                content = zf.read(fname).decode("utf-8")
+                assert "staging/" not in content
+                assert "SYNTHETIC" not in content or fname == "provenance_manifest.json" or fname == "ATTRIBUTIONS.txt"
+                assert "VSIM-LEAK-CHECK" not in content
+
+            fe_rows = list(csv.DictReader(io.StringIO(zf.read("field_events.csv").decode("utf-8"))))
+            assert fe_rows[0]["notes"] == "'=SUM(1,2)"
+            assert fe_rows[0]["ready_attachment_count"] == "0"
+
+            adv_rows = list(csv.DictReader(io.StringIO(zf.read("advisories.csv").decode("utf-8"))))
+            assert adv_rows[0]["title"] == "'=SUM(1,2)"
+
+            cal_rows = list(csv.DictReader(io.StringIO(zf.read("parcel_calibrations.csv").decode("utf-8"))))
+            assert cal_rows[0]["rationale"] == "'=SUM(1,2)"
+
+        row_wb_only = db.get(ResearchExport, exp_wb_only_id)
+        assert row_wb_only is not None and row_wb_only.object_key is not None
+        with zipfile.ZipFile(io.BytesIO(storage.get_bytes(row_wb_only.object_key)), "r") as zf:
+            manifest = json.loads(zf.read("provenance_manifest.json").decode("utf-8"))
+            wb_cals = manifest["domains"]["water_balance"]["active_calibrations"]
+            assert len(wb_cals) == 1
+            assert wb_cals[0]["calibration_id"] == cal_id
+            assert wb_cals[0]["taw_mm"] == 165.0
+            assert wb_cals[0]["taw_source"] == "lab_calibrated"
+            assert wb_cals[0]["kc_overrides"] == {"kc_mid": 1.24}

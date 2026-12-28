@@ -5832,6 +5832,10 @@ export interface components {
          * @description Saved multi-parcel comparison experiment.
          */
         ResearchExperimentItem: {
+            /** Active Parcel Ids */
+            active_parcel_ids?: string[];
+            /** Archived Parcel Ids */
+            archived_parcel_ids?: string[];
             /**
              * Created At
              * Format: date-time

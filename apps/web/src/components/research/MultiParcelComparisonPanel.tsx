@@ -82,8 +82,32 @@ export function MultiParcelComparisonPanel({
   const t = useTranslations("comparisons");
   const tc = useTranslations("common");
 
+  const validParcelIdSet = React.useMemo(() => new Set(parcels.map((p) => p.id)), [parcels]);
+
+  const loadedExpMeta = React.useMemo(() => {
+    const exp = loadedExperiment?.experiment;
+    if (!exp) return { activeIds: [] as string[], archivedCount: 0 };
+    const candidateActive =
+      exp.active_parcel_ids && exp.active_parcel_ids.length > 0
+        ? exp.active_parcel_ids
+        : exp.parcel_ids;
+    const activeIds =
+      parcels.length > 0
+        ? candidateActive.filter((id) => validParcelIdSet.has(id))
+        : candidateActive;
+    const explicitArchived = exp.archived_parcel_ids?.length ?? 0;
+    const inferredArchived =
+      parcels.length > 0
+        ? exp.parcel_ids.filter((id) => !validParcelIdSet.has(id)).length
+        : 0;
+    return {
+      activeIds,
+      archivedCount: Math.max(explicitArchived, inferredArchived),
+    };
+  }, [loadedExperiment, parcels.length, validParcelIdSet]);
+
   const [selectedParcelOverride, setSelectedParcelOverride] = React.useState<string[] | null>(() =>
-    loadedExperiment ? loadedExperiment.experiment.parcel_ids : null,
+    loadedExperiment ? loadedExpMeta.activeIds : null,
   );
   const [startDate, setStartDate] = React.useState<string>(
     () => loadedExperiment?.experiment.start_date ?? "",
@@ -99,7 +123,7 @@ export function MultiParcelComparisonPanel({
   );
 
   const [isComparing, setIsComparing] = React.useState<boolean>(() =>
-    Boolean(loadedExperiment && loadedExperiment.experiment.parcel_ids.length >= 2),
+    Boolean(loadedExperiment && loadedExpMeta.activeIds.length >= 2),
   );
   const [compareError, setCompareError] = React.useState<string | null>(null);
   const [comparison, setComparison] = React.useState<MultiParcelComparisonResponse | null>(null);
@@ -110,7 +134,6 @@ export function MultiParcelComparisonPanel({
   const [isSavingExp, setIsSavingExp] = React.useState<boolean>(false);
   const [saveExpError, setSaveExpError] = React.useState<string | null>(null);
 
-  const validParcelIdSet = React.useMemo(() => new Set(parcels.map((p) => p.id)), [parcels]);
   const selectedParcelIds = React.useMemo(() => {
     if (selectedParcelOverride !== null) {
       const kept = selectedParcelOverride.filter((id) => validParcelIdSet.has(id));
@@ -158,14 +181,16 @@ export function MultiParcelComparisonPanel({
 
   React.useEffect(() => {
     const exp = loadedExperiment?.experiment;
-    if (!exp || exp.parcel_ids.length < 2) return;
+    if (!exp || loadedExpMeta.activeIds.length < 2) {
+      return;
+    }
     const controller = new AbortController();
     void (async () => {
       try {
         const res = await apiClient.POST("/api/v1/farms/{farm_id}/research/compare", {
           params: { path: { farm_id: farmId } },
           body: {
-            parcel_ids: exp.parcel_ids,
+            parcel_ids: loadedExpMeta.activeIds,
             start_date: exp.start_date ?? null,
             end_date: exp.end_date ?? null,
             index_code: resolveIndexFromMetrics(exp.metrics),
@@ -191,7 +216,7 @@ export function MultiParcelComparisonPanel({
     return () => {
       controller.abort();
     };
-  }, [farmId, loadedExperiment, t]);
+  }, [farmId, loadedExperiment, loadedExpMeta.activeIds, t]);
 
   function toggleParcel(parcelId: string) {
     setCompareError(null);
@@ -375,8 +400,8 @@ export function MultiParcelComparisonPanel({
   }, [comparedData, comparedParcels, preferredUnits]);
 
   return (
-    <div className="space-y-6">
-      <Card>
+    <div className="min-w-0 max-w-full space-y-6">
+      <Card className="min-w-0 max-w-full overflow-hidden">
         <CardHeader>
           <div>
             <CardTitle>{t("builderTitle")}</CardTitle>
@@ -385,6 +410,15 @@ export function MultiParcelComparisonPanel({
         </CardHeader>
         <CardContent>
           <form onSubmit={(e) => void handleCompareSubmit(e)} className="space-y-4">
+            {loadedExpMeta.archivedCount > 0 ? (
+              <InlineAlert variant="warning">
+                {loadedExpMeta.activeIds.length >= 2
+                  ? t("archivedParcelsWarning", { count: loadedExpMeta.archivedCount })
+                  : t("archivedParcelsInsufficientWarning", {
+                      count: loadedExpMeta.archivedCount,
+                    })}
+              </InlineAlert>
+            ) : null}
             {compareError ? <InlineAlert variant="error">{compareError}</InlineAlert> : null}
 
             {/* Parcel selector (2..6) */}
@@ -566,7 +600,7 @@ export function MultiParcelComparisonPanel({
       {/* Comparison Matrix & Overlay Charts */}
       {comparison && comparedData ? (
         <div className="space-y-6">
-          <Card className="overflow-hidden">
+          <Card className="min-w-0 max-w-full overflow-hidden">
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -582,8 +616,8 @@ export function MultiParcelComparisonPanel({
                 ) : null}
               </div>
             </CardHeader>
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
+            <CardContent className="min-w-0 max-w-full p-0">
+              <div className="min-w-0 max-w-full overflow-x-auto">
                 <table className="w-full min-w-[640px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-y border-(--lg-border) bg-(--lg-canvas)">

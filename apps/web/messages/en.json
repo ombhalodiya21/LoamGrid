@@ -1976,6 +1976,9 @@
     "deleteConfirmTitle": "Delete saved experiment?",
     "deleteConfirmBody": "Remove \"{title}\" from this farm's saved comparison experiments?",
     "deleteConfirmAction": "Delete experiment",
+    "archivedParcelsWarning": "{count} saved parcel(s) in this experiment were archived and excluded from comparison.",
+    "archivedParcelsInsufficientWarning": "{count} saved parcel(s) in this experiment were archived; select at least 2 active parcels to run comparison.",
+    "savedArchivedBadge": "{count} archived",
     "savedLoadError": "Unable to load saved experiments.",
     "savedDeleteError": "Unable to delete saved experiment."
   },
@@ -1988,7 +1991,7 @@
     "openDemo": "Public Demo",
     "openStatus": "Status",
     "refreshLive": "Refresh live registry",
-    "fallbackNotice": "Showing bundled Release 1 & 2 specification snapshot while control plane is unreachable or waking.",
+    "fallbackNotice": "Showing bundled Release 1 & 2 specification snapshot — live registry sync will refresh automatically when the API wakes.",
     "liveVersionBadge": "Live API v{version} · {count} methods",
     "fallbackVersionBadge": "Bundled Snapshot · {count} methods",
     "navSecEpistemic": "1. Epistemic Contract",
