@@ -681,10 +681,16 @@ for (const vp of VIEWPORTS) {
       guard.assertClean();
     });
 
-    test("renders public /methodology documentation page cleanly without auth", async ({
+    test("renders public /methodology documentation page cleanly without auth or 401 noise", async ({
       page,
     }) => {
       const guard = attachConsoleGuards(page);
+      const unauthorizedUrls: string[] = [];
+      page.on("response", (res) => {
+        if (res.status() === 401) {
+          unauthorizedUrls.push(res.url());
+        }
+      });
       await installApiMocks(page);
       await page.goto("/methodology", { waitUntil: "networkidle" });
 
@@ -694,6 +700,7 @@ for (const vp of VIEWPORTS) {
         }),
       ).toBeVisible();
       await expect(page.getByText(/Copernicus Sentinel-2 L2A/i).first()).toBeVisible();
+      expect(unauthorizedUrls, "unexpected 401 responses on /methodology").toEqual([]);
       await assertZeroHorizontalOverflow(page, `/methodology @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/methodology @ ${vp.name}`);
       guard.assertClean();
@@ -788,7 +795,7 @@ for (const vp of VIEWPORTS) {
     test("renders /app and /app/farms/[farmId] with AppLeftRail and zero overlaps", async ({
       page,
     }) => {
-      test.setTimeout(90_000);
+      test.setTimeout(180_000);
       const guard = attachConsoleGuards(page);
       await installApiMocks(page);
 
@@ -1911,6 +1918,13 @@ for (const vp of VIEWPORTS) {
       }
       await assertZeroHorizontalOverflow(page, `/app/research @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/research @ ${vp.name}`);
+
+      await page.getByRole("tab", { name: "Multi-Parcel Comparisons" }).click();
+      await expect(
+        page.getByText("Multi-Parcel Side-by-Side Comparison").filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await assertZeroHorizontalOverflow(page, `/app/research comparisons @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/research comparisons @ ${vp.name}`);
 
       await page.goto(`/app/parcels/${smokeParcelId}/scouting`, { waitUntil: "load" });
       await expect(

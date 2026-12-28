@@ -143,7 +143,7 @@ export function SavedExperimentsList({
   else if (!isLoading && experiments.length === 0) status = "empty";
 
   return (
-    <Card>
+    <Card className="min-w-0 max-w-full overflow-hidden">
       <CardHeader>
         <div>
           <CardTitle>{t("savedTitle")}</CardTitle>
@@ -168,6 +168,11 @@ export function SavedExperimentsList({
         >
           <div className="divide-y divide-(--lg-border) rounded-[12px] border border-(--lg-border) bg-(--lg-surface)">
             {experiments.map((exp) => {
+              const archivedCount = exp.archived_parcel_ids?.length ?? 0;
+              const activeCount =
+                exp.active_parcel_ids && exp.active_parcel_ids.length > 0
+                  ? exp.active_parcel_ids.length
+                  : Math.max(0, exp.parcel_ids.length - archivedCount);
               const canDelete =
                 canExport &&
                 (canManageFarm ||
@@ -181,8 +186,18 @@ export function SavedExperimentsList({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-(--lg-ink-primary)">{exp.title}</span>
                       <Badge variant="neutral">
-                        <span className="tabular-data">{exp.parcel_ids.length} parcels</span>
+                        <span className="tabular-data">{activeCount} parcels</span>
                       </Badge>
+                      {archivedCount > 0 ? (
+                        <Badge
+                          variant="neutral"
+                          className="border-(--lg-badge-insufficient-border) bg-(--lg-badge-insufficient-bg) text-(--lg-badge-insufficient-text)"
+                        >
+                          <span className="tabular-data">
+                            {t("savedArchivedBadge", { count: archivedCount })}
+                          </span>
+                        </Badge>
+                      ) : null}
                       {exp.include_simulated_telemetry ? (
                         <EpistemicBadge badge="SYNTHETIC" />
                       ) : null}

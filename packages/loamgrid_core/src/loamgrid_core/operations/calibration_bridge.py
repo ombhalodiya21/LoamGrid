@@ -29,7 +29,8 @@ class ActiveCalibrationConfig:
     rationale: str = ""
 
 
-def _row_to_config(row: ParcelCalibration) -> ActiveCalibrationConfig:
+def calibration_row_to_config(row: ParcelCalibration) -> ActiveCalibrationConfig:
+    """Convert a ParcelCalibration ORM row into an ActiveCalibrationConfig."""
     kc_overrides: dict[str, float] = {}
     if row.kc_ini_override is not None:
         kc_overrides["kc_ini"] = float(row.kc_ini_override)
@@ -55,6 +56,10 @@ def _row_to_config(row: ParcelCalibration) -> ActiveCalibrationConfig:
         soil_sample_id=row.soil_sample_id,
         rationale=row.rationale,
     )
+
+
+def _row_to_config(row: ParcelCalibration) -> ActiveCalibrationConfig:
+    return calibration_row_to_config(row)
 
 
 def load_active_parcel_calibration(

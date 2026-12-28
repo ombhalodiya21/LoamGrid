@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import uuid
+from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from loamgrid_api.dependencies.farms import FarmPermission, authorize_farm_access
@@ -46,7 +48,7 @@ from loamgrid_core.models.operations import (
     OperationType,
 )
 from loamgrid_core.models.parcels import CropPreset, Parcel, Season, SeasonStatus
-from loamgrid_core.models.research import ResearchExperiment
+from loamgrid_core.models.research import ParcelCalibration, ResearchExperiment
 from loamgrid_core.models.satellite import (
     IndexSummary,
     SatelliteScene,
@@ -80,8 +82,10 @@ from loamgrid_core.operations.accounting import (
     compute_currency_economics_summary,
     quantize_qty,
 )
-from loamgrid_core.operations.calibration_bridge import load_active_parcel_calibration
-from loamgrid_core.operations.irrigation_bridge import load_parcel_daily_irrigation_mm
+from loamgrid_core.operations.calibration_bridge import (
+    ActiveCalibrationConfig,
+    calibration_row_to_config,
+)
 from loamgrid_core.provenance import (
     DataKind,
     EpistemicBadge,
@@ -91,6 +95,9 @@ from loamgrid_core.provenance import (
 )
 
 COMPARE_METHOD_VERSION = "research-compare-v1.0"
+DEFAULT_COMPARE_WINDOW_DAYS = 180
+MAX_COMPARE_WINDOW_DAYS = 730
+_MM_QUANT = Decimal("0.01")
 
 
 def _safe_zoneinfo(tz_name: str) -> ZoneInfo:
@@ -104,6 +111,42 @@ def _ensure_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
+
+
+def _resolve_bounded_window(
+    start_date: date | None,
+    end_date: date | None,
+    *,
+    today_local: date,
+) -> tuple[date, date]:
+    if start_date is None and end_date is None:
+        return today_local - timedelta(days=DEFAULT_COMPARE_WINDOW_DAYS), today_local
+    if start_date is not None and end_date is None:
+        eff_end = max(today_local, start_date)
+        if (eff_end - start_date).days > MAX_COMPARE_WINDOW_DAYS:
+            raise AppError(
+                status_code=422,
+                code="invalid_input",
+                message=f"Comparison date window cannot exceed {MAX_COMPARE_WINDOW_DAYS} days.",
+            )
+        return start_date, eff_end
+    if start_date is None and end_date is not None:
+        return end_date - timedelta(days=DEFAULT_COMPARE_WINDOW_DAYS), end_date
+
+    assert start_date is not None and end_date is not None
+    if end_date < start_date:
+        raise AppError(
+            status_code=422,
+            code="invalid_input",
+            message="end_date must be on or after start_date.",
+        )
+    if (end_date - start_date).days > MAX_COMPARE_WINDOW_DAYS:
+        raise AppError(
+            status_code=422,
+            code="invalid_input",
+            message=f"Comparison date window cannot exceed {MAX_COMPARE_WINDOW_DAYS} days.",
+        )
+    return start_date, end_date
 
 
 def _validate_farm_parcels(
@@ -134,42 +177,26 @@ def _validate_farm_parcels(
     return ordered
 
 
-def _resolve_active_or_latest_season(
-    db: Session,
+def _resolve_active_calibrations_batch(
+    rows: list[ParcelCalibration],
     *,
-    parcel_id: uuid.UUID,
-) -> tuple[Season | None, CropPreset | None]:
-    season = (
-        db.execute(
-            select(Season)
-            .where(
-                Season.parcel_id == parcel_id,
-                Season.archived_at.is_(None),
-                Season.status == SeasonStatus.ACTIVE,
-            )
-            .order_by(Season.season_year.desc(), Season.created_at.desc())
-            .limit(1)
-        )
-        .scalars()
-        .first()
-    )
-    if season is None:
-        season = (
-            db.execute(
-                select(Season)
-                .where(Season.parcel_id == parcel_id, Season.archived_at.is_(None))
-                .order_by(Season.season_year.desc(), Season.created_at.desc())
-                .limit(1)
-            )
-            .scalars()
-            .first()
-        )
-    preset = (
-        db.get(CropPreset, season.crop_preset_id)
-        if season is not None and season.crop_preset_id is not None
-        else None
-    )
-    return season, preset
+    season_by_parcel: dict[uuid.UUID, Season | None],
+) -> dict[uuid.UUID, ActiveCalibrationConfig | None]:
+    by_parcel: dict[uuid.UUID, list[ParcelCalibration]] = defaultdict(list)
+    for row in rows:
+        by_parcel[row.parcel_id].append(row)
+
+    resolved: dict[uuid.UUID, ActiveCalibrationConfig | None] = {}
+    for pid, p_rows in by_parcel.items():
+        season = season_by_parcel.get(pid)
+        target_season_id = season.id if season is not None else None
+        chosen: ParcelCalibration | None = None
+        if target_season_id is not None:
+            chosen = next((r for r in p_rows if r.season_id == target_season_id), None)
+        if chosen is None:
+            chosen = next((r for r in p_rows if r.season_id is None), None)
+        resolved[pid] = calibration_row_to_config(chosen) if chosen is not None else None
+    return resolved
 
 
 def compare_farm_parcels(
@@ -178,42 +205,375 @@ def compare_farm_parcels(
     farm: Farm,
     payload: ParcelComparisonRequest,
 ) -> MultiParcelComparisonResponse:
-    """Compute side-by-side multi-parcel comparison metrics without blending epistemic sources."""
+    """Compute side-by-side multi-parcel comparison metrics via constant batched SQL queries."""
     now_utc = datetime.now(UTC)
     tz = _safe_zoneinfo(farm.timezone)
     today_local = now_utc.astimezone(tz).date()
 
-    parcels = _validate_farm_parcels(
-        db,
-        farm_id=farm.id,
-        parcel_ids=payload.parcel_ids,
+    eff_start_date, eff_end_date = _resolve_bounded_window(
+        payload.start_date,
+        payload.end_date,
+        today_local=today_local,
     )
+    start_dt = datetime(
+        eff_start_date.year, eff_start_date.month, eff_start_date.day, tzinfo=UTC
+    )
+    end_dt_exclusive = datetime(
+        eff_end_date.year, eff_end_date.month, eff_end_date.day, tzinfo=UTC
+    ) + timedelta(days=1)
+
     native_res_m = 20 if payload.index_code in ("ndmi", "ndre") else 10
     target_index_enum = SpectralIndexCode(payload.index_code)
+    parcel_ids = list(payload.parcel_ids)
 
-    start_dt = (
-        datetime(payload.start_date.year, payload.start_date.month, payload.start_date.day, tzinfo=UTC)
-        if payload.start_date is not None
+    # Query 1: Validate parcels + scalar subqueries for scouting count & latest moisture readings
+    fe_count_subq = (
+        select(func.count(FieldEvent.id))
+        .where(
+            FieldEvent.parcel_id == Parcel.id,
+            FieldEvent.archived_at.is_(None),
+            FieldEvent.observed_at >= start_dt,
+            FieldEvent.observed_at < end_dt_exclusive,
+        )
+        .correlate(Parcel)
+        .scalar_subquery()
+    )
+    obs_moisture_subq = (
+        select(SensorReading.value)
+        .join(Device, Device.id == SensorReading.device_id)
+        .where(
+            SensorReading.parcel_id == Parcel.id,
+            SensorReading.data_kind == SensorDataKind.OBSERVED,
+            SensorReading.metric_code == SensorMetricCode.SOIL_MOISTURE_PCT,
+            Device.is_virtual.is_(False),
+            Device.archived_at.is_(None),
+            SensorReading.observed_at >= start_dt,
+            SensorReading.observed_at < end_dt_exclusive,
+        )
+        .order_by(SensorReading.observed_at.desc())
+        .limit(1)
+        .correlate(Parcel)
+        .scalar_subquery()
+    )
+    sim_moisture_expr: Any = (
+        select(SensorReading.value)
+        .join(Device, Device.id == SensorReading.device_id)
+        .where(
+            SensorReading.parcel_id == Parcel.id,
+            SensorReading.data_kind == SensorDataKind.SIMULATED,
+            SensorReading.metric_code == SensorMetricCode.SOIL_MOISTURE_PCT,
+            Device.is_virtual.is_(True),
+            Device.archived_at.is_(None),
+            SensorReading.observed_at >= start_dt,
+            SensorReading.observed_at < end_dt_exclusive,
+        )
+        .order_by(SensorReading.observed_at.desc())
+        .limit(1)
+        .correlate(Parcel)
+        .scalar_subquery()
+        if payload.include_simulated_telemetry
         else None
     )
-    end_dt_exclusive = (
-        datetime(payload.end_date.year, payload.end_date.month, payload.end_date.day, tzinfo=UTC)
-        + timedelta(days=1)
-        if payload.end_date is not None
-        else None
+
+    if sim_moisture_expr is not None:
+        parcel_rows_raw: list[Any] = list(
+            db.execute(
+                select(
+                    Parcel,
+                    fe_count_subq.label("scouting_count"),
+                    obs_moisture_subq.label("latest_obs"),
+                    sim_moisture_expr.label("latest_sim"),
+                ).where(Parcel.id.in_(parcel_ids))
+            ).all()
+        )
+    else:
+        parcel_rows_raw = [
+            (r[0], r[1], r[2], None)
+            for r in db.execute(
+                select(
+                    Parcel,
+                    fe_count_subq.label("scouting_count"),
+                    obs_moisture_subq.label("latest_obs"),
+                ).where(Parcel.id.in_(parcel_ids))
+            ).all()
+        ]
+
+    parcel_by_id: dict[uuid.UUID, Parcel] = {}
+    scouting_count_by_parcel: dict[uuid.UUID, int] = {}
+    obs_moisture_by_parcel: dict[uuid.UUID, float | None] = {}
+    sim_moisture_by_parcel: dict[uuid.UUID, float | None] = {}
+    for raw_tuple in parcel_rows_raw:
+        p_row = cast(Parcel, raw_tuple[0])
+        fe_cnt = raw_tuple[1]
+        obs_val = raw_tuple[2]
+        sim_val = raw_tuple[3]
+        parcel_by_id[p_row.id] = p_row
+        scouting_count_by_parcel[p_row.id] = int(fe_cnt or 0)
+        obs_moisture_by_parcel[p_row.id] = float(obs_val) if obs_val is not None else None
+        sim_moisture_by_parcel[p_row.id] = float(sim_val) if sim_val is not None else None
+
+    parcels: list[Parcel] = []
+    for pid in parcel_ids:
+        parcel = parcel_by_id.get(pid)
+        if parcel is not None and parcel.farm_id != farm.id:
+            raise AppError(
+                status_code=403,
+                code="insufficient_scope",
+                message="One or more requested parcel_ids do not belong to this farm.",
+            )
+        if parcel is None or parcel.archived_at is not None:
+            raise AppError(
+                status_code=404,
+                code="not_found",
+                message="One or more requested parcel_ids were not found or are archived.",
+            )
+        parcels.append(parcel)
+
+    # Query 2: Active or latest season + crop preset per parcel
+    season_rows = list(
+        db.execute(
+            select(Season, CropPreset)
+            .outerjoin(CropPreset, CropPreset.id == Season.crop_preset_id)
+            .where(
+                Season.parcel_id.in_(parcel_ids),
+                Season.archived_at.is_(None),
+            )
+            .order_by(Season.season_year.desc(), Season.created_at.desc())
+        ).all()
+    )
+    seasons_by_parcel: dict[uuid.UUID, list[tuple[Season, CropPreset | None]]] = defaultdict(list)
+    for s_row, cp_row in season_rows:
+        seasons_by_parcel[s_row.parcel_id].append((s_row, cp_row))
+
+    season_by_parcel: dict[uuid.UUID, Season | None] = {}
+    preset_by_parcel: dict[uuid.UUID, CropPreset | None] = {}
+    active_season_ids: list[uuid.UUID] = []
+    for pid in parcel_ids:
+        candidates = seasons_by_parcel.get(pid, [])
+        active_pair = next((pair for pair in candidates if pair[0].status == SeasonStatus.ACTIVE), None)
+        chosen_pair = active_pair or (candidates[0] if candidates else (None, None))
+        season_by_parcel[pid] = chosen_pair[0]
+        preset_by_parcel[pid] = chosen_pair[1]
+        if chosen_pair[0] is not None:
+            active_season_ids.append(chosen_pair[0].id)
+
+    # Query 3: Active calibrations across all selected parcels (3-tier precedence)
+    cal_rows = list(
+        db.execute(
+            select(ParcelCalibration)
+            .where(
+                ParcelCalibration.parcel_id.in_(parcel_ids),
+                ParcelCalibration.is_active.is_(True),
+                ParcelCalibration.archived_at.is_(None),
+            )
+            .order_by(ParcelCalibration.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+    cal_by_parcel = _resolve_active_calibrations_batch(
+        cal_rows,
+        season_by_parcel=season_by_parcel,
     )
 
+    # Query 4: Daily weather records
+    weather_rows = list(
+        db.execute(
+            select(WeatherRecord)
+            .where(
+                WeatherRecord.parcel_id.in_(parcel_ids),
+                WeatherRecord.granularity == WeatherGranularity.DAILY,
+                WeatherRecord.local_date >= eff_start_date,
+                WeatherRecord.local_date <= eff_end_date,
+            )
+            .order_by(WeatherRecord.local_date.asc(), WeatherRecord.retrieved_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+    weather_by_parcel: dict[uuid.UUID, list[WeatherRecord]] = defaultdict(list)
+    for wr in weather_rows:
+        weather_by_parcel[wr.parcel_id].append(wr)
+
+    # Query 5: Application logs + input catalog items (irrigation + NPK in 1 query)
+    app_rows = list(
+        db.execute(
+            select(ApplicationLog, InputCatalogItem)
+            .outerjoin(InputCatalogItem, InputCatalogItem.id == ApplicationLog.input_item_id)
+            .where(
+                ApplicationLog.parcel_id.in_(parcel_ids),
+                ApplicationLog.archived_at.is_(None),
+                ApplicationLog.applied_local_date >= eff_start_date,
+                ApplicationLog.applied_local_date <= eff_end_date,
+            )
+        ).all()
+    )
+    irrigation_dec_by_parcel_date: dict[uuid.UUID, dict[date, Decimal]] = defaultdict(
+        lambda: defaultdict(lambda: Decimal("0"))
+    )
+    apps_by_parcel: dict[uuid.UUID, list[tuple[ApplicationLog, InputCatalogItem | None]]] = defaultdict(
+        list
+    )
+    for app_entry, item_entry in app_rows:
+        apps_by_parcel[app_entry.parcel_id].append((app_entry, item_entry))
+        if (
+            app_entry.operation_type == OperationType.IRRIGATION
+            and app_entry.irrigation_mm is not None
+        ):
+            irrigation_dec_by_parcel_date[app_entry.parcel_id][app_entry.applied_local_date] += (
+                Decimal(str(app_entry.irrigation_mm))
+            )
+
+    irrigation_by_parcel: dict[uuid.UUID, dict[date, float]] = {}
+    for pid in parcel_ids:
+        raw_map = irrigation_dec_by_parcel_date.get(pid, {})
+        irrigation_by_parcel[pid] = {
+            d: float(val.quantize(_MM_QUANT, rounding=ROUND_HALF_UP))
+            for d, val in sorted(raw_map.items())
+        }
+
+    # Query 6: Stored WaterBalance rows
+    wb_by_parcel_season: dict[tuple[uuid.UUID, uuid.UUID], list[WaterBalance]] = defaultdict(list)
+    if active_season_ids:
+        wb_rows = list(
+            db.execute(
+                select(WaterBalance)
+                .where(
+                    WaterBalance.parcel_id.in_(parcel_ids),
+                    WaterBalance.season_id.in_(active_season_ids),
+                    WaterBalance.balance_date >= eff_start_date,
+                    WaterBalance.balance_date <= eff_end_date,
+                )
+                .order_by(WaterBalance.balance_date.asc())
+            )
+            .scalars()
+            .all()
+        )
+        for wb in wb_rows:
+            wb_by_parcel_season[(wb.parcel_id, wb.season_id)].append(wb)
+
+    # Query 7: Satellite scenes + target IndexSummary
+    sat_rows = list(
+        db.execute(
+            select(SatelliteScene, IndexSummary)
+            .outerjoin(
+                IndexSummary,
+                and_(
+                    IndexSummary.scene_id == SatelliteScene.id,
+                    IndexSummary.index_code == target_index_enum,
+                ),
+            )
+            .where(
+                SatelliteScene.parcel_id.in_(parcel_ids),
+                SatelliteScene.acquired_at >= start_dt,
+                SatelliteScene.acquired_at < end_dt_exclusive,
+            )
+            .order_by(SatelliteScene.acquired_at.asc())
+        ).all()
+    )
+    sat_by_parcel: dict[uuid.UUID, list[tuple[SatelliteScene, IndexSummary | None]]] = defaultdict(
+        list
+    )
+    seen_scenes: set[uuid.UUID] = set()
+    for sc_row, idx_row in sat_rows:
+        if sc_row.id in seen_scenes:
+            continue
+        seen_scenes.add(sc_row.id)
+        sat_by_parcel[sc_row.parcel_id].append((sc_row, idx_row))
+
+    # Query 8: SoilGrids 250 m modeled topsoil estimates
+    est_rows = list(
+        db.execute(
+            select(SoilEstimate).where(
+                SoilEstimate.parcel_id.in_(parcel_ids),
+                SoilEstimate.depth_top_cm == 0,
+                SoilEstimate.status == SoilEstimateStatus.AVAILABLE,
+                SoilEstimate.property_code.in_([SoilPropertyCode.PHH2O, SoilPropertyCode.SOC]),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    est_by_parcel: dict[uuid.UUID, list[SoilEstimate]] = defaultdict(list)
+    for se in est_rows:
+        est_by_parcel[se.parcel_id].append(se)
+
+    # Query 9: Physical laboratory soil samples + results
+    lab_rows = list(
+        db.execute(
+            select(SoilSample, SoilLabResult)
+            .outerjoin(
+                SoilLabResult,
+                and_(
+                    SoilLabResult.sample_id == SoilSample.id,
+                    SoilLabResult.analyte_code.in_(
+                        [SoilAnalyteCode.PH, SoilAnalyteCode.ORGANIC_CARBON_PCT]
+                    ),
+                ),
+            )
+            .where(
+                SoilSample.parcel_id.in_(parcel_ids),
+                SoilSample.archived_at.is_(None),
+                SoilSample.sampled_at >= eff_start_date,
+                SoilSample.sampled_at <= eff_end_date,
+            )
+        ).all()
+    )
+    sample_ids_by_parcel: dict[uuid.UUID, set[uuid.UUID]] = defaultdict(set)
+    lab_ph_by_parcel: dict[uuid.UUID, list[float]] = defaultdict(list)
+    lab_oc_by_parcel: dict[uuid.UUID, list[float]] = defaultdict(list)
+    for smp_row, res_row in lab_rows:
+        sample_ids_by_parcel[smp_row.parcel_id].add(smp_row.id)
+        if res_row is not None:
+            if res_row.analyte_code == SoilAnalyteCode.PH:
+                lab_ph_by_parcel[smp_row.parcel_id].append(float(res_row.measured_value))
+            elif res_row.analyte_code == SoilAnalyteCode.ORGANIC_CARBON_PCT:
+                lab_oc_by_parcel[smp_row.parcel_id].append(float(res_row.measured_value))
+
+    # Query 10: Direct cost entries
+    cost_rows = list(
+        db.execute(
+            select(CostEntry).where(
+                CostEntry.parcel_id.in_(parcel_ids),
+                CostEntry.archived_at.is_(None),
+                CostEntry.incurred_on >= eff_start_date,
+                CostEntry.incurred_on <= eff_end_date,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    costs_by_parcel: dict[uuid.UUID, list[CostEntry]] = defaultdict(list)
+    for c_row in cost_rows:
+        if c_row.parcel_id is not None:
+            costs_by_parcel[c_row.parcel_id].append(c_row)
+
+    # Query 11: Harvest records
+    hr_rows = list(
+        db.execute(
+            select(HarvestRecord).where(
+                HarvestRecord.parcel_id.in_(parcel_ids),
+                HarvestRecord.archived_at.is_(None),
+                HarvestRecord.harvested_at >= eff_start_date,
+                HarvestRecord.harvested_at <= eff_end_date,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    harvests_by_parcel: dict[uuid.UUID, list[HarvestRecord]] = defaultdict(list)
+    for h_row in hr_rows:
+        harvests_by_parcel[h_row.parcel_id].append(h_row)
+
+    # Assemble strictly separated per-parcel comparison summaries in Python
     all_sat_dates: set[date] = set()
     all_wb_dates: set[date] = set()
     parcel_summaries: list[ComparisonParcelSummary] = []
 
     for parcel in parcels:
-        season, preset = _resolve_active_or_latest_season(db, parcel_id=parcel.id)
-        active_cal = load_active_parcel_calibration(
-            db,
-            parcel.id,
-            season_id=season.id if season is not None else None,
-        )
+        season = season_by_parcel.get(parcel.id)
+        preset = preset_by_parcel.get(parcel.id)
+        active_cal = cal_by_parcel.get(parcel.id)
         taw_mm = (
             float(active_cal.taw_mm)
             if active_cal is not None and active_cal.taw_mm is not None
@@ -221,30 +581,12 @@ def compare_farm_parcels(
         )
         taw_source = active_cal.taw_source if active_cal is not None else "default_uncalibrated"
 
-        # 1. Weather & FAO-56 Water Balance
-        w_stmt = (
-            select(WeatherRecord)
-            .where(
-                WeatherRecord.parcel_id == parcel.id,
-                WeatherRecord.granularity == WeatherGranularity.DAILY,
-            )
-            .order_by(WeatherRecord.local_date.asc(), WeatherRecord.retrieved_at.desc())
-        )
-        if payload.start_date is not None:
-            w_stmt = w_stmt.where(WeatherRecord.local_date >= payload.start_date)
-        if payload.end_date is not None:
-            w_stmt = w_stmt.where(WeatherRecord.local_date <= payload.end_date)
-        best_weather = select_best_daily_series(list(db.execute(w_stmt).scalars().all()))
+        best_weather = select_best_daily_series(weather_by_parcel.get(parcel.id, []))
         precip_vals = [float(w.precip_mm) for w in best_weather if w.precip_mm is not None]
         total_precip_mm = round(sum(precip_vals), 2) if precip_vals else None
 
-        irrigation_by_date = load_parcel_daily_irrigation_mm(
-            db,
-            parcel.id,
-            start_date=payload.start_date,
-            end_date=payload.end_date,
-        )
-        total_irrigation_mm = round(sum(irrigation_by_date.values()), 2)
+        p_irrigation_map = irrigation_by_parcel.get(parcel.id, {})
+        total_irrigation_mm = round(sum(p_irrigation_map.values()), 2)
 
         deficit_series: list[ComparisonDeficitPoint] = []
         total_et0_mm: float | None = None
@@ -256,20 +598,7 @@ def compare_farm_parcels(
         if season is not None and season.sowing_date is not None and season.sowing_date > today_local:
             wb_status = "pre_sowing"
         elif season is not None and season.sowing_date is not None and preset is not None:
-            wb_stmt = (
-                select(WaterBalance)
-                .where(
-                    WaterBalance.parcel_id == parcel.id,
-                    WaterBalance.season_id == season.id,
-                )
-                .order_by(WaterBalance.balance_date.asc())
-            )
-            if payload.start_date is not None:
-                wb_stmt = wb_stmt.where(WaterBalance.balance_date >= payload.start_date)
-            if payload.end_date is not None:
-                wb_stmt = wb_stmt.where(WaterBalance.balance_date <= payload.end_date)
-            stored_wb = list(db.execute(wb_stmt).scalars().all())
-
+            stored_wb = wb_by_parcel_season.get((parcel.id, season.id), [])
             if stored_wb:
                 computed_wb = [r for r in stored_wb if r.status == WaterBalanceStatus.COMPUTED]
                 wb_status = "computed" if computed_wb else "insufficient_inputs"
@@ -338,7 +667,9 @@ def compare_farm_parcels(
                     kc_ini=float(preset.kc_ini),
                     kc_mid=float(preset.kc_mid),
                     kc_end=float(preset.kc_end),
-                    stage_days_json={str(k): int(v) for k, v in (preset.stage_days_json or {}).items()},
+                    stage_days_json={
+                        str(k): int(v) for k, v in (preset.stage_days_json or {}).items()
+                    },
                 )
                 wb_res = compute_water_balance_series(
                     daily_inputs,
@@ -350,7 +681,7 @@ def compare_farm_parcels(
                     calibration_id=str(active_cal.calibration_id) if active_cal else None,
                     as_of_date=today_local,
                     expected_harvest_date=season.expected_harvest_date,
-                    irrigation_by_date=irrigation_by_date,
+                    irrigation_by_date=p_irrigation_map,
                 )
                 gdd_res = compute_gdd_series(
                     daily_inputs,
@@ -374,6 +705,8 @@ def compare_farm_parcels(
                 )
                 total_gdd = round(gdd_res.total_gdd, 2) if gdd_res.total_gdd is not None else None
                 for row in wb_res.rows:
+                    if not (eff_start_date <= row.balance_date <= eff_end_date):
+                        continue
                     all_wb_dates.add(row.balance_date)
                     deficit_series.append(
                         ComparisonDeficitPoint(
@@ -391,44 +724,17 @@ def compare_farm_parcels(
             else:
                 wb_status = "unavailable"
 
-        # 2. Satellite Index Series (null preserved on unavailable_cloudy)
-        sat_stmt = (
-            select(SatelliteScene)
-            .where(SatelliteScene.parcel_id == parcel.id)
-            .order_by(SatelliteScene.acquired_at.asc())
-        )
-        if start_dt is not None:
-            sat_stmt = sat_stmt.where(SatelliteScene.acquired_at >= start_dt)
-        if end_dt_exclusive is not None:
-            sat_stmt = sat_stmt.where(SatelliteScene.acquired_at < end_dt_exclusive)
-        scenes = list(db.execute(sat_stmt).scalars().all())
-        scene_ids = [sc.id for sc in scenes]
-        summary_by_scene: dict[uuid.UUID, IndexSummary] = {}
-        if scene_ids:
-            for idx_summary in (
-                db.execute(
-                    select(IndexSummary).where(
-                        IndexSummary.scene_id.in_(scene_ids),
-                        IndexSummary.index_code == target_index_enum,
-                    )
-                )
-                .scalars()
-                .all()
-            ):
-                summary_by_scene[idx_summary.scene_id] = idx_summary
-
         ready_scene_count = 0
         cloudy_scene_count = 0
         latest_sat_mean: float | None = None
         latest_valid_px: float | None = None
         sat_series: list[ComparisonSatellitePoint] = []
 
-        for sc in scenes:
+        for sc, matched_summary in sat_by_parcel.get(parcel.id, []):
             acq_date = _ensure_utc(sc.acquired_at).astimezone(tz).date()
             all_sat_dates.add(acq_date)
             if sc.status == SatelliteSceneStatus.READY:
                 ready_scene_count += 1
-                matched_summary = summary_by_scene.get(sc.id)
                 mean_val = (
                     round(float(matched_summary.mean_value), 4)
                     if matched_summary and matched_summary.mean_value is not None
@@ -457,23 +763,11 @@ def compare_farm_parcels(
                     )
                 )
 
-        # 3. Soil (strictly separated ESTIMATED SoilGrids vs MEASURED Lab)
-        est_rows = list(
-            db.execute(
-                select(SoilEstimate).where(
-                    SoilEstimate.parcel_id == parcel.id,
-                    SoilEstimate.depth_top_cm == 0,
-                    SoilEstimate.status == SoilEstimateStatus.AVAILABLE,
-                    SoilEstimate.property_code.in_([SoilPropertyCode.PHH2O, SoilPropertyCode.SOC]),
-                )
-            )
-            .scalars()
-            .all()
-        )
+        p_est_rows = est_by_parcel.get(parcel.id, [])
         sg_ph = next(
             (
                 round(float(r.mean_value), 2)
-                for r in est_rows
+                for r in p_est_rows
                 if r.property_code == SoilPropertyCode.PHH2O and r.mean_value is not None
             ),
             None,
@@ -481,72 +775,23 @@ def compare_farm_parcels(
         sg_soc = next(
             (
                 round(float(r.mean_value), 2)
-                for r in est_rows
+                for r in p_est_rows
                 if r.property_code == SoilPropertyCode.SOC and r.mean_value is not None
             ),
             None,
         )
 
-        smp_stmt = select(SoilSample).where(
-            SoilSample.parcel_id == parcel.id,
-            SoilSample.archived_at.is_(None),
-        )
-        if payload.start_date is not None:
-            smp_stmt = smp_stmt.where(SoilSample.sampled_at >= payload.start_date)
-        if payload.end_date is not None:
-            smp_stmt = smp_stmt.where(SoilSample.sampled_at <= payload.end_date)
-        samples = list(db.execute(smp_stmt).scalars().all())
-        lab_sample_count = len(samples)
-        lab_mean_ph: float | None = None
-        lab_mean_oc: float | None = None
-        if samples:
-            sample_ids = [s.id for s in samples]
-            lab_res_rows = list(
-                db.execute(
-                    select(SoilLabResult).where(
-                        SoilLabResult.sample_id.in_(sample_ids),
-                        SoilLabResult.analyte_code.in_(
-                            [SoilAnalyteCode.PH, SoilAnalyteCode.ORGANIC_CARBON_PCT]
-                        ),
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            ph_vals = [
-                float(r.measured_value)
-                for r in lab_res_rows
-                if r.analyte_code == SoilAnalyteCode.PH
-            ]
-            oc_vals = [
-                float(r.measured_value)
-                for r in lab_res_rows
-                if r.analyte_code == SoilAnalyteCode.ORGANIC_CARBON_PCT
-            ]
-            if ph_vals:
-                lab_mean_ph = round(sum(ph_vals) / len(ph_vals), 2)
-            if oc_vals:
-                lab_mean_oc = round(sum(oc_vals) / len(oc_vals), 2)
-
-        # 4. Operations, Nutrients, Scouting & Currency-Isolated Economics
-        app_stmt = (
-            select(ApplicationLog, InputCatalogItem)
-            .outerjoin(InputCatalogItem, InputCatalogItem.id == ApplicationLog.input_item_id)
-            .where(
-                ApplicationLog.parcel_id == parcel.id,
-                ApplicationLog.archived_at.is_(None),
-            )
-        )
-        if payload.start_date is not None:
-            app_stmt = app_stmt.where(ApplicationLog.applied_local_date >= payload.start_date)
-        if payload.end_date is not None:
-            app_stmt = app_stmt.where(ApplicationLog.applied_local_date <= payload.end_date)
+        lab_sample_count = len(sample_ids_by_parcel.get(parcel.id, ()))
+        ph_vals = lab_ph_by_parcel.get(parcel.id, [])
+        oc_vals = lab_oc_by_parcel.get(parcel.id, [])
+        lab_mean_ph = round(sum(ph_vals) / len(ph_vals), 2) if ph_vals else None
+        lab_mean_oc = round(sum(oc_vals) / len(oc_vals), 2) if oc_vals else None
 
         parcel_area_dec = quantize_qty(Decimal(str(parcel.area_ha)))
         total_n_kg = Decimal("0")
         total_p_kg = Decimal("0")
         total_k_kg = Decimal("0")
-        for app_row, item_row in db.execute(app_stmt).all():
+        for app_row, item_row in apps_by_parcel.get(parcel.id, []):
             is_fert = app_row.operation_type in (
                 OperationType.FERTILIZATION,
                 OperationType.AMENDMENT,
@@ -591,43 +836,15 @@ def compare_farm_parcels(
             else 0.0
         )
 
-        fe_stmt = select(func.count(FieldEvent.id)).where(
-            FieldEvent.parcel_id == parcel.id,
-            FieldEvent.archived_at.is_(None),
-        )
-        if start_dt is not None:
-            fe_stmt = fe_stmt.where(FieldEvent.observed_at >= start_dt)
-        if end_dt_exclusive is not None:
-            fe_stmt = fe_stmt.where(FieldEvent.observed_at < end_dt_exclusive)
-        scouting_count = int(db.execute(fe_stmt).scalar_one() or 0)
-
-        cost_stmt = select(CostEntry).where(
-            CostEntry.parcel_id == parcel.id,
-            CostEntry.archived_at.is_(None),
-        )
-        if payload.start_date is not None:
-            cost_stmt = cost_stmt.where(CostEntry.incurred_on >= payload.start_date)
-        if payload.end_date is not None:
-            cost_stmt = cost_stmt.where(CostEntry.incurred_on <= payload.end_date)
-        cost_rows = list(db.execute(cost_stmt).scalars().all())
-
-        hr_stmt = select(HarvestRecord).where(
-            HarvestRecord.parcel_id == parcel.id,
-            HarvestRecord.archived_at.is_(None),
-        )
-        if payload.start_date is not None:
-            hr_stmt = hr_stmt.where(HarvestRecord.harvested_at >= payload.start_date)
-        if payload.end_date is not None:
-            hr_stmt = hr_stmt.where(HarvestRecord.harvested_at <= payload.end_date)
-        hr_rows = list(db.execute(hr_stmt).scalars().all())
-
+        p_costs = costs_by_parcel.get(parcel.id, [])
+        p_harvests = harvests_by_parcel.get(parcel.id, [])
         harvest_yield_t_ha: float | None = None
-        if hr_rows:
+        if p_harvests:
             total_t = sum(
                 (Decimal(str(h.dry_quantity_kg or h.gross_quantity_kg)) / Decimal("1000"))
-                for h in hr_rows
+                for h in p_harvests
             )
-            total_h_area = sum((Decimal(str(h.harvested_area_ha)) for h in hr_rows), Decimal("0"))
+            total_h_area = sum((Decimal(str(h.harvested_area_ha)) for h in p_harvests), Decimal("0"))
             if total_h_area > Decimal("0"):
                 harvest_yield_t_ha = float(round(total_t / total_h_area, 3))
 
@@ -639,7 +856,7 @@ def compare_farm_parcels(
                     currency_code=c.currency_code,
                     is_overhead=False,
                 )
-                for c in cost_rows
+                for c in p_costs
             ],
             [
                 HarvestLedgerInput(
@@ -649,7 +866,7 @@ def compare_farm_parcels(
                     gross_revenue=h.gross_revenue,
                     currency_code=h.currency_code,
                 )
-                for h in hr_rows
+                for h in p_harvests
             ],
             parcel_area_dec,
         )
@@ -664,46 +881,8 @@ def compare_farm_parcels(
             for b in econ_breakdowns
         ]
 
-        # 5. Telemetry (observed MEASURED always separated from opt-in simulated SYNTHETIC)
-        obs_stmt = (
-            select(SensorReading.value)
-            .join(Device, Device.id == SensorReading.device_id)
-            .where(
-                SensorReading.parcel_id == parcel.id,
-                SensorReading.data_kind == SensorDataKind.OBSERVED,
-                SensorReading.metric_code == SensorMetricCode.SOIL_MOISTURE_PCT,
-                Device.is_virtual.is_(False),
-                Device.archived_at.is_(None),
-            )
-            .order_by(SensorReading.observed_at.desc())
-            .limit(1)
-        )
-        if start_dt is not None:
-            obs_stmt = obs_stmt.where(SensorReading.observed_at >= start_dt)
-        if end_dt_exclusive is not None:
-            obs_stmt = obs_stmt.where(SensorReading.observed_at < end_dt_exclusive)
-        latest_obs_val = db.execute(obs_stmt).scalar_one_or_none()
-
-        latest_sim_val: float | None = None
-        if payload.include_simulated_telemetry:
-            sim_stmt = (
-                select(SensorReading.value)
-                .join(Device, Device.id == SensorReading.device_id)
-                .where(
-                    SensorReading.parcel_id == parcel.id,
-                    SensorReading.data_kind == SensorDataKind.SIMULATED,
-                    SensorReading.metric_code == SensorMetricCode.SOIL_MOISTURE_PCT,
-                    Device.is_virtual.is_(True),
-                    Device.archived_at.is_(None),
-                )
-                .order_by(SensorReading.observed_at.desc())
-                .limit(1)
-            )
-            if start_dt is not None:
-                sim_stmt = sim_stmt.where(SensorReading.observed_at >= start_dt)
-            if end_dt_exclusive is not None:
-                sim_stmt = sim_stmt.where(SensorReading.observed_at < end_dt_exclusive)
-            latest_sim_val = db.execute(sim_stmt).scalar_one_or_none()
+        latest_obs_val = obs_moisture_by_parcel.get(parcel.id)
+        latest_sim_val = sim_moisture_by_parcel.get(parcel.id)
 
         parcel_summaries.append(
             ComparisonParcelSummary(
@@ -736,14 +915,14 @@ def compare_farm_parcels(
                 applied_n_kg_ha=applied_n,
                 applied_p2o5_kg_ha=applied_p,
                 applied_k2o_kg_ha=applied_k,
-                scouting_event_count=scouting_count,
+                scouting_event_count=scouting_count_by_parcel.get(parcel.id, 0),
                 harvest_yield_t_ha=harvest_yield_t_ha,
                 economics_by_currency=econ_items,
                 latest_observed_moisture_pct=(
-                    round(float(latest_obs_val), 2) if latest_obs_val is not None else None
+                    round(latest_obs_val, 2) if latest_obs_val is not None else None
                 ),
                 latest_simulated_moisture_pct=(
-                    round(float(latest_sim_val), 2)
+                    round(latest_sim_val, 2)
                     if payload.include_simulated_telemetry and latest_sim_val is not None
                     else None
                 ),
@@ -752,15 +931,11 @@ def compare_farm_parcels(
 
     aligned_sat = sorted(all_sat_dates)
     aligned_wb = sorted(all_wb_dates)
-    obs_start = (
-        datetime(payload.start_date.year, payload.start_date.month, payload.start_date.day, tzinfo=UTC)
-        if payload.start_date is not None
-        else now_utc
+    obs_start = datetime(
+        eff_start_date.year, eff_start_date.month, eff_start_date.day, tzinfo=UTC
     )
-    obs_end = (
-        datetime(payload.end_date.year, payload.end_date.month, payload.end_date.day, tzinfo=UTC)
-        if payload.end_date is not None
-        else now_utc
+    obs_end = datetime(
+        eff_end_date.year, eff_end_date.month, eff_end_date.day, tzinfo=UTC
     )
 
     provenance = ProvenanceEnvelope(
@@ -811,8 +986,8 @@ def compare_farm_parcels(
             farm_id=farm.id,
             index_code=payload.index_code,
             native_resolution_m=native_res_m,
-            start_date=payload.start_date,
-            end_date=payload.end_date,
+            start_date=eff_start_date,
+            end_date=eff_end_date,
             include_simulated_telemetry=payload.include_simulated_telemetry,
             aligned_satellite_dates=aligned_sat,
             aligned_water_dates=aligned_wb,
@@ -822,13 +997,26 @@ def compare_farm_parcels(
     )
 
 
-def _experiment_to_item(row: ResearchExperiment) -> ResearchExperimentItem:
+def _experiment_to_item(
+    row: ResearchExperiment,
+    *,
+    active_parcel_id_set: set[uuid.UUID] | None = None,
+) -> ResearchExperimentItem:
+    raw_ids = [uuid.UUID(str(pid)) for pid in (row.parcel_ids_json or [])]
+    if active_parcel_id_set is None:
+        active_ids = list(raw_ids)
+        archived_ids: list[uuid.UUID] = []
+    else:
+        active_ids = [pid for pid in raw_ids if pid in active_parcel_id_set]
+        archived_ids = [pid for pid in raw_ids if pid not in active_parcel_id_set]
     return ResearchExperimentItem(
         id=row.id,
         farm_id=row.farm_id,
         title=row.title,
         hypothesis_notes=row.hypothesis_notes,
-        parcel_ids=[uuid.UUID(str(pid)) for pid in (row.parcel_ids_json or [])],
+        parcel_ids=raw_ids,
+        active_parcel_ids=active_ids,
+        archived_parcel_ids=archived_ids,
         start_date=row.start_date,
         end_date=row.end_date,
         metrics=[str(m) for m in (row.metrics_json or [])],
@@ -856,7 +1044,29 @@ def list_research_experiments(
         .scalars()
         .all()
     )
-    items = [_experiment_to_item(r) for r in rows]
+    all_parcel_ids: set[uuid.UUID] = set()
+    for r in rows:
+        for raw_pid in r.parcel_ids_json or []:
+            all_parcel_ids.add(uuid.UUID(str(raw_pid)))
+
+    active_parcel_id_set: set[uuid.UUID] = set()
+    if all_parcel_ids:
+        active_parcel_id_set = set(
+            db.execute(
+                select(Parcel.id).where(
+                    Parcel.farm_id == farm_id,
+                    Parcel.id.in_(all_parcel_ids),
+                    Parcel.archived_at.is_(None),
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    items = [
+        _experiment_to_item(r, active_parcel_id_set=active_parcel_id_set)
+        for r in rows
+    ]
     return ResearchExperimentListResponse(items=items, total=len(items))
 
 
@@ -905,7 +1115,7 @@ def create_research_experiment(
     )
     db.commit()
     db.refresh(row)
-    return _experiment_to_item(row)
+    return _experiment_to_item(row, active_parcel_id_set={p.id for p in parcels})
 
 
 def delete_research_experiment(

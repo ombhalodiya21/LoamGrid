@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from loamgrid_api.errors import AppError
@@ -20,9 +21,11 @@ from loamgrid_api.schemas.research import (
 )
 from loamgrid_api.services.audit import record_audit_event
 from loamgrid_api.services.weather_service import recompute_parcel_season_water_balance
+from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.agromet.fao56 import DEFAULT_ROOT_ZONE_TAW_MM
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm
+from loamgrid_core.models.infra import JobStatus
 from loamgrid_core.models.parcels import Parcel, Season, SeasonStatus
 from loamgrid_core.models.research import ParcelCalibration
 from loamgrid_core.models.soil import SoilSample
@@ -257,41 +260,58 @@ def list_parcel_calibrations(
     )
 
 
-def create_parcel_calibration(
+def _enqueue_advisory_eval(
     db: Session,
     *,
-    parcel: Parcel,
-    farm: Farm,
-    actor: User,
+    farm_id: uuid.UUID,
+    parcel_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    dispatcher: JobDispatcher | None,
+) -> None:
+    """Enqueue non-blocking deduplicated advisory re-evaluation after calibration changes."""
+    try:
+        job_dispatcher = dispatcher or JobDispatcher()
+        eval_job, existed = job_dispatcher.enqueue_unique(
+            db,
+            job_type="advisories.evaluate_farm",
+            dedupe_key=f"advisories:{farm_id}:eval",
+            payload={"farm_id": str(farm_id), "parcel_id": str(parcel_id)},
+            farm_id=farm_id,
+            resource_type="parcel",
+            resource_id=parcel_id,
+            triggered_by_user_id=actor_id,
+            stage_label="queued",
+        )
+        if (
+            existed
+            and eval_job.status == JobStatus.QUEUED
+            and eval_job.payload.get("parcel_id") not in (None, str(parcel_id))
+        ):
+            eval_job.payload = {"farm_id": str(farm_id), "parcel_id": None}
+            eval_job.resource_type = "farm"
+            eval_job.resource_id = farm_id
+        db.commit()
+        job_dispatcher.dispatch_after_commit(eval_job)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+
+
+def _deactivate_and_insert_calibration(
+    db: Session,
+    *,
+    farm_id: uuid.UUID,
+    parcel_id: uuid.UUID,
+    actor_id: uuid.UUID,
     payload: CreateParcelCalibrationRequest,
-    request_id: str,
-    ip_address: str,
-) -> ParcelCalibrationMutationResponse:
-    if payload.season_id is not None:
-        season = db.get(Season, payload.season_id)
-        if season is None or season.archived_at is not None or season.parcel_id != parcel.id:
-            raise AppError(
-                status_code=422,
-                code="invalid_input",
-                message="Selected season_id does not belong to this parcel.",
-            )
-
-    sample_codes: dict[uuid.UUID, str] = {}
-    if payload.soil_sample_id is not None:
-        sample = db.get(SoilSample, payload.soil_sample_id)
-        if sample is None or sample.archived_at is not None or sample.parcel_id != parcel.id:
-            raise AppError(
-                status_code=422,
-                code="invalid_input",
-                message="Selected soil_sample_id does not belong to this parcel.",
-            )
-        sample_codes[sample.id] = sample.sample_code
-
-    # Deactivate any existing active calibration in the same scope before inserting
-    prior_stmt = select(ParcelCalibration).where(
-        ParcelCalibration.parcel_id == parcel.id,
-        ParcelCalibration.is_active.is_(True),
-        ParcelCalibration.archived_at.is_(None),
+) -> ParcelCalibration:
+    prior_stmt = (
+        select(ParcelCalibration)
+        .where(
+            ParcelCalibration.parcel_id == parcel_id,
+            ParcelCalibration.is_active.is_(True),
+            ParcelCalibration.archived_at.is_(None),
+        )
+        .with_for_update()
     )
     if payload.season_id is not None:
         prior_stmt = prior_stmt.where(ParcelCalibration.season_id == payload.season_id)
@@ -305,8 +325,8 @@ def create_parcel_calibration(
         db.flush()
 
     cal = ParcelCalibration(
-        farm_id=farm.id,
-        parcel_id=parcel.id,
+        farm_id=farm_id,
+        parcel_id=parcel_id,
         season_id=payload.season_id,
         calibration_source=payload.calibration_source,
         taw_mm=payload.taw_mm,
@@ -317,10 +337,83 @@ def create_parcel_calibration(
         soil_sample_id=payload.soil_sample_id,
         rationale=payload.rationale,
         is_active=True,
-        created_by_user_id=actor.id,
+        created_by_user_id=actor_id,
     )
     db.add(cal)
     db.flush()
+    return cal
+
+
+def create_parcel_calibration(
+    db: Session,
+    *,
+    parcel: Parcel,
+    farm: Farm,
+    actor: User,
+    payload: CreateParcelCalibrationRequest,
+    request_id: str,
+    ip_address: str,
+    dispatcher: JobDispatcher | None = None,
+) -> ParcelCalibrationMutationResponse:
+    if payload.season_id is not None:
+        season = db.get(Season, payload.season_id)
+        if (
+            season is None
+            or season.archived_at is not None
+            or season.parcel_id != parcel.id
+            or season.farm_id != farm.id
+        ):
+            raise AppError(
+                status_code=422,
+                code="invalid_input",
+                message="Selected season_id does not belong to this parcel.",
+            )
+
+    sample_codes: dict[uuid.UUID, str] = {}
+    if payload.soil_sample_id is not None:
+        sample = db.get(SoilSample, payload.soil_sample_id)
+        if (
+            sample is None
+            or sample.archived_at is not None
+            or sample.parcel_id != parcel.id
+            or sample.farm_id != farm.id
+        ):
+            raise AppError(
+                status_code=422,
+                code="invalid_input",
+                message="Selected soil_sample_id does not belong to this parcel.",
+            )
+        sample_codes[sample.id] = sample.sample_code
+
+    # Serialize concurrent calibration swaps on this parcel via row locks and a savepoint.
+    db.execute(select(Parcel.id).where(Parcel.id == parcel.id).with_for_update()).scalar_one_or_none()
+
+    cal: ParcelCalibration
+    try:
+        with db.begin_nested():
+            cal = _deactivate_and_insert_calibration(
+                db,
+                farm_id=farm.id,
+                parcel_id=parcel.id,
+                actor_id=actor.id,
+                payload=payload,
+            )
+    except IntegrityError:
+        try:
+            with db.begin_nested():
+                cal = _deactivate_and_insert_calibration(
+                    db,
+                    farm_id=farm.id,
+                    parcel_id=parcel.id,
+                    actor_id=actor.id,
+                    payload=payload,
+                )
+        except IntegrityError as exc:
+            raise AppError(
+                status_code=409,
+                code="duplicate_or_state_conflict",
+                message="Concurrent calibration update conflicted; please retry.",
+            ) from exc
 
     affected_seasons = _resolve_affected_seasons(
         db,
@@ -360,6 +453,14 @@ def create_parcel_calibration(
     db.commit()
     db.refresh(cal)
 
+    _enqueue_advisory_eval(
+        db,
+        farm_id=farm.id,
+        parcel_id=parcel.id,
+        actor_id=actor.id,
+        dispatcher=dispatcher,
+    )
+
     item = _calibration_to_item(cal, sample_codes=sample_codes)
     return ParcelCalibrationMutationResponse(
         data=item,
@@ -380,7 +481,15 @@ def archive_parcel_calibration(
     actor: User,
     request_id: str,
     ip_address: str,
+    dispatcher: JobDispatcher | None = None,
 ) -> ArchiveCalibrationResponse:
+    db.execute(select(Parcel.id).where(Parcel.id == parcel.id).with_for_update()).scalar_one_or_none()
+    db.execute(
+        select(ParcelCalibration.id)
+        .where(ParcelCalibration.id == calibration.id)
+        .with_for_update()
+    ).scalar_one_or_none()
+
     now_utc = datetime.now(UTC)
     calibration.is_active = False
     calibration.archived_at = now_utc
@@ -417,6 +526,14 @@ def archive_parcel_calibration(
         },
     )
     db.commit()
+
+    _enqueue_advisory_eval(
+        db,
+        farm_id=farm.id,
+        parcel_id=parcel.id,
+        actor_id=actor.id,
+        dispatcher=dispatcher,
+    )
 
     return ArchiveCalibrationResponse(
         id=calibration.id,

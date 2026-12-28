@@ -130,7 +130,7 @@ export default function ResearchWorkspacePage() {
   const preferredUnits = user?.preferred_units === "imperial" ? "imperial" : "metric";
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 max-w-full space-y-6">
       {/* Page Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1.5">
@@ -203,7 +203,7 @@ export default function ResearchWorkspacePage() {
             value={activeTab}
             onValueChange={(val) => setActiveTab(val as "exports" | "comparisons")}
           >
-            <TabsList>
+            <TabsList className="max-w-full overflow-x-auto">
               <TabsTrigger value="exports">{tr("tabExports")}</TabsTrigger>
               <TabsTrigger value="comparisons">{tr("tabComparisons")}</TabsTrigger>
             </TabsList>

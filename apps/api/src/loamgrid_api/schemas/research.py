@@ -163,12 +163,11 @@ class ParcelComparisonRequest(BaseModel):
 
     @model_validator(mode="after")
     def _validate_dates(self) -> ParcelComparisonRequest:
-        if (
-            self.start_date is not None
-            and self.end_date is not None
-            and self.end_date < self.start_date
-        ):
-            raise ValueError("end_date must be on or after start_date.")
+        if self.start_date is not None and self.end_date is not None:
+            if self.end_date < self.start_date:
+                raise ValueError("end_date must be on or after start_date.")
+            if (self.end_date - self.start_date).days > 730:
+                raise ValueError("Comparison date window cannot exceed 730 days.")
         return self
 
 
@@ -308,12 +307,11 @@ class CreateResearchExperimentRequest(BaseModel):
 
     @model_validator(mode="after")
     def _validate_dates(self) -> CreateResearchExperimentRequest:
-        if (
-            self.start_date is not None
-            and self.end_date is not None
-            and self.end_date < self.start_date
-        ):
-            raise ValueError("end_date must be on or after start_date.")
+        if self.start_date is not None and self.end_date is not None:
+            if self.end_date < self.start_date:
+                raise ValueError("end_date must be on or after start_date.")
+            if (self.end_date - self.start_date).days > 730:
+                raise ValueError("Comparison date window cannot exceed 730 days.")
         return self
 
 
@@ -327,6 +325,8 @@ class ResearchExperimentItem(BaseModel):
     title: str
     hypothesis_notes: str | None = None
     parcel_ids: list[uuid.UUID]
+    active_parcel_ids: list[uuid.UUID] = Field(default_factory=list)
+    archived_parcel_ids: list[uuid.UUID] = Field(default_factory=list)
     start_date: date | None = None
     end_date: date | None = None
     metrics: list[str]

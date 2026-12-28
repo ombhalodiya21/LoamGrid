@@ -18,7 +18,17 @@ _spec.loader.exec_module(preflight)
 
 def test_repo_audit_passes_on_loamgrid_repository() -> None:
     checks = preflight.run_repo_audit(REPO_ROOT)
-    assert len(checks) >= 4
+    names = {c.name for c in checks}
+    assert {
+        "featherweight_python_deps",
+        "web_tailwind_v4_no_legacy_brackets",
+        "web_strict_light_mode",
+        "web_zero_ui_emojis",
+        "notice_open_data_credits",
+        "storage_adapter_r2_compat",
+        "web_sw_no_api_cache",
+        "github_worker_drain_workflow",
+    }.issubset(names)
     failed = [c for c in checks if not c.passed]
     assert failed == [], f"Unexpected repo-audit failures: {failed}"
 

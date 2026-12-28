@@ -1,7 +1,7 @@
 // Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
 
 import * as React from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +14,10 @@ import {
   type ResearchExperimentItem,
 } from "@/lib/api/client";
 import { MethodologyProvider } from "@/components/methodology/MethodologyDrawer";
-import { MethodologyPublicPage } from "@/components/methodology/MethodologyPublicPage";
+import {
+  FALLBACK_METHODOLOGY_DATA,
+  MethodologyPublicPage,
+} from "@/components/methodology/MethodologyPublicPage";
 import { ExportBuilderCard } from "@/components/research/ExportBuilderCard";
 import { MultiParcelComparisonPanel } from "@/components/research/MultiParcelComparisonPanel";
 import { SavedExperimentsList } from "@/components/research/SavedExperimentsList";
@@ -534,5 +537,117 @@ describe("Phase 15B Calibrations, Multi-Parcel Comparisons, Release 2 Exports & 
     expect(screen.getAllByText(/calibration-override-v1.0/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/research-compare-v1.0/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Copernicus Sentinel-2 L2A/i).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("aborts hanging /methodology fetch at 3000 ms and renders complete Release 1 & 2 fallback method parity", async () => {
+    const expectedMethods: Record<string, string> = {
+      ndvi: "ndvi-scl-v1.0.0",
+      ndmi: "ndmi-scl-v1.0.0",
+      ndwi: "ndwi-scl-v1.0.0",
+      evi: "evi-scl-v1.0.0",
+      ndre: "ndre-scl-v1.0.0",
+      scl_cloud_mask: "scl-mask-v1.0",
+      spectral_change_screening: "spectral-change-screen-v1.0",
+      fao56_pm: "fao56-pm-v1.0",
+      fao56_water_balance: "fao56-water-balance-v1.0",
+      parcel_calibration_override: "calibration-override-v1.0",
+      gdd: "gdd-capped-v1.0",
+      spray_windows: "spray-delta-t-v1.0",
+      disease_screening: "disease-screen-v1.0",
+      soilgrids_baseline: "soilgrids-v2-parse-v1.0",
+      soil_lab_csv_import: "soil-lab-csv-v1.0",
+      partial_nutrient_balance: "partial-nutrient-balance-v1.0",
+      telemetry_ingest: "telemetry-ingest-v1.0",
+      virtual_sensor_simulator: "virtual-sensor-sim-v1.0",
+      research_export: "research-export-v1.0",
+      research_compare: "research-compare-v1.0",
+      field_scouting: "field-scouting-v1.0",
+      farm_economics: "farm-economics-v1.0",
+      advisory_rules: "advisory-rules-v1.0",
+    };
+
+    const actualMap = Object.fromEntries(
+      FALLBACK_METHODOLOGY_DATA.formulas.map((f) => [f.id, f.method_version]),
+    );
+    expect(actualMap).toEqual(expectedMethods);
+
+    vi.useFakeTimers();
+    let capturedSignal: AbortSignal | undefined;
+    vi.spyOn(apiClient, "GET").mockImplementation((_path, init) => {
+      capturedSignal = (init as { signal?: AbortSignal } | undefined)?.signal;
+      return new Promise(() => {}) as never;
+    });
+
+    try {
+      renderIntl(<MethodologyPublicPage />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3050);
+      });
+      expect(capturedSignal?.aborted).toBe(true);
+      expect(
+        screen.getByText(/Showing bundled Release 1 & 2 specification snapshot/i),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("handles archived parcels in saved experiments calmly without sending archived IDs to /compare", async () => {
+    const parcels = [
+      makeParcel(PARCEL_1_ID, "P-001", "North Block"),
+      makeParcel(PARCEL_2_ID, "P-002", "South Terrace"),
+    ];
+    const archivedId = "99999999-9999-4999-8999-999999999999";
+    const expWithArchived: ResearchExperimentItem = {
+      id: "77777777-7777-4777-8777-777777777777",
+      farm_id: FARM_ID,
+      title: "Archived Parcel Trial",
+      hypothesis_notes: "One parcel archived later.",
+      parcel_ids: [PARCEL_1_ID, archivedId],
+      active_parcel_ids: [PARCEL_1_ID],
+      archived_parcel_ids: [archivedId],
+      start_date: null,
+      end_date: null,
+      metrics: ["water_balance", "satellite_ndmi"],
+      include_simulated_telemetry: false,
+      created_by_user_id: USER_ID,
+      created_at: "2026-12-26T08:00:00Z",
+      updated_at: "2026-12-26T08:00:00Z",
+    };
+
+    const postSpy = vi.spyOn(apiClient, "POST");
+    vi.spyOn(apiClient, "GET").mockResolvedValue({
+      data: { items: [expWithArchived], total: 1 },
+      response: new Response(null, { status: 200 }),
+    } as never);
+
+    renderIntl(
+      <div>
+        <MultiParcelComparisonPanel
+          farmId={FARM_ID}
+          parcels={parcels}
+          canExport={true}
+          preferredUnits="metric"
+          loadedExperiment={{ experiment: expWithArchived, nonce: 1 }}
+        />
+        <SavedExperimentsList
+          farmId={FARM_ID}
+          refreshToken={0}
+          currentUserId={USER_ID}
+          canManageFarm={false}
+          canExport={true}
+          onLoadExperiment={() => {}}
+        />
+      </div>,
+    );
+
+    expect(
+      screen.getByText(/1 saved parcel\(s\) in this experiment were archived; select at least 2 active parcels/i),
+    ).toBeInTheDocument();
+    expect(postSpy).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(screen.getByText("1 archived")).toBeInTheDocument();
+    });
   });
 });

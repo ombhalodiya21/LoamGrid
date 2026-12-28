@@ -17,6 +17,8 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 
 type MethodologyResponse = components["schemas"]["MethodologyResponse"];
 
+export const METHODOLOGY_FETCH_TIMEOUT_MS = 3000;
+
 export const FALLBACK_METHODOLOGY_DATA: MethodologyResponse = {
   version: "0.2.0",
   request_id: "bundled-snapshot",
@@ -24,6 +26,101 @@ export const FALLBACK_METHODOLOGY_DATA: MethodologyResponse = {
   advisory_boundary:
     "LoamGrid provides transparent agronomic decision-support calculations. Remote-sensing indices, global soil baselines, and water-balance outputs are estimates and must not replace physical field inspection or certified local agronomic advice.",
   formulas: [
+    {
+      id: "ndvi",
+      name: "Normalized Difference Vegetation Index (NDVI)",
+      category: "remote_sensing",
+      formula: "(B08 - B04) / (B08 + B04)",
+      method_version: "ndvi-scl-v1.0.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 10,
+      resampling_note:
+        "Native 10 m NIR (B08) and Red (B04) Sentinel-2 L2A bands; no spatial upsampling required.",
+      assumptions: [
+        "SCL classes 0, 1, 3, 8, 9, 10, 11 excluded prior to parcel aggregation (scl-mask-v1.0).",
+      ],
+      limitations: [
+        "Saturates in dense high-LAI canopies and reflects chlorophyll/structure, not direct soil fertility.",
+      ],
+    },
+    {
+      id: "ndmi",
+      name: "Normalized Difference Moisture Index (NDMI)",
+      category: "remote_sensing",
+      formula: "(B08 - B11) / (B08 + B11)",
+      method_version: "ndmi-scl-v1.0.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 20,
+      resampling_note: "SWIR B11 (20 m native) bilinearly resampled to 10 m B08 grid.",
+      assumptions: ["Default canopy water index; never labeled as NDWI."],
+      limitations: ["Indicates relative canopy water, not direct soil moisture."],
+    },
+    {
+      id: "ndwi",
+      name: "Normalized Difference Water Index (NDWI, Open Water)",
+      category: "remote_sensing",
+      formula: "(B03 - B08) / (B03 + B08)",
+      method_version: "ndwi-scl-v1.0.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 10,
+      resampling_note: "Native 10 m Green (B03) and NIR (B08) bands.",
+      assumptions: ["Reserved strictly for open water body detection (ponds, flooded basins, canals)."],
+      limitations: ["Must not be substituted for canopy moisture index NDMI."],
+    },
+    {
+      id: "evi",
+      name: "Enhanced Vegetation Index (EVI)",
+      category: "remote_sensing",
+      formula: "2.5 * (B08 - B04) / (B08 + 6 * B04 - 7.5 * B02 + 1)",
+      method_version: "evi-scl-v1.0.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 10,
+      resampling_note:
+        "Computed on 10 m L2A surface reflectance bands (B02, B04, B08); red-edge companions remain 20 m native.",
+      assumptions: [
+        "Surface reflectance scaled via STAC raster:bands or PB 04.00+ (-1000 DN offset / 10000) and clipped to [0, 1].",
+      ],
+      limitations: ["Sensitive to surface reflectance scaling and residual cloud haze not flagged by SCL."],
+    },
+    {
+      id: "ndre",
+      name: "Normalized Difference Red-Edge Index (NDRE)",
+      category: "remote_sensing",
+      formula: "(B08 - B05) / (B08 + B05)",
+      method_version: "ndre-scl-v1.0.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 20,
+      resampling_note:
+        "Red-edge band B05 has 20 m native spatial resolution resampled bilinearly to 10 m B08; resampling does not create 10 m spatial detail.",
+      assumptions: ["Discloses 20 m native red-edge resolution alongside every zonal summary and raster legend."],
+      limitations: ["Small narrow parcels (< 20 m width) experience mixed-pixel boundary effects."],
+    },
+    {
+      id: "scl_cloud_mask",
+      name: "Sentinel-2 Scene Classification Layer (SCL) Cloud Mask",
+      category: "remote_sensing",
+      formula:
+        "valid_pixel_fraction = count(SCL not in {0, 1, 3, 8, 9, 10, 11}) / total_parcel_pixels",
+      method_version: "scl-mask-v1.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 20,
+      resampling_note: "20 m SCL class codes resampled strictly with nearest-neighbor.",
+      assumptions: ["Scenes below 0.50 valid_pixel_fraction gate to UNAVAILABLE."],
+      limitations: ["Sub-pixel haze not flagged by L2A SCL may occasionally pass."],
+    },
+    {
+      id: "spectral_change_screening",
+      name: "Consecutive-Pass Spectral Change Screening",
+      category: "remote_sensing",
+      formula:
+        "Delta = mean(t_curr) - mean(t_prev); NDMI <= -0.08, NDVI <= -0.10, NDRE <= -0.08",
+      method_version: "spectral-change-screen-v1.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 20,
+      resampling_note: "Evaluated strictly across consecutive SCL-ready passes.",
+      assumptions: ["Tagged PROVISIONAL with both STAC IDs and valid_pixel_fraction."],
+      limitations: ["Prioritizes field inspection; never diagnostic."],
+    },
     {
       id: "fao56_pm",
       name: "FAO-56 Penman-Monteith Reference ET0",
@@ -153,44 +250,6 @@ export const FALLBACK_METHODOLOGY_DATA: MethodologyResponse = {
       limitations: ["Does not model leaching, volatilization, or mineralization."],
     },
     {
-      id: "scl_cloud_mask",
-      name: "Sentinel-2 Scene Classification Layer (SCL) Cloud Mask",
-      category: "remote_sensing",
-      formula:
-        "valid_pixel_fraction = count(SCL not in {0, 1, 3, 8, 9, 10, 11}) / total_parcel_pixels",
-      method_version: "scl-mask-v1.0",
-      data_kind: "satellite_derived",
-      native_resolution_m: 20,
-      resampling_note: "20 m SCL class codes resampled strictly with nearest-neighbor.",
-      assumptions: ["Scenes below 0.50 valid_pixel_fraction gate to UNAVAILABLE."],
-      limitations: ["Sub-pixel haze not flagged by L2A SCL may occasionally pass."],
-    },
-    {
-      id: "ndmi",
-      name: "Normalized Difference Moisture Index (NDMI)",
-      category: "remote_sensing",
-      formula: "(B08 - B11) / (B08 + B11)",
-      method_version: "ndmi-scl-v1.0.0",
-      data_kind: "satellite_derived",
-      native_resolution_m: 20,
-      resampling_note: "SWIR B11 (20 m native) bilinearly resampled to 10 m B08 grid.",
-      assumptions: ["Default canopy water index; never labeled as NDWI."],
-      limitations: ["Indicates relative canopy water, not direct soil moisture."],
-    },
-    {
-      id: "spectral_change_screening",
-      name: "Consecutive-Pass Spectral Change Screening",
-      category: "remote_sensing",
-      formula:
-        "Delta = mean(t_curr) - mean(t_prev); NDMI <= -0.08, NDVI <= -0.10, NDRE <= -0.08",
-      method_version: "spectral-change-screen-v1.0",
-      data_kind: "satellite_derived",
-      native_resolution_m: 20,
-      resampling_note: "Evaluated strictly across consecutive SCL-ready passes.",
-      assumptions: ["Tagged PROVISIONAL with both STAC IDs and valid_pixel_fraction."],
-      limitations: ["Prioritizes field inspection; never diagnostic."],
-    },
-    {
       id: "telemetry_ingest",
       name: "IoT Telemetry Bounds, SI Unit & PostGIS Proximity Validation",
       category: "telemetry_iot",
@@ -213,6 +272,30 @@ export const FALLBACK_METHODOLOGY_DATA: MethodologyResponse = {
       resampling_note: "Tagged strictly data_kind='simulated' (SYNTHETIC).",
       assumptions: ["Excluded from operational advisories and default exports."],
       limitations: ["SYNTHETIC demonstration data only."],
+    },
+    {
+      id: "research_export",
+      name: "Provenance-Complete Research Export Bundle & CSV Safety",
+      category: "research_exports",
+      formula: "SHA-256(artifact); EPSG:4326 + SI; formula-prefix neutralization",
+      method_version: "research-export-v1.0",
+      data_kind: "observed",
+      native_resolution_m: null,
+      resampling_note: "Includes Release 1 and Release 2 domains with null preservation.",
+      assumptions: ["Neutralizes leading =, +, @, tab, CR, and non-numeric '-' in CSVs."],
+      limitations: ["Snapshots records at generation time until retention expiry."],
+    },
+    {
+      id: "research_compare",
+      name: "Multi-Parcel Side-by-Side Comparison & Saved Experiments",
+      category: "research_exports",
+      formula: "Compare(2..6 parcels): FAO-56 + S2 + Soil + Currency-isolated Economics",
+      method_version: "research-compare-v1.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 20,
+      resampling_note: "Preserves null gaps and strict modeled vs. measured separation.",
+      assumptions: ["Never blends SoilGrids with lab samples or sums mixed currencies."],
+      limitations: ["Observational comparison only; not a randomized field trial."],
     },
     {
       id: "field_scouting",
@@ -249,30 +332,6 @@ export const FALLBACK_METHODOLOGY_DATA: MethodologyResponse = {
       resampling_note: "Excludes simulated telemetry and unavailable_cloudy scenes.",
       assumptions: ["Fingerprint deduplication preserves acknowledged/snoozed states."],
       limitations: ["Decision-support prioritization only; never automated orders."],
-    },
-    {
-      id: "research_export",
-      name: "Provenance-Complete Research Export Bundle & CSV Safety",
-      category: "research_exports",
-      formula: "SHA-256(artifact); EPSG:4326 + SI; formula-prefix neutralization",
-      method_version: "research-export-v1.0",
-      data_kind: "observed",
-      native_resolution_m: null,
-      resampling_note: "Includes Release 1 and Release 2 domains with null preservation.",
-      assumptions: ["Neutralizes leading =, +, @, tab, CR, and non-numeric '-' in CSVs."],
-      limitations: ["Snapshots records at generation time until retention expiry."],
-    },
-    {
-      id: "research_compare",
-      name: "Multi-Parcel Side-by-Side Comparison & Saved Experiments",
-      category: "research_exports",
-      formula: "Compare(2..6 parcels): FAO-56 + S2 + Soil + Currency-isolated Economics",
-      method_version: "research-compare-v1.0",
-      data_kind: "satellite_derived",
-      native_resolution_m: 20,
-      resampling_note: "Preserves null gaps and strict modeled vs. measured separation.",
-      assumptions: ["Never blends SoilGrids with lab samples or sums mixed currencies."],
-      limitations: ["Observational comparison only; not a randomized field trial."],
     },
   ],
   attributions: [
@@ -353,11 +412,30 @@ export function MethodologyPublicPage() {
   const [isRefreshing, setIsRefreshing] = React.useState<boolean>(false);
 
   const fetchLiveMethodology = React.useCallback(async (signal?: AbortSignal) => {
+    const timeoutController = new AbortController();
+    const onOuterAbort = () => timeoutController.abort();
+    if (signal) {
+      if (signal.aborted) return null;
+      signal.addEventListener("abort", onOuterAbort, { once: true });
+    }
+    const timer = setTimeout(() => {
+      timeoutController.abort();
+    }, METHODOLOGY_FETCH_TIMEOUT_MS);
+    const timeoutPromise = new Promise<null>((resolve) => {
+      timeoutController.signal.addEventListener("abort", () => resolve(null), { once: true });
+    });
+
     try {
-      const res = await apiClient.GET("/api/v1/methodology", { signal });
-      return res.data ?? null;
+      const res = await Promise.race([
+        apiClient.GET("/api/v1/methodology", { signal: timeoutController.signal }),
+        timeoutPromise,
+      ]);
+      return res && "data" in res ? (res.data ?? null) : null;
     } catch {
       return null;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onOuterAbort);
     }
   }, []);
 
@@ -461,7 +539,7 @@ export function MethodologyPublicPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <main className="mx-auto min-w-0 max-w-6xl px-4 py-8 sm:px-6">
         <div className="mb-8 space-y-2 border-b border-(--lg-border) pb-6">
           <Badge variant="pine">{t("eyebrow")}</Badge>
           <h1 className="font-display text-3xl font-semibold tracking-[-0.025em] text-(--lg-ink-primary)">
@@ -481,7 +559,7 @@ export function MethodologyPublicPage() {
         {/* Mobile Section Index */}
         <nav
           aria-label={t("jumpIndexLabel")}
-          className="mb-6 flex gap-2 overflow-x-auto pb-2 lg:hidden"
+          className="mb-6 flex max-w-full gap-2 overflow-x-auto pb-2 lg:hidden"
         >
           {sections.map((sec) => (
             <a
@@ -628,7 +706,7 @@ export function MethodologyPublicPage() {
                     NASA POWER <code>-999</code> sentinels trigger <code>INSUFFICIENT_INPUTS</code>{" "}
                     without silent zero-fill.
                   </p>
-                  <pre className="tabular-data overflow-x-auto rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-3 text-[11px] text-(--lg-ink-primary)">
+                  <pre className="tabular-data max-w-full overflow-x-auto rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-3 text-[11px] text-(--lg-ink-primary)">
                     {`ET0 = (0.408 * Delta * (Rn - G) + gamma * (900 / (T + 273)) * u2 * (es - ea)) / (Delta + gamma * (1 + 0.34 * u2))\nETc = Kc * ET0;   Dr,i = clamp(0, TAW_eff, Dr,i-1 - (0.8*P + I) + ETc)`}
                   </pre>
                   <ul className="list-disc space-y-1 pl-4">
@@ -833,7 +911,7 @@ export function MethodologyPublicPage() {
                 {data.formulas.map((formula) => (
                   <article
                     key={formula.id}
-                    className="rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-4 text-xs"
+                    className="min-w-0 max-w-full overflow-hidden rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-4 text-xs"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <h3 className="font-display text-sm font-semibold text-(--lg-ink-primary)">
@@ -854,7 +932,7 @@ export function MethodologyPublicPage() {
                         ) : null}
                       </div>
                     </div>
-                    <pre className="tabular-data mt-2.5 overflow-x-auto rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) px-3 py-2 text-[11px] text-(--lg-ink-primary)">
+                    <pre className="tabular-data mt-2.5 max-w-full overflow-x-auto rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) px-3 py-2 text-[11px] text-(--lg-ink-primary)">
                       {formula.formula}
                     </pre>
                     {formula.resampling_note ? (
