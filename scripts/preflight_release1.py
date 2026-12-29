@@ -24,6 +24,17 @@ BANNED_HEAVY_DEPS: frozenset[str] = frozenset(
         "pandas",
         "paho-mqtt",
         "scipy",
+        "scikit-learn",
+    }
+)
+
+BANNED_WORKER_DEPS: frozenset[str] = frozenset(
+    {
+        "scikit-learn",
+        "scipy",
+        "shapely",
+        "geopandas",
+        "pandas",
     }
 )
 
@@ -143,6 +154,36 @@ def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
             ),
         )
     )
+
+    # 1b. Worker dependency isolation (pure-NumPy zoning, zero sklearn/scipy/shapely/geopandas/pandas)
+    worker_pyproject = repo_root / "apps" / "worker" / "pyproject.toml"
+    worker_banned: list[str] = []
+    if worker_pyproject.is_file():
+        w_data = tomllib.loads(worker_pyproject.read_text(encoding="utf-8"))
+        w_deps = [str(d) for d in w_data.get("project", {}).get("dependencies", [])]
+        for dep in w_deps:
+            pkg = _extract_pkg_name(dep)
+            if pkg in BANNED_WORKER_DEPS:
+                worker_banned.append(pkg)
+        checks.append(
+            PreflightCheck(
+                name="worker_featherweight_deps",
+                passed=len(worker_banned) == 0,
+                detail=(
+                    "Zero banned ML/GIS bloat packages (scikit-learn/scipy/shapely/geopandas/pandas) in worker."
+                    if not worker_banned
+                    else f"Banned worker packages detected: {', '.join(worker_banned)}"
+                ),
+            )
+        )
+    else:
+        checks.append(
+            PreflightCheck(
+                name="worker_featherweight_deps",
+                passed=False,
+                detail="apps/worker/pyproject.toml not found.",
+            )
+        )
 
     # 2. Frontend daylight-only, Tailwind v4 syntax & zero-emoji check
     web_src = repo_root / "apps" / "web" / "src"

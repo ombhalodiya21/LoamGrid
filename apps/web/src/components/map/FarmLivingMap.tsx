@@ -602,9 +602,16 @@ export function FarmLivingMap({
 
   const syncSpectralOverlayLayer = React.useCallback((map: maplibregl.Map) => {
     const overlay = latestDataRef.current.spectralOverlay;
+    const zonesOverlay = latestDataRef.current.managementZonesOverlay;
+    const zonesActive = Boolean(
+      zonesOverlay &&
+        zonesOverlay.visible &&
+        zonesOverlay.featureCollection &&
+        zonesOverlay.featureCollection.features.length > 0,
+    );
     const delivery = overlay?.delivery ?? null;
     const shouldRender = Boolean(
-      overlay && overlay.visible && overlay.status === "ready" && delivery,
+      overlay && overlay.visible && overlay.status === "ready" && delivery && !zonesActive,
     );
 
     if (!shouldRender || !delivery || !overlay) {

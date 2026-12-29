@@ -36,8 +36,8 @@ class IndexStatSummary(BaseModel):
 
     mean: float
     std: float
-    p10: float
-    p90: float
+    p10: float | None = None
+    p90: float | None = None
 
 
 class CreateZoneMapRequest(BaseModel):
@@ -169,6 +169,7 @@ class ZoneGeoJsonFeatureProperties(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
+    zone_id: str
     zone_map_id: str
     zone_rank: int
     zone_code: str
@@ -177,6 +178,7 @@ class ZoneGeoJsonFeatureProperties(BaseModel):
     area_ha: float
     area_pct: float
     primary_index_mean: float | None = None
+    is_user_edited: bool
 
 
 class ZoneGeoJsonFeature(BaseModel):

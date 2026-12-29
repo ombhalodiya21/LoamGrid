@@ -7910,12 +7910,26 @@
             "type": "number"
           },
           "p10": {
-            "title": "P10",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10"
           },
           "p90": {
-            "title": "P90",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90"
           },
           "std": {
             "title": "Std",
@@ -7924,9 +7938,7 @@
         },
         "required": [
           "mean",
-          "std",
-          "p10",
-          "p90"
+          "std"
         ],
         "title": "IndexStatSummary",
         "type": "object"
@@ -16693,6 +16705,10 @@
             "title": "Id",
             "type": "string"
           },
+          "is_user_edited": {
+            "title": "Is User Edited",
+            "type": "boolean"
+          },
           "label": {
             "title": "Label",
             "type": "string"
@@ -16712,6 +16728,10 @@
             "title": "Zone Code",
             "type": "string"
           },
+          "zone_id": {
+            "title": "Zone Id",
+            "type": "string"
+          },
           "zone_map_id": {
             "title": "Zone Map Id",
             "type": "string"
@@ -16723,13 +16743,15 @@
         },
         "required": [
           "id",
+          "zone_id",
           "zone_map_id",
           "zone_rank",
           "zone_code",
           "label",
           "color_hex",
           "area_ha",
-          "area_pct"
+          "area_pct",
+          "is_user_edited"
         ],
         "title": "ZoneGeoJsonFeatureProperties",
         "type": "object"

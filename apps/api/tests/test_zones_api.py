@@ -236,6 +236,21 @@ def test_zones_api_lifecycle_merge_provenance_and_methodology(
     )
     assert d_body["data"]["feature_collection"]["type"] == "FeatureCollection"
     assert len(d_body["data"]["feature_collection"]["features"]) == 3
+    for feat in d_body["data"]["feature_collection"]["features"]:
+        assert feat["geometry"]["type"] == "MultiPolygon"
+        props = feat["properties"]
+        assert set(props.keys()) >= {
+            "zone_id",
+            "zone_rank",
+            "zone_code",
+            "label",
+            "color_hex",
+            "area_ha",
+            "area_pct",
+            "primary_index_mean",
+            "is_user_edited",
+        }
+        assert props["area_ha"] > 0
     assert [z["zone_code"] for z in d_body["data"]["zones"]] == ["Z1", "Z2", "Z3"]
 
     # 3. PATCH single zone (relabel + recolor) -> sets is_user_edited = True
@@ -280,7 +295,20 @@ def test_zones_api_lifecycle_merge_provenance_and_methodology(
     assert zones_after[0]["area_pct"] == pytest.approx(75.0, abs=0.05)
     assert zones_after[0]["pixel_count"] == 750
     expected_mean = (350 * 0.24 + 400 * 0.50) / 750
+    expected_std = (
+        (350 * (0.03**2 + (0.24 - expected_mean) ** 2) + 400 * (0.04**2 + (0.50 - expected_mean) ** 2))
+        / 750
+    ) ** 0.5
     assert zones_after[0]["primary_index_mean"] == pytest.approx(expected_mean, abs=1e-5)
+    assert zones_after[0]["primary_index_std"] == pytest.approx(expected_std, abs=1e-5)
+    assert zones_after[0]["primary_index_p10"] is None
+    assert zones_after[0]["primary_index_p90"] is None
+    assert zones_after[0]["index_stats"]["ndvi"]["p10"] is None
+    assert zones_after[0]["index_stats"]["ndvi"]["p90"] is None
+    assert (
+        "Quantiles (p10/p90) omitted after manual polygon merge to avoid approximate quantile averaging"
+        in m_data["zone_map"]["assumptions"]
+    )
     assert zones_after[0]["merged_from_codes"] == ["Z2", "Z1"]
 
     # Attempting to merge 2 zones down to 1 -> 422 minimum_two_zones_required
@@ -295,11 +323,56 @@ def test_zones_api_lifecycle_merge_provenance_and_methodology(
     assert blocked_merge.status_code == 422
     assert blocked_merge.json()["error"]["code"] == "minimum_two_zones_required"
 
-    # 5. Archive zone map & verify methodology registry sync
+    # 5. Archive zone map -> requesting fresh map with identical params succeeds (not blocked by dedupe)
     del_resp = client.delete(f"/api/v1/zone-maps/{zm_id}", headers=_headers(admin_token))
     assert del_resp.status_code == 200
     assert del_resp.json()["archived"] is True
     assert client.get(f"/api/v1/zone-maps/{zm_id}", headers=_headers(admin_token)).status_code == 404
+
+    # Also test archiving the active queued job map allows immediate re-enqueue with identical payload
+    first_queued_id = c_body["data"]["zone_map"]["id"]
+    assert (
+        client.delete(f"/api/v1/zone-maps/{first_queued_id}", headers=_headers(admin_token)).status_code
+        == 200
+    )
+    regen_resp = client.post(
+        f"/api/v1/parcels/{parcel_id}/zone-maps",
+        headers=_headers(admin_token),
+        json={
+            "title": "Rabi Canopy Water Zones",
+            "target_zone_count": 3,
+            "index_codes": ["ndmi"],
+            "start_date": "2026-11-01",
+            "end_date": "2026-12-20",
+        },
+    )
+    assert regen_resp.status_code == 202
+    assert regen_resp.json()["data"]["deduplicated"] is False
+    assert regen_resp.json()["data"]["zone_map"]["id"] != first_queued_id
+
+    # Non-adjacent merge (Z1 + Z3) cleanly re-numbers Z1/Z2 and preserves combined area
+    zm2_id, z2_ids = _seed_ready_zone_map(
+        session_factory,
+        farm_id=uuid.UUID(farm_id),
+        parcel_id=uuid.UUID(parcel_id),
+        user_id=admin_id,
+    )
+    non_adj_merge = client.post(
+        f"/api/v1/zone-maps/{zm2_id}/merge-zones",
+        headers=_headers(admin_token),
+        json={
+            "source_zone_id": str(z2_ids[0]),
+            "target_zone_id": str(z2_ids[2]),
+            "merged_label": "Split Extremes",
+        },
+    )
+    assert non_adj_merge.status_code == 200
+    na_zones = non_adj_merge.json()["data"]["zones"]
+    assert [z["zone_code"] for z in na_zones] == ["Z1", "Z2"]
+    assert [z["zone_rank"] for z in na_zones] == [1, 2]
+    assert na_zones[1]["area_ha"] == pytest.approx(6.0, abs=1e-4)
+    assert na_zones[1]["primary_index_p10"] is None
+    assert na_zones[1]["primary_index_p90"] is None
 
     meth_resp = client.get("/api/v1/methodology")
     assert meth_resp.status_code == 200
@@ -559,20 +632,27 @@ def test_live_postgis_st_union_merge_when_integration_enabled() -> None:
                 zone_map=zm,
                 farm=farm,
                 actor=user,
-                payload=MergeZonesRequest(source_zone_id=z1.id, target_zone_id=z2.id),
+                payload=MergeZonesRequest(source_zone_id=z1.id, target_zone_id=z3.id),
                 request_id="req-pg-merge",
                 ip_address=None,
             )
             assert detail.data.zone_map.actual_zone_count == 2
             assert len(detail.data.zones) == 2
+            assert [z.zone_code for z in detail.data.zones] == ["Z1", "Z2"]
+            assert [z.zone_rank for z in detail.data.zones] == [1, 2]
+            merged_zone = detail.data.zones[1]
+            assert merged_zone.area_ha == pytest.approx(34.2 + 34.2, abs=0.3)
+            assert merged_zone.primary_index_p10 is None
+            assert merged_zone.primary_index_p90 is None
 
             valid_flags = db.execute(
                 text(
-                    "SELECT ST_IsValid(geometry) FROM management_zones WHERE zone_map_id = :zm_id ORDER BY zone_rank"
+                    "SELECT ST_IsValid(geometry), ST_GeometryType(geometry) "
+                    "FROM management_zones WHERE zone_map_id = :zm_id ORDER BY zone_rank"
                 ),
                 {"zm_id": zm.id},
-            ).scalars().all()
-            assert valid_flags == [True, True]
+            ).all()
+            assert valid_flags == [(True, "ST_MultiPolygon"), (True, "ST_MultiPolygon")]
     finally:
         if created_farm_id is not None:
             with session_factory() as db:

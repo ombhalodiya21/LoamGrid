@@ -252,12 +252,12 @@ def _to_management_zone_item(
     raw_stats = zone.index_stats_json or {}
     parsed_stats: dict[str, IndexStatSummary] = {}
     for k, v in raw_stats.items():
-        if isinstance(v, dict) and {"mean", "std", "p10", "p90"}.issubset(v.keys()):
+        if isinstance(v, dict) and {"mean", "std"}.issubset(v.keys()):
             parsed_stats[str(k)] = IndexStatSummary(
                 mean=float(v["mean"]),
                 std=float(v["std"]),
-                p10=float(v["p10"]),
-                p90=float(v["p90"]),
+                p10=float(v["p10"]) if v.get("p10") is not None else None,
+                p90=float(v["p90"]) if v.get("p90") is not None else None,
             )
     return ManagementZoneItem(
         id=zone.id,
@@ -350,8 +350,12 @@ def create_zone_map(
         .scalars()
         .first()
     )
-    if existing_active_job is not None and existing_active_job.resource_id is not None:
-        existing_zm = db.get(ZoneMap, existing_active_job.resource_id)
+    if existing_active_job is not None:
+        existing_zm = (
+            db.get(ZoneMap, existing_active_job.resource_id)
+            if existing_active_job.resource_id is not None
+            else None
+        )
         if existing_zm is not None and existing_zm.archived_at is None:
             summary = _to_zone_map_summary(existing_zm, job_status=existing_active_job.status)
             return ZoneMapCreateResponse(
@@ -362,6 +366,9 @@ def create_zone_map(
                 ),
                 provenance=_build_zone_provenance(existing_zm),
             )
+        # Prior zone map was archived while its job was queued/running; release dedupe key
+        existing_active_job.dedupe_key = None
+        db.flush()
 
     now_utc = datetime.now(UTC)
     zone_map = ZoneMap(
@@ -559,6 +566,7 @@ def get_zone_map_detail(
             id=str(z.id),
             properties=ZoneGeoJsonFeatureProperties(
                 id=str(z.id),
+                zone_id=str(z.id),
                 zone_map_id=str(z.zone_map_id),
                 zone_rank=z.zone_rank,
                 zone_code=z.zone_code,
@@ -567,6 +575,7 @@ def get_zone_map_detail(
                 area_ha=z.area_ha,
                 area_pct=z.area_pct,
                 primary_index_mean=z.primary_index_mean,
+                is_user_edited=z.is_user_edited,
             ),
             geometry=z.geometry,
         )
@@ -621,10 +630,14 @@ def archive_zone_map(
     request_id: str,
     ip_address: str | None,
 ) -> ArchiveZoneMapResponse:
-    """Soft-archive a ZoneMap."""
+    """Soft-archive a ZoneMap and release any active job dedupe key."""
     now_utc = datetime.now(UTC)
     zone_map.archived_at = now_utc
     zone_map.updated_at = now_utc
+    if zone_map.job_id is not None:
+        linked_job = db.get(Job, zone_map.job_id)
+        if linked_job is not None and linked_job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+            linked_job.dedupe_key = None
     record_audit_event(
         db,
         action="zone_map.archive",
@@ -698,18 +711,33 @@ def update_management_zone(
     return get_zone_map_detail(db, zone_map=zone_map)
 
 
+MERGE_QUANTILES_OMITTED_ASSUMPTION = (
+    "Quantiles (p10/p90) omitted after manual polygon merge to avoid approximate quantile averaging"
+)
+
+
 def _merge_stat_pair(
     t_stats: dict[str, Any] | None,
     s_stats: dict[str, Any] | None,
     w_t: float,
     w_s: float,
-) -> dict[str, float] | None:
+) -> dict[str, float | None] | None:
     if not t_stats and not s_stats:
         return None
     if not t_stats and s_stats:
-        return {k: float(v) for k, v in s_stats.items()}
+        return {
+            "mean": float(s_stats["mean"]),
+            "std": float(s_stats["std"]),
+            "p10": None,
+            "p90": None,
+        }
     if t_stats and not s_stats:
-        return {k: float(v) for k, v in t_stats.items()}
+        return {
+            "mean": float(t_stats["mean"]),
+            "std": float(t_stats["std"]),
+            "p10": None,
+            "p90": None,
+        }
     assert t_stats is not None and s_stats is not None
     w_total = w_t + w_s
     if w_total <= 0.0:
@@ -728,8 +756,8 @@ def _merge_stat_pair(
     return {
         "mean": round(mu, 6),
         "std": round(math.sqrt(max(0.0, var)), 6),
-        "p10": round(min(float(t_stats["p10"]), float(s_stats["p10"])), 6),
-        "p90": round(max(float(t_stats["p90"]), float(s_stats["p90"])), 6),
+        "p10": None,
+        "p90": None,
     }
 
 
@@ -819,12 +847,16 @@ def merge_management_zones(
                     """
                     WITH merged AS (
                         SELECT ST_Multi(ST_CollectionExtract(ST_MakeValid(
-                            ST_Union(t.geometry, s.geometry)
+                            ST_Union(
+                                ST_SnapToGrid(t.geometry, 1e-7),
+                                ST_SnapToGrid(s.geometry, 1e-7)
+                            )
                         ), 3)) AS geom
                         FROM management_zones t, management_zones s
                         WHERE t.id = :target_id AND s.id = :source_id
                     )
                     SELECT
+                        ST_IsValid(geom) AS is_valid,
                         ST_Area(geom::geography) / 10000.0 AS area_ha,
                         ST_AsEWKT(geom) AS ewkt
                     FROM merged
@@ -835,8 +867,14 @@ def merge_management_zones(
             .mappings()
             .one()
         )
-        merged_ewkt = str(union_row["ewkt"])
         merged_area_ha = round(float(union_row["area_ha"] or 0.0), 4)
+        if not bool(union_row["is_valid"]) or merged_area_ha <= 0.0:
+            raise AppError(
+                status_code=422,
+                code="invalid_geometry",
+                message="Merged zone geometry is invalid or empty after PostGIS union.",
+            )
+        merged_ewkt = str(union_row["ewkt"])
     else:
         merged_ewkt, merged_area_ha = _sqlite_union_multipolygon(db, target_zone, source_zone)
 
@@ -844,20 +882,16 @@ def merge_management_zones(
     w_t = float(target_zone.pixel_count) if total_px > 0 else float(target_zone.area_ha)
     w_s = float(source_zone.pixel_count) if total_px > 0 else float(source_zone.area_ha)
 
-    # Merge primary stats
+    # Merge primary stats (exact weighted mean and pooled std; p10/p90 omitted honestly)
     if target_zone.primary_index_mean is not None and source_zone.primary_index_mean is not None:
         merged_primary = _merge_stat_pair(
             {
                 "mean": target_zone.primary_index_mean,
                 "std": target_zone.primary_index_std or 0.0,
-                "p10": target_zone.primary_index_p10 or target_zone.primary_index_mean,
-                "p90": target_zone.primary_index_p90 or target_zone.primary_index_mean,
             },
             {
                 "mean": source_zone.primary_index_mean,
                 "std": source_zone.primary_index_std or 0.0,
-                "p10": source_zone.primary_index_p10 or source_zone.primary_index_mean,
-                "p90": source_zone.primary_index_p90 or source_zone.primary_index_mean,
             },
             w_t,
             w_s,
@@ -865,8 +899,8 @@ def merge_management_zones(
         if merged_primary is not None:
             target_zone.primary_index_mean = merged_primary["mean"]
             target_zone.primary_index_std = merged_primary["std"]
-            target_zone.primary_index_p10 = merged_primary["p10"]
-            target_zone.primary_index_p90 = merged_primary["p90"]
+    target_zone.primary_index_p10 = None
+    target_zone.primary_index_p90 = None
 
     # Merge per-index stats dict
     t_stats_map = target_zone.index_stats_json or {}
@@ -902,9 +936,9 @@ def merge_management_zones(
     surviving = [z for z in zones if z.id != source_zone.id]
     total_area_ha = sum(float(z.area_ha) for z in surviving)
 
-    # Temporarily negate zone_rank to guarantee zero uq_management_zones_map_rank collisions on renumber
+    # Temporarily shift zone_rank by +1000 to guarantee zero uq_management_zones_map_rank collisions on renumber
     for idx, z in enumerate(surviving, start=1):
-        z.zone_rank = -idx
+        z.zone_rank = idx + 1000
     db.flush()
 
     running_pct = 0.0
@@ -920,6 +954,10 @@ def merge_management_zones(
             running_pct += pct
         z.updated_at = now_utc
 
+    existing_assumptions = list(locked_zm.assumptions_json or [])
+    if MERGE_QUANTILES_OMITTED_ASSUMPTION not in existing_assumptions:
+        existing_assumptions.append(MERGE_QUANTILES_OMITTED_ASSUMPTION)
+    locked_zm.assumptions_json = existing_assumptions
     locked_zm.actual_zone_count = count_surviving
     locked_zm.is_user_edited = True
     locked_zm.updated_at = now_utc
