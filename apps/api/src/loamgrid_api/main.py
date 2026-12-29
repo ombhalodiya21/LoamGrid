@@ -35,6 +35,7 @@ from loamgrid_api.routers.soil import router as soil_router
 from loamgrid_api.routers.telemetry import router as telemetry_router
 from loamgrid_api.routers.weather import router as weather_router
 from loamgrid_api.routers.ws import router as ws_router
+from loamgrid_api.routers.zones import router as zones_router
 from loamgrid_api.services.ws_broker import WebSocketBroker
 from loamgrid_core.adapters.email import create_email_adapter
 from loamgrid_core.adapters.jobs import create_job_dispatcher
@@ -165,6 +166,7 @@ def create_app(
     fastapi_app.include_router(operations_router)
     fastapi_app.include_router(advisories_router)
     fastapi_app.include_router(research_router)
+    fastapi_app.include_router(zones_router)
     fastapi_app.include_router(ws_router)
     fastapi_app.include_router(demo_router)
 

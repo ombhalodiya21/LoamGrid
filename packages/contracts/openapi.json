@@ -1111,6 +1111,26 @@
         "title": "ArchiveTaskResponse",
         "type": "object"
       },
+      "ArchiveZoneMapResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "zone_map_id": {
+            "format": "uuid",
+            "title": "Zone Map Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "archived",
+          "zone_map_id"
+        ],
+        "title": "ArchiveZoneMapResponse",
+        "type": "object"
+      },
       "AttachmentDownloadResponse": {
         "additionalProperties": false,
         "properties": {
@@ -3609,6 +3629,92 @@
           "results"
         ],
         "title": "CreateSoilSampleRequest",
+        "type": "object"
+      },
+      "CreateZoneMapRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "despeckle_passes": {
+            "default": 2,
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Despeckle Passes",
+            "type": "integer"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "index_codes": {
+            "items": {
+              "$ref": "#/components/schemas/SpectralIndexCode"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Index Codes",
+            "type": "array"
+          },
+          "min_valid_pixel_fraction": {
+            "default": 0.5,
+            "maximum": 0.95,
+            "minimum": 0.5,
+            "title": "Min Valid Pixel Fraction",
+            "type": "number"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "target_zone_count": {
+            "default": 3,
+            "maximum": 5.0,
+            "minimum": 3.0,
+            "title": "Target Zone Count",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "CreateZoneMapRequest",
         "type": "object"
       },
       "CropPresetListResponse": {
@@ -7135,6 +7241,38 @@
         "title": "GeoJsonLineString",
         "type": "object"
       },
+      "GeoJsonMultiPolygon": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinates": {
+            "items": {
+              "items": {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "type": {
+            "const": "MultiPolygon",
+            "default": "MultiPolygon",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "coordinates"
+        ],
+        "title": "GeoJsonMultiPolygon",
+        "type": "object"
+      },
       "GeoJsonPoint": {
         "additionalProperties": false,
         "description": "GeoJSON Point geometry in WGS84.",
@@ -7762,6 +7900,35 @@
           "errors"
         ],
         "title": "ImportParcelsResponse",
+        "type": "object"
+      },
+      "IndexStatSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "mean": {
+            "title": "Mean",
+            "type": "number"
+          },
+          "p10": {
+            "title": "P10",
+            "type": "number"
+          },
+          "p90": {
+            "title": "P90",
+            "type": "number"
+          },
+          "std": {
+            "title": "Std",
+            "type": "number"
+          }
+        },
+        "required": [
+          "mean",
+          "std",
+          "p10",
+          "p90"
+        ],
+        "title": "IndexStatSummary",
         "type": "object"
       },
       "IndexSummaryItem": {
@@ -8876,6 +9043,164 @@
         "title": "LowStockLotAlertItem",
         "type": "object"
       },
+      "ManagementZoneItem": {
+        "additionalProperties": false,
+        "properties": {
+          "area_ha": {
+            "title": "Area Ha",
+            "type": "number"
+          },
+          "area_pct": {
+            "title": "Area Pct",
+            "type": "number"
+          },
+          "color_hex": {
+            "title": "Color Hex",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/GeoJsonMultiPolygon"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "index_stats": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IndexStatSummary"
+            },
+            "title": "Index Stats",
+            "type": "object"
+          },
+          "is_user_edited": {
+            "title": "Is User Edited",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "merged_from_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Merged From Codes",
+            "type": "array"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "pixel_count": {
+            "title": "Pixel Count",
+            "type": "integer"
+          },
+          "primary_index_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Index Mean"
+          },
+          "primary_index_p10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Index P10"
+          },
+          "primary_index_p90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Index P90"
+          },
+          "primary_index_std": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Index Std"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "zone_code": {
+            "title": "Zone Code",
+            "type": "string"
+          },
+          "zone_map_id": {
+            "format": "uuid",
+            "title": "Zone Map Id",
+            "type": "string"
+          },
+          "zone_rank": {
+            "title": "Zone Rank",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "zone_map_id",
+          "parcel_id",
+          "farm_id",
+          "zone_rank",
+          "zone_code",
+          "label",
+          "color_hex",
+          "area_ha",
+          "area_pct",
+          "pixel_count",
+          "is_user_edited",
+          "geometry",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ManagementZoneItem",
+        "type": "object"
+      },
       "MeasurementUnit": {
         "description": "Canonical measurement units for farm inputs and applications.",
         "enum": [
@@ -8899,6 +9224,53 @@
         ],
         "title": "MembershipStatus",
         "type": "string"
+      },
+      "MergeZonesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "merged_color_hex": {
+            "anyOf": [
+              {
+                "maxLength": 7,
+                "minLength": 7,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Color Hex"
+          },
+          "merged_label": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Label"
+          },
+          "source_zone_id": {
+            "format": "uuid",
+            "title": "Source Zone Id",
+            "type": "string"
+          },
+          "target_zone_id": {
+            "format": "uuid",
+            "title": "Target Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_zone_id",
+          "target_zone_id"
+        ],
+        "title": "MergeZonesRequest",
+        "type": "object"
       },
       "MethodologyFormula": {
         "additionalProperties": false,
@@ -10981,6 +11353,57 @@
           "provenance"
         ],
         "title": "ProvenancedResponse[WaterBalanceData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_ZoneMapCreateData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ZoneMapCreateData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[ZoneMapCreateData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_ZoneMapDetailData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ZoneMapDetailData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[ZoneMapDetailData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_ZoneMapListData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ZoneMapListData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[ZoneMapListData]",
         "type": "object"
       },
       "ProvenancedResponse_str_": {
@@ -13182,6 +13605,35 @@
         "title": "SoilSampleListData",
         "type": "object"
       },
+      "SourceSceneRef": {
+        "additionalProperties": false,
+        "properties": {
+          "acquired_at": {
+            "title": "Acquired At",
+            "type": "string"
+          },
+          "scene_id": {
+            "title": "Scene Id",
+            "type": "string"
+          },
+          "stac_item_id": {
+            "title": "Stac Item Id",
+            "type": "string"
+          },
+          "valid_pixel_fraction": {
+            "title": "Valid Pixel Fraction",
+            "type": "number"
+          }
+        },
+        "required": [
+          "scene_id",
+          "stac_item_id",
+          "acquired_at",
+          "valid_pixel_fraction"
+        ],
+        "title": "SourceSceneRef",
+        "type": "object"
+      },
       "SpectralAnomaliesData": {
         "additionalProperties": false,
         "properties": {
@@ -14880,6 +15332,51 @@
         "title": "UpdateInventoryLotRequest",
         "type": "object"
       },
+      "UpdateManagementZoneRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "color_hex": {
+            "anyOf": [
+              {
+                "maxLength": 7,
+                "minLength": 7,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color Hex"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "title": "UpdateManagementZoneRequest",
+        "type": "object"
+      },
       "UpdateMemberRequest": {
         "additionalProperties": false,
         "description": "Role or status update for an existing farm membership.",
@@ -15378,6 +15875,22 @@
           }
         },
         "title": "UpdateSoilSampleRequest",
+        "type": "object"
+      },
+      "UpdateZoneMapRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "UpdateZoneMapRequest",
         "type": "object"
       },
       "UserProfileResponse": {
@@ -16100,6 +16613,444 @@
           "ticket"
         ],
         "title": "WsTicketResponse",
+        "type": "object"
+      },
+      "ZoneClusteringMethod": {
+        "description": "Deterministic clustering algorithm version identifier.",
+        "enum": [
+          "kmeans_quantile_seeded"
+        ],
+        "title": "ZoneClusteringMethod",
+        "type": "string"
+      },
+      "ZoneGeoJsonFeature": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry": {
+            "$ref": "#/components/schemas/GeoJsonMultiPolygon"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/ZoneGeoJsonFeatureProperties"
+          },
+          "type": {
+            "const": "Feature",
+            "default": "Feature",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "properties",
+          "geometry"
+        ],
+        "title": "ZoneGeoJsonFeature",
+        "type": "object"
+      },
+      "ZoneGeoJsonFeatureCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneGeoJsonFeature"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "type": {
+            "const": "FeatureCollection",
+            "default": "FeatureCollection",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "features"
+        ],
+        "title": "ZoneGeoJsonFeatureCollection",
+        "type": "object"
+      },
+      "ZoneGeoJsonFeatureProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "area_ha": {
+            "title": "Area Ha",
+            "type": "number"
+          },
+          "area_pct": {
+            "title": "Area Pct",
+            "type": "number"
+          },
+          "color_hex": {
+            "title": "Color Hex",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "primary_index_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Index Mean"
+          },
+          "zone_code": {
+            "title": "Zone Code",
+            "type": "string"
+          },
+          "zone_map_id": {
+            "title": "Zone Map Id",
+            "type": "string"
+          },
+          "zone_rank": {
+            "title": "Zone Rank",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "zone_map_id",
+          "zone_rank",
+          "zone_code",
+          "label",
+          "color_hex",
+          "area_ha",
+          "area_pct"
+        ],
+        "title": "ZoneGeoJsonFeatureProperties",
+        "type": "object"
+      },
+      "ZoneMapCreateData": {
+        "additionalProperties": false,
+        "properties": {
+          "deduplicated": {
+            "title": "Deduplicated",
+            "type": "boolean"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "zone_map": {
+            "$ref": "#/components/schemas/ZoneMapSummaryItem"
+          }
+        },
+        "required": [
+          "zone_map",
+          "deduplicated"
+        ],
+        "title": "ZoneMapCreateData",
+        "type": "object"
+      },
+      "ZoneMapDetailData": {
+        "additionalProperties": false,
+        "properties": {
+          "feature_collection": {
+            "$ref": "#/components/schemas/ZoneGeoJsonFeatureCollection"
+          },
+          "zone_map": {
+            "$ref": "#/components/schemas/ZoneMapSummaryItem"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/ManagementZoneItem"
+            },
+            "title": "Zones",
+            "type": "array"
+          }
+        },
+        "required": [
+          "zone_map",
+          "zones",
+          "feature_collection"
+        ],
+        "title": "ZoneMapDetailData",
+        "type": "object"
+      },
+      "ZoneMapListData": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneMapSummaryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ZoneMapListData",
+        "type": "object"
+      },
+      "ZoneMapStatus": {
+        "description": "Lifecycle status for a parcel management zone clustering run.",
+        "enum": [
+          "queued",
+          "running",
+          "ready",
+          "insufficient_inputs",
+          "failed"
+        ],
+        "title": "ZoneMapStatus",
+        "type": "string"
+      },
+      "ZoneMapSummaryItem": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_zone_count": {
+            "title": "Actual Zone Count",
+            "type": "integer"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "clustering_method": {
+            "$ref": "#/components/schemas/ZoneClusteringMethod"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "despeckle_passes": {
+            "title": "Despeckle Passes",
+            "type": "integer"
+          },
+          "effective_native_resolution_m": {
+            "title": "Effective Native Resolution M",
+            "type": "integer"
+          },
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "index_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Index Codes",
+            "type": "array"
+          },
+          "is_user_edited": {
+            "title": "Is User Edited",
+            "type": "boolean"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "job_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method_version": {
+            "title": "Method Version",
+            "type": "string"
+          },
+          "min_scenes_required": {
+            "title": "Min Scenes Required",
+            "type": "integer"
+          },
+          "min_valid_pixel_fraction": {
+            "title": "Min Valid Pixel Fraction",
+            "type": "number"
+          },
+          "min_zone_pixels": {
+            "title": "Min Zone Pixels",
+            "type": "integer"
+          },
+          "output_resolution_m": {
+            "title": "Output Resolution M",
+            "type": "integer"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "resampling_method": {
+            "title": "Resampling Method",
+            "type": "string"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "source_scene_count": {
+            "title": "Source Scene Count",
+            "type": "integer"
+          },
+          "source_scenes": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSceneRef"
+            },
+            "title": "Source Scenes",
+            "type": "array"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ZoneMapStatus"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
+          "target_zone_count": {
+            "title": "Target Zone Count",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "valid_composite_pixel_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Composite Pixel Fraction"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "parcel_id",
+          "title",
+          "status",
+          "clustering_method",
+          "method_version",
+          "target_zone_count",
+          "actual_zone_count",
+          "index_codes",
+          "start_date",
+          "end_date",
+          "min_scenes_required",
+          "min_valid_pixel_fraction",
+          "despeckle_passes",
+          "min_zone_pixels",
+          "source_scene_count",
+          "effective_native_resolution_m",
+          "output_resolution_m",
+          "resampling_method",
+          "is_user_edited",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ZoneMapSummaryItem",
         "type": "object"
       }
     },
@@ -27100,6 +28051,203 @@
         ]
       }
     },
+    "/api/v1/parcels/{parcel_id}/zone-maps": {
+      "get": {
+        "operationId": "list_parcel_zone_maps_api_v1_parcels__parcel_id__zone_maps_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_ZoneMapListData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List non-archived management zone maps for a parcel newest-first",
+        "tags": [
+          "zones"
+        ]
+      },
+      "post": {
+        "operationId": "create_parcel_zone_map_api_v1_parcels__parcel_id__zone_maps_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateZoneMapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_ZoneMapCreateData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Enqueue asynchronous multi-date Sentinel-2 management zone generation",
+        "tags": [
+          "zones"
+        ]
+      }
+    },
     "/api/v1/providers/status": {
       "get": {
         "operationId": "get_provider_status_api_v1_providers_status_get",
@@ -27929,6 +29077,432 @@
         "summary": "Issue a 60-second single-use WebSocket authentication ticket",
         "tags": [
           "websocket"
+        ]
+      }
+    },
+    "/api/v1/zone-maps/{zone_map_id}": {
+      "delete": {
+        "operationId": "archive_zone_map_api_v1_zone_maps__zone_map_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zone_map_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Zone Map Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveZoneMapResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Soft-archive a management zone map",
+        "tags": [
+          "zones"
+        ]
+      },
+      "get": {
+        "operationId": "get_zone_map_detail_api_v1_zone_maps__zone_map_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zone_map_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Zone Map Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_ZoneMapDetailData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get management zone map with RFC 7946 GeoJSON polygons and provenance",
+        "tags": [
+          "zones"
+        ]
+      },
+      "patch": {
+        "operationId": "update_zone_map_api_v1_zone_maps__zone_map_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zone_map_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Zone Map Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateZoneMapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_ZoneMapDetailData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update management zone map title",
+        "tags": [
+          "zones"
+        ]
+      }
+    },
+    "/api/v1/zone-maps/{zone_map_id}/merge-zones": {
+      "post": {
+        "operationId": "merge_management_zones_api_v1_zone_maps__zone_map_id__merge_zones_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zone_map_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Zone Map Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeZonesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_ZoneMapDetailData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Merge two management zones via PostGIS ST_Union and recompute statistics",
+        "tags": [
+          "zones"
+        ]
+      }
+    },
+    "/api/v1/zone-maps/{zone_map_id}/zones/{zone_id}": {
+      "patch": {
+        "operationId": "update_management_zone_api_v1_zone_maps__zone_map_id__zones__zone_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zone_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Zone Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "zone_map_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Zone Map Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateManagementZoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_ZoneMapDetailData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Relabel, recolor, or annotate a single management zone",
+        "tags": [
+          "zones"
         ]
       }
     }

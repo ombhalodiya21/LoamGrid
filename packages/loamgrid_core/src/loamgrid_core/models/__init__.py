@@ -114,6 +114,12 @@ from loamgrid_core.models.weather import (
     WeatherGranularity,
     WeatherRecord,
 )
+from loamgrid_core.models.zones import (
+    ManagementZone,
+    ZoneClusteringMethod,
+    ZoneMap,
+    ZoneMapStatus,
+)
 
 __all__ = [
     "NAMING_CONVENTION",
@@ -161,6 +167,7 @@ __all__ = [
     "Job",
     "JobStatus",
     "LocationSource",
+    "ManagementZone",
     "MeasurementUnit",
     "MembershipStatus",
     "NotificationPreference",
@@ -202,4 +209,7 @@ __all__ = [
     "WeatherDataKind",
     "WeatherGranularity",
     "WeatherRecord",
+    "ZoneClusteringMethod",
+    "ZoneMap",
+    "ZoneMapStatus",
 ]

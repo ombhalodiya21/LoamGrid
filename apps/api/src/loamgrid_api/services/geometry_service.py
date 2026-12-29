@@ -62,6 +62,23 @@ def decode_wkb_to_geojson(raw: bytes) -> dict[str, Any]:
             ring, offset = _read_wkb_ring(raw, offset, endian)
             rings.append(ring)
         return {"type": "Polygon", "coordinates": rings}
+    if geom_type == 6:
+        (num_polys,) = struct.unpack_from(f"{endian}I", raw, offset)
+        offset += 4
+        polys: list[list[list[list[float]]]] = []
+        for _ in range(num_polys):
+            sub_endian = "<" if raw[offset] == 1 else ">"
+            (sub_raw_type,) = struct.unpack_from(f"{sub_endian}I", raw, offset + 1)
+            sub_has_srid = bool(sub_raw_type & 0x20000000)
+            offset += 9 if sub_has_srid else 5
+            (num_rings,) = struct.unpack_from(f"{sub_endian}I", raw, offset)
+            offset += 4
+            rings = []
+            for _ in range(num_rings):
+                ring, offset = _read_wkb_ring(raw, offset, sub_endian)
+                rings.append(ring)
+            polys.append(rings)
+        return {"type": "MultiPolygon", "coordinates": polys}
     raise ValueError(f"Unsupported WKB geometry type code: {geom_type}")
 
 
@@ -93,6 +110,19 @@ def decode_wkt_to_geojson(wkt_str: str) -> dict[str, Any]:
             "type": "LineString",
             "coordinates": [_parse_wkt_pair(part) for part in inner.split(",") if part.strip()],
         }
+
+    if upper.startswith("MULTIPOLYGON"):
+        inner = cleaned[cleaned.find("(((") + 3 : cleaned.rfind(")))")]
+        polys: list[list[list[list[float]]]] = []
+        for raw_poly in re.split(r"\)\s*\)\s*,\s*\(\s*\(", inner):
+            poly_rings: list[list[list[float]]] = []
+            for raw_ring in re.split(r"\)\s*,\s*\(", raw_poly):
+                ring_clean = raw_ring.strip().lstrip("(").rstrip(")")
+                poly_rings.append(
+                    [_parse_wkt_pair(part) for part in ring_clean.split(",") if part.strip()]
+                )
+            polys.append(poly_rings)
+        return {"type": "MultiPolygon", "coordinates": polys}
 
     if upper.startswith("POLYGON"):
         inner = cleaned[cleaned.find("((") + 2 : cleaned.rfind("))")]

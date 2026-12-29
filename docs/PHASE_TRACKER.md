@@ -174,9 +174,20 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 
 ---
 
-## Release 3: Hardened Public Production (Phases 16–20)
+## Release 3: Agronomic Prescriptions & Production Scale (Phases 16–20)
 
-### Phase 16: Cloud-Target Deployment Wiring ($0 Cloud Topology)
+### Phase 16: Management Zones (Multi-Date Sentinel-2 Clustering, Despeckling, PostGIS Vectorization & MapLibre Zone Editing)
+- **Deliverables:**
+  - [x] `zone_maps` and `management_zones` database models + Alembic migration `0015_management_zones` (`packages/loamgrid_core`, `apps/api`)
+  - [x] Pure-Python zone configuration validation (`packages/loamgrid_core/src/loamgrid_core/zones/validation.py`)
+  - [x] Worker-only pure-NumPy deterministic quantile-seeded k-means clustering, 3x3 morphological despeckling + small-region absorption, and `rasterio.features.shapes` + `pyproj` WGS84 vectorization (`apps/worker/src/loamgrid_worker/raster/zoning.py`)
+  - [x] Durable `zones.generate_map` worker handler enforcing the `>= 3` clear Sentinel-2 scene gate and PostGIS exact parcel clipping + geodesic area (`apps/worker/src/loamgrid_worker/handlers/zone_generation.py`)
+  - [x] BOLA-scoped Management Zone APIs (`POST /parcels/{id}/zone-maps`, `GET /zone-maps/{id}` GeoJSON + `ProvenanceEnvelope`, `PATCH` relabel/recolor, PostGIS `ST_Union` 2-zone merge, `DELETE` archive, `GET /api/v1/methodology` sync, OpenAPI -> TS contracts)
+  - [x] Interactive MapLibre Management Zones layer (`management-zones-slot`), `ZoneOverlayControls`, `ParcelZonesTab`, `GenerateZoneMapDialog`, and `ZoneListEditor`
+- **Exit Gate:**
+  - [x] Deterministic `pytest` (pure-NumPy math, worker `>= 3` gate, PostGIS `ST_IsValid` clipping & `ST_Union` merge, BOLA RBAC), Alembic `0015` live round-trip, Vitest, `./scripts/check.ps1`, `preflight_release1.py --mode repo-audit`, and 4-viewport Playwright smoke tests all pass cleanly.
+
+### Cloud-Target Deployment Wiring ($0 Cloud Topology)
 - **Deliverables:**
   - [ ] Render 512 MB API service manifest, Cloudflare Pages / Vercel Next.js config, Neon Postgres/PostGIS wiring, GitHub Actions geospatial worker workflow, R2/Neon Object Storage CORS & lifecycle rules
 - **Exit Gate:**

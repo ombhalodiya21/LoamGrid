@@ -667,6 +667,7 @@ describe("Soil Intelligence UI panels", () => {
       "basemap",
       "spectral-overlay-slot",
       "parcel-fills",
+      "management-zones-slot",
       "parcel-outlines",
       "farm-features",
       "soil-sample-pins",

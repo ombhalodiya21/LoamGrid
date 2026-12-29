@@ -28,6 +28,7 @@ import {
   type SeasonSummary,
   type SoilSampleItem,
   type SpectralIndexCode,
+  type ZoneMapDetailResponse,
 } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useFarms } from "@/lib/workspace/farm-context";
@@ -40,6 +41,7 @@ import { FarmLivingMapDynamic } from "@/components/map/FarmLivingMapDynamic";
 import { MapErrorBoundary } from "@/components/map/MapErrorBoundary";
 import type { DrawnGeoJsonGeometry, MapDrawMode } from "@/components/map/FarmLivingMap";
 import { SpectralOverlayControls } from "@/components/satellite/SpectralOverlayControls";
+import { ZoneOverlayControls } from "@/components/zones/ZoneOverlayControls";
 import { ParcelSidebar } from "./ParcelSidebar";
 import { ParcelInspectorDrawer } from "./ParcelInspectorDrawer";
 import { FarmProviderStatusStrip } from "./FarmProviderStatusStrip";
@@ -319,6 +321,12 @@ function LivingMapWorkspaceInner({
     React.useState<SpectralIndexCode>("ndvi");
   const [spectralOverlayVisible, setSpectralOverlayVisible] = React.useState(true);
   const [spectralOpacity, setSpectralOpacity] = React.useState(0.85);
+  const [selectedZoneMapId, setSelectedZoneMapId] = React.useState<string | null>(null);
+  const [activeZoneDetail, setActiveZoneDetail] =
+    React.useState<ZoneMapDetailResponse | null>(null);
+  const [zoneOverlayVisible, setZoneOverlayVisible] = React.useState(false);
+  const [zoneOpacity, setZoneOpacity] = React.useState(0.58);
+  const [highlightedZoneId, setHighlightedZoneId] = React.useState<string | null>(null);
   const [focusRequestKey, setFocusRequestKey] = React.useState(0);
 
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(defaultSidebarCollapsed);
@@ -682,9 +690,31 @@ function LivingMapWorkspaceInner({
   const handleSelectParcel = React.useCallback((parcelId: string) => {
     setSelectedFeatureId(null);
     setSelectedParcelId(parcelId);
+    setSelectedZoneMapId(null);
+    setActiveZoneDetail(null);
+    setZoneOverlayVisible(false);
+    setHighlightedZoneId(null);
     setFocusRequestKey((k) => k + 1);
     setMobileSnap((prev) => (prev === "collapsed" ? "half" : prev));
   }, []);
+
+  const handleToggleZoneOverlayVisible = React.useCallback((visible: boolean) => {
+    setZoneOverlayVisible(visible);
+    if (visible) {
+      setSpectralOverlayVisible(false);
+    }
+  }, []);
+
+  const handleActiveZoneDetailLoaded = React.useCallback(
+    (detail: ZoneMapDetailResponse | null) => {
+      setActiveZoneDetail(detail);
+      if (!detail || detail.data.zone_map.status !== "ready") {
+        setZoneOverlayVisible(false);
+        setHighlightedZoneId(null);
+      }
+    },
+    [],
+  );
 
   const handleSelectFeature = React.useCallback((featureId: string) => {
     setSelectedFeatureId(featureId);
@@ -1002,7 +1032,11 @@ function LivingMapWorkspaceInner({
                       activeIndex={activeSpectralIndex}
                       onChangeIndex={setActiveSpectralIndex}
                       visible={spectralOverlayVisible}
-                      onToggleVisible={() => setSpectralOverlayVisible((v) => !v)}
+                      onToggleVisible={() => {
+                        const next = !spectralOverlayVisible;
+                        setSpectralOverlayVisible(next);
+                        if (next) setZoneOverlayVisible(false);
+                      }}
                       opacity={spectralOpacity}
                       onChangeOpacity={setSpectralOpacity}
                       selectedDateLabel={
@@ -1018,6 +1052,43 @@ function LivingMapWorkspaceInner({
                     />
                   ) : null
                 }
+                managementZonesOverlay={
+                  selectedParcel &&
+                  activeZoneDetail &&
+                  activeZoneDetail.data.zone_map.parcel_id === selectedParcel.id &&
+                  activeZoneDetail.data.zone_map.status === "ready"
+                    ? {
+                        visible: zoneOverlayVisible,
+                        opacity: zoneOpacity,
+                        featureCollection: activeZoneDetail.data.feature_collection,
+                        highlightedZoneId,
+                      }
+                    : null
+                }
+                zoneControls={
+                  selectedParcel &&
+                  activeZoneDetail &&
+                  activeZoneDetail.data.zone_map.parcel_id === selectedParcel.id &&
+                  activeZoneDetail.data.zone_map.status === "ready" &&
+                  zoneOverlayVisible &&
+                  drawMode === "idle" ? (
+                    <ZoneOverlayControls
+                      zoneMap={activeZoneDetail.data.zone_map}
+                      zones={activeZoneDetail.data.zones}
+                      visible={zoneOverlayVisible}
+                      onToggleVisible={() =>
+                        handleToggleZoneOverlayVisible(!zoneOverlayVisible)
+                      }
+                      opacity={zoneOpacity}
+                      onChangeOpacity={setZoneOpacity}
+                      highlightedZoneId={highlightedZoneId}
+                      onHoverZone={setHighlightedZoneId}
+                      onSelectZone={(zid) =>
+                        setHighlightedZoneId((prev) => (prev === zid ? null : zid))
+                      }
+                    />
+                  ) : null
+                }
                 selectedParcelId={selectedParcelId}
                 selectedFeatureId={selectedFeatureId}
                 drawMode={drawMode}
@@ -1027,6 +1098,10 @@ function LivingMapWorkspaceInner({
                 inspectorOpen={Boolean(selectedParcel)}
                 onSelectParcel={handleSelectParcel}
                 onSelectFeature={handleSelectFeature}
+                onSelectZone={(zid) =>
+                  setHighlightedZoneId((prev) => (prev === zid ? null : zid))
+                }
+                onHoverZone={setHighlightedZoneId}
                 onStartDrawParcel={handleStartDrawParcel}
                 onStartAddFeature={handleStartAddFeature}
                 onOpenImport={() => setImportDialogOpen(true)}
@@ -1091,6 +1166,17 @@ function LivingMapWorkspaceInner({
                   onSelectSatelliteScene={setSelectedSceneId}
                   onChangeSpectralIndex={setActiveSpectralIndex}
                   onSatelliteScenesLoaded={handleSatelliteScenesLoaded}
+                  selectedZoneMapId={selectedZoneMapId}
+                  onSelectZoneMap={setSelectedZoneMapId}
+                  zoneOverlayVisible={zoneOverlayVisible}
+                  onToggleZoneOverlayVisible={handleToggleZoneOverlayVisible}
+                  highlightedZoneId={highlightedZoneId}
+                  onHoverZone={setHighlightedZoneId}
+                  onSelectZone={(zid) => {
+                    handleToggleZoneOverlayVisible(true);
+                    setHighlightedZoneId((prev) => (prev === zid ? null : zid));
+                  }}
+                  onActiveZoneDetailLoaded={handleActiveZoneDetailLoaded}
                   onClose={() => setSelectedParcelId(null)}
                   onStartEditBoundary={(pid) => {
                     setEditingParcelId(pid);
@@ -1194,6 +1280,17 @@ function LivingMapWorkspaceInner({
                     onSelectSatelliteScene={setSelectedSceneId}
                     onChangeSpectralIndex={setActiveSpectralIndex}
                     onSatelliteScenesLoaded={handleSatelliteScenesLoaded}
+                    selectedZoneMapId={selectedZoneMapId}
+                    onSelectZoneMap={setSelectedZoneMapId}
+                    zoneOverlayVisible={zoneOverlayVisible}
+                    onToggleZoneOverlayVisible={handleToggleZoneOverlayVisible}
+                    highlightedZoneId={highlightedZoneId}
+                    onHoverZone={setHighlightedZoneId}
+                    onSelectZone={(zid) => {
+                      handleToggleZoneOverlayVisible(true);
+                      setHighlightedZoneId((prev) => (prev === zid ? null : zid));
+                    }}
+                    onActiveZoneDetailLoaded={handleActiveZoneDetailLoaded}
                     showDeepLinkMapButton={showDeepLinkMapButton}
                   />
                 ) : (

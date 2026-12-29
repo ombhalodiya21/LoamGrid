@@ -23,6 +23,7 @@ import type {
   SatelliteSceneDetailResponse,
   SeasonSummary,
   SpectralIndexCode,
+  ZoneMapDetailResponse,
 } from "@/lib/api/client";
 import type { ProvenanceEnvelope } from "@/lib/api/provenance";
 import {
@@ -47,6 +48,7 @@ import { ParcelSensorsTab } from "@/components/telemetry/ParcelSensorsTab";
 import { ParcelScoutingTab } from "@/components/scouting/ParcelScoutingTab";
 import { ParcelOperationsTab } from "@/components/operations/ParcelOperationsTab";
 import { ParcelAdvisoriesTab } from "@/components/advisories/ParcelAdvisoriesTab";
+import { ParcelZonesTab } from "@/components/zones/ParcelZonesTab";
 
 export interface ParcelInspectorDrawerProps {
   parcel: ParcelSummary;
@@ -73,6 +75,14 @@ export interface ParcelInspectorDrawerProps {
   onSelectSatelliteScene?: (sceneId: string) => void;
   onChangeSpectralIndex?: (indexCode: SpectralIndexCode) => void;
   onSatelliteScenesLoaded?: (items: import("@/lib/api/client").SatelliteSceneItem[]) => void;
+  selectedZoneMapId?: string | null;
+  onSelectZoneMap?: (zoneMapId: string | null) => void;
+  zoneOverlayVisible?: boolean;
+  onToggleZoneOverlayVisible?: (visible: boolean) => void;
+  highlightedZoneId?: string | null;
+  onHoverZone?: (zoneId: string | null) => void;
+  onSelectZone?: (zoneId: string) => void;
+  onActiveZoneDetailLoaded?: (detail: ZoneMapDetailResponse | null) => void;
   showDeepLinkMapButton?: boolean;
 }
 
@@ -191,6 +201,14 @@ export function ParcelInspectorDrawer({
   onSelectSatelliteScene,
   onChangeSpectralIndex,
   onSatelliteScenesLoaded,
+  selectedZoneMapId,
+  onSelectZoneMap,
+  zoneOverlayVisible = false,
+  onToggleZoneOverlayVisible,
+  highlightedZoneId = null,
+  onHoverZone,
+  onSelectZone,
+  onActiveZoneDetailLoaded,
   showDeepLinkMapButton = true,
 }: ParcelInspectorDrawerProps) {
   const tp = useTranslations("parcels");
@@ -291,6 +309,9 @@ export function ParcelInspectorDrawer({
             </TabsTrigger>
             <TabsTrigger value="satellite" className="shrink-0 px-2 text-[11px]">
               {tp("tabSatellite")}
+            </TabsTrigger>
+            <TabsTrigger value="zones" className="shrink-0 px-2 text-[11px]">
+              {tp("tabZones")}
             </TabsTrigger>
             <TabsTrigger value="weather" className="shrink-0 px-2 text-[11px]">
               {tp("tabWeather")}
@@ -490,6 +511,24 @@ export function ParcelInspectorDrawer({
               onChangeIndex={handleChangeIndex}
               selectedSceneDetail={selectedSceneDetail}
               onScenesLoaded={onSatelliteScenesLoaded}
+            />
+          </TabsContent>
+
+          {/* MANAGEMENT ZONES TAB */}
+          <TabsContent value="zones" className="space-y-3">
+            <ParcelZonesTab
+              parcel={parcel}
+              preferredUnits={preferredUnits}
+              canWriteOperations={resolvedCanWriteOperations}
+              selectedZoneMapId={selectedZoneMapId}
+              onSelectZoneMap={onSelectZoneMap}
+              zoneOverlayVisible={zoneOverlayVisible}
+              onToggleZoneOverlayVisible={onToggleZoneOverlayVisible}
+              highlightedZoneId={highlightedZoneId}
+              onHoverZone={onHoverZone}
+              onSelectZone={onSelectZone}
+              onActiveZoneDetailLoaded={onActiveZoneDetailLoaded}
+              onJumpToSatellite={() => setActiveTab("satellite")}
             />
           </TabsContent>
 

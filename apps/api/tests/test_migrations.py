@@ -23,12 +23,13 @@ def _alembic_config() -> Config:
     return cfg
 
 
-def test_migrations_0001_to_0014_offline_upgrade_and_downgrade_sql() -> None:
+def test_migrations_0001_to_0015_offline_upgrade_and_downgrade_sql() -> None:
     cfg = _alembic_config()
     script = ScriptDirectory.from_config(cfg)
     revisions = list(script.walk_revisions("base", "head"))
     revision_ids = [rev.revision for rev in revisions]
     assert revision_ids == [
+        "0015_management_zones",
         "0014_calibrations_experiments",
         "0013_advisories_tasks_digests",
         "0012_operations_inventory_econ",
@@ -89,6 +90,8 @@ def test_migrations_0001_to_0014_offline_upgrade_and_downgrade_sql() -> None:
         "digest_deliveries",
         "parcel_calibrations",
         "research_experiments",
+        "zone_maps",
+        "management_zones",
     ):
         assert f"CREATE TABLE {expected_table}" in upgrade_sql
 
@@ -162,6 +165,11 @@ def test_migrations_0001_to_0014_offline_upgrade_and_downgrade_sql() -> None:
     assert "uq_parcel_calibrations_active_season" in upgrade_sql
     assert "uq_parcel_calibrations_active_parcel" in upgrade_sql
     assert "ix_research_experiments_farm_created_archived" in upgrade_sql
+    assert "CREATE TYPE zone_map_status" in upgrade_sql
+    assert "CREATE TYPE zone_clustering_method" in upgrade_sql
+    assert "uq_management_zones_map_rank" in upgrade_sql
+    assert "ix_zone_maps_parcel_created_archived" in upgrade_sql
+    assert "ix_zone_maps_farm_status_archived" in upgrade_sql
 
     downgrade_0005_buf = io.StringIO()
     with contextlib.redirect_stdout(downgrade_0005_buf):
@@ -327,8 +335,22 @@ def test_migrations_0001_to_0014_offline_upgrade_and_downgrade_sql() -> None:
         assert f"DROP TABLE {expected_table}" in downgrade_0014_sql
     assert "DROP TYPE calibration_source" in downgrade_0014_sql
 
+    downgrade_0015_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_0015_buf):
+        command.downgrade(
+            _alembic_config(),
+            "0015_management_zones:0014_calibrations_experiments",
+            sql=True,
+        )
+    downgrade_0015_sql = downgrade_0015_buf.getvalue()
 
-def test_migration_0014_live_round_trip_when_integration_enabled() -> None:
+    for expected_table in ("management_zones", "zone_maps"):
+        assert f"DROP TABLE {expected_table}" in downgrade_0015_sql
+    assert "DROP TYPE zone_clustering_method" in downgrade_0015_sql
+    assert "DROP TYPE zone_map_status" in downgrade_0015_sql
+
+
+def test_migration_0015_live_round_trip_when_integration_enabled() -> None:
     if os.environ.get("LOAMGRID_RUN_INTEGRATION") != "1":
         pytest.skip("Set LOAMGRID_RUN_INTEGRATION=1 with live PostGIS to run live Alembic round-trip.")
 
@@ -343,19 +365,19 @@ def test_migration_0014_live_round_trip_when_integration_enabled() -> None:
     engine = create_db_engine(db_url)
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0014_calibrations_experiments"
+        assert rev == "0015_management_zones"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
 
-    command.downgrade(cfg, "0013_advisories_tasks_digests")
+    command.downgrade(cfg, "0014_calibrations_experiments")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0013_advisories_tasks_digests"
+        assert rev == "0014_calibrations_experiments"
 
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0014_calibrations_experiments"
+        assert rev == "0015_management_zones"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
     engine.dispose()
