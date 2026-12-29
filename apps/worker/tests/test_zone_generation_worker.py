@@ -461,6 +461,101 @@ def test_worker_gates_under_three_ready_scenes_to_insufficient_inputs(
         assert job.result["status"] == "insufficient_inputs"
 
 
+def test_worker_flat_variance_marks_insufficient_inputs_without_retry(
+    zone_worker_db: tuple[sessionmaker[Session], Settings],
+) -> None:
+    session_factory, settings = zone_worker_db
+    storage = InMemoryStorage()
+    farm_id, parcel_id, zone_map_id = _seed_parcel_with_scenes(
+        session_factory,
+        storage,
+        ready_count=3,
+        cloudy_count=0,
+        index_codes=["ndvi"],
+    )
+
+    # Overwrite all 3 NDVI COGs with perfectly uniform flat values (zero variance)
+    flat_arr = np.full((18, 18), np.float32(0.45), dtype=np.float32)
+    flat_bytes = _make_cog_bytes(flat_arr)
+    for key in list(storage.objects.keys()):
+        storage.put_bytes(key, flat_bytes, content_type="image/tiff")
+
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(
+            settings=settings, storage_adapter=storage, session_factory=session_factory
+        ),
+    )
+    processed = runner.drain(max_jobs=5)
+    assert processed == 1
+
+    with session_factory() as db:
+        zm = db.get(ZoneMap, zone_map_id)
+        assert zm is not None
+        assert zm.status == ZoneMapStatus.INSUFFICIENT_INPUTS
+        assert zm.actual_zone_count == 0
+        assert zm.status_reason == (
+            "Insufficient spectral variance across parcel to separate distinct management zones"
+        )
+        job = db.get(Job, zm.job_id)
+        assert job is not None
+        assert job.status == JobStatus.SUCCEEDED
+        assert job.attempts == 1
+
+
+def test_worker_mid_run_archive_race_exits_cleanly_with_zero_zones(
+    zone_worker_db: tuple[sessionmaker[Session], Settings],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session_factory, settings = zone_worker_db
+    storage = InMemoryStorage()
+    _farm_id, _parcel_id, zone_map_id = _seed_parcel_with_scenes(
+        session_factory,
+        storage,
+        ready_count=3,
+        cloudy_count=0,
+        index_codes=["ndvi"],
+    )
+
+    from loamgrid_worker.handlers import zone_generation as zg_mod
+
+    original_cluster = zg_mod.cluster_and_vectorize_zones
+
+    def _archive_mid_run(*args: object, **kwargs: object) -> object:
+        res = original_cluster(*args, **kwargs)  # type: ignore[arg-type]
+        with session_factory() as db:
+            zm = db.get(ZoneMap, zone_map_id)
+            assert zm is not None
+            zm.archived_at = datetime.now(UTC)
+            db.commit()
+        return res
+
+    monkeypatch.setattr(zg_mod, "cluster_and_vectorize_zones", _archive_mid_run)
+
+    runner = JobRunner(
+        session_factory=session_factory,
+        context=WorkerContext(
+            settings=settings, storage_adapter=storage, session_factory=session_factory
+        ),
+    )
+    processed = runner.drain(max_jobs=5)
+    assert processed == 1
+
+    with session_factory() as db:
+        zm = db.get(ZoneMap, zone_map_id)
+        assert zm is not None
+        assert zm.archived_at is not None
+        assert zm.status != ZoneMapStatus.READY
+        zones = list(
+            db.execute(
+                select(ManagementZone).where(ManagementZone.zone_map_id == zone_map_id)
+            )
+            .scalars()
+            .all()
+        )
+        assert zones == []
+
+
 def test_live_postgis_zone_clipping_and_st_union_when_integration_enabled() -> None:
     if os.environ.get("LOAMGRID_RUN_INTEGRATION") != "1":
         pytest.skip("Set LOAMGRID_RUN_INTEGRATION=1 with live PostGIS to run PostGIS zone clipping.")

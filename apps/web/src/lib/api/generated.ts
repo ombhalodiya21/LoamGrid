@@ -4679,9 +4679,9 @@ export interface components {
             /** Mean */
             mean: number;
             /** P10 */
-            p10: number;
+            p10?: number | null;
             /** P90 */
-            p90: number;
+            p90?: number | null;
             /** Std */
             std: number;
         };
@@ -7653,12 +7653,16 @@ export interface components {
             color_hex: string;
             /** Id */
             id: string;
+            /** Is User Edited */
+            is_user_edited: boolean;
             /** Label */
             label: string;
             /** Primary Index Mean */
             primary_index_mean?: number | null;
             /** Zone Code */
             zone_code: string;
+            /** Zone Id */
+            zone_id: string;
             /** Zone Map Id */
             zone_map_id: string;
             /** Zone Rank */

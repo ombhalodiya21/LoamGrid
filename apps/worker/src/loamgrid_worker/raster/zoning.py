@@ -23,6 +23,11 @@ from rasterio.warp import reproject
 
 from loamgrid_core.zones.validation import canonical_index_codes
 
+MAX_ZONING_PIXELS = 1_500_000
+INSUFFICIENT_VARIANCE_MSG = (
+    "Insufficient spectral variance across parcel to separate distinct management zones"
+)
+
 
 class InsufficientVarianceError(RuntimeError):
     """Raised when parcel pixels lack variance or count for k-means clustering."""
@@ -88,10 +93,9 @@ def _read_cog_aligned(
         if src.crs is None:
             raise ValueError("Input COG is missing CRS metadata.")
         raw = np.asarray(src.read(1), dtype=np.float32)
+        invalid_mask = ~np.isfinite(raw) | (raw == np.float32(-9999.0))
         if src.nodata is not None:
-            raw = np.where(raw == np.float32(src.nodata), np.float32(np.nan), raw)
-        raw = np.where(raw == np.float32(-9999.0), np.float32(np.nan), raw)
-        raw = np.where(np.isfinite(raw), raw, np.float32(np.nan))
+            invalid_mask |= raw == np.float32(src.nodata)
 
         if (
             src.crs == ref_crs
@@ -99,27 +103,86 @@ def _read_cog_aligned(
             and src.width == ref_width
             and src.height == ref_height
         ):
+            raw[invalid_mask] = np.float32(np.nan)
             return raw
 
+        raw_nodata = raw.copy()
+        raw_nodata[invalid_mask] = np.float32(-9999.0)
         dst = np.full((ref_height, ref_width), np.float32(np.nan), dtype=np.float32)
         reproject(
-            source=raw,
+            source=raw_nodata,
             destination=dst,
             src_transform=src.transform,
             src_crs=src.crs,
-            src_nodata=np.nan,
+            src_nodata=-9999.0,
             dst_transform=ref_transform,
             dst_crs=ref_crs,
             dst_nodata=np.nan,
             resampling=Resampling.bilinear,
         )
-        return np.where(np.isfinite(dst), dst, np.float32(np.nan)).astype(
-            np.float32, copy=False
-        )
+        del raw, raw_nodata, invalid_mask
+        dst[(~np.isfinite(dst)) | (dst == np.float32(-9999.0))] = np.float32(np.nan)
+        return dst
     finally:
         src.close()
         if mem is not None:
             mem.close()
+
+
+def _select_reference_grid(
+    scenes: Sequence[SceneCogInput],
+    normalized_codes: Sequence[str],
+) -> tuple[CRS, Affine, int, int]:
+    """Select the highest-resolution (tie-breaking newest) scene COG as reference UTM grid."""
+    primary_code = normalized_codes[0]
+    best_key: tuple[float, int, float] | None = None
+    best_grid: tuple[CRS, Affine, int, int] | None = None
+
+    for scene in scenes:
+        for code in normalized_codes:
+            src_item = scene.cogs_by_index.get(code)
+            if src_item is None:
+                continue
+            mem, src = _open_cog_source(src_item)
+            try:
+                if src.crs is None:
+                    raise ValueError(f"Scene {scene.stac_item_id} COG ({code}) is missing CRS.")
+                px_area = abs(float(src.transform.a) * float(src.transform.e))
+                # Prefer finest pixel resolution, then primary index, then newest acquisition
+                candidate_key = (
+                    round(px_area, 6),
+                    0 if code == primary_code else 1,
+                    -scene.acquired_at.timestamp(),
+                )
+                if best_key is None or candidate_key < best_key:
+                    best_key = candidate_key
+                    best_grid = (src.crs, src.transform, int(src.width), int(src.height))
+            finally:
+                src.close()
+                if mem is not None:
+                    mem.close()
+
+    if best_grid is None:
+        raise ValueError("No valid COG inputs found to determine reference grid.")
+
+    ref_crs, ref_transform, ref_width, ref_height = best_grid
+    total_pixels = ref_width * ref_height
+    if total_pixels > MAX_ZONING_PIXELS:
+        scale = math.sqrt(total_pixels / MAX_ZONING_PIXELS)
+        new_w = max(1, int(math.floor(ref_width / scale)))
+        new_h = max(1, int(math.floor(ref_height / scale)))
+        ref_transform = Affine(
+            ref_transform.a * (ref_width / new_w),
+            ref_transform.b,
+            ref_transform.c,
+            ref_transform.d,
+            ref_transform.e * (ref_height / new_h),
+            ref_transform.f,
+        )
+        ref_width = new_w
+        ref_height = new_h
+
+    return ref_crs, ref_transform, ref_width, ref_height
 
 
 def build_temporal_composite(
@@ -134,35 +197,19 @@ def build_temporal_composite(
         raise ValueError("At least one scene is required to build a temporal composite.")
 
     primary_code = normalized_codes[0]
-    first_source = scenes[0].cogs_by_index.get(primary_code)
-    if first_source is None:
-        raise ValueError(f"Reference scene is missing COG for index {primary_code!r}.")
 
-    gdal_env: dict[str, Any] = {
-        "GDAL_CACHEMAX": 64,
-    }
-
-    with rasterio.Env(**gdal_env):
-        mem0, src0 = _open_cog_source(first_source)
-        try:
-            if src0.crs is None:
-                raise ValueError("Reference COG does not define a CRS.")
-            ref_crs = src0.crs
-            ref_transform = src0.transform
-            ref_width = int(src0.width)
-            ref_height = int(src0.height)
-        finally:
-            src0.close()
-            if mem0 is not None:
-                mem0.close()
-
+    with rasterio.Env(GDAL_CACHEMAX=64):
+        ref_crs, ref_transform, ref_width, ref_height = _select_reference_grid(
+            scenes, normalized_codes
+        )
         output_resolution_m = max(1, int(round(abs(float(ref_transform.a)))))
         min_obs = max(2, math.ceil(len(scenes) * 0.5))
 
-        stacks_by_code: dict[str, npt.NDArray[np.float32]] = {}
         parcel_footprint = np.zeros((ref_height, ref_width), dtype=bool)
         combined_valid = np.ones((ref_height, ref_width), dtype=bool)
+        index_grids: dict[str, npt.NDArray[np.float32]] = {}
 
+        # Process one spectral index at a time in float32 to bound peak worker RAM
         for code in normalized_codes:
             layers: list[npt.NDArray[np.float32]] = []
             for scene in scenes:
@@ -171,21 +218,35 @@ def build_temporal_composite(
                     raise ValueError(
                         f"Scene {scene.stac_item_id} is missing COG for index {code!r}."
                     )
-                arr = _read_cog_aligned(
-                    src_item,
-                    ref_crs=ref_crs,
-                    ref_transform=ref_transform,
-                    ref_width=ref_width,
-                    ref_height=ref_height,
+                layers.append(
+                    _read_cog_aligned(
+                        src_item,
+                        ref_crs=ref_crs,
+                        ref_transform=ref_transform,
+                        ref_width=ref_width,
+                        ref_height=ref_height,
+                    )
                 )
-                layers.append(arr)
 
             stack = np.stack(layers, axis=0).astype(np.float32, copy=False)
             del layers
+
             obs_count = np.sum(np.isfinite(stack), axis=0)
             parcel_footprint |= obs_count >= 1
-            combined_valid &= obs_count >= min_obs
-            stacks_by_code[code] = stack
+            valid_for_code = obs_count >= min_obs
+            combined_valid &= valid_for_code
+
+            med_grid = np.full((ref_height, ref_width), np.float32(np.nan), dtype=np.float32)
+            if np.any(valid_for_code):
+                med_grid[valid_for_code] = np.nanmedian(
+                    stack[:, valid_for_code], axis=0
+                ).astype(np.float32, copy=False)
+            del stack, obs_count, valid_for_code
+            index_grids[code] = med_grid
+
+    if len(normalized_codes) > 1:
+        for grid in index_grids.values():
+            grid[~combined_valid] = np.float32(np.nan)
 
     footprint_pixels = int(np.count_nonzero(parcel_footprint))
     valid_pixels = int(np.count_nonzero(combined_valid))
@@ -197,21 +258,11 @@ def build_temporal_composite(
             f"at least {target_zone_count * 4} pixels are required for {target_zone_count} zones."
         )
 
-    index_grids: dict[str, npt.NDArray[np.float32]] = {}
     standardized_cols: list[npt.NDArray[np.float32]] = []
     col_stds: list[float] = []
 
     for code in normalized_codes:
-        stack = stacks_by_code.pop(code)
-        valid_obs = stack[:, combined_valid]
-        del stack
-        med_vals = np.nanmedian(valid_obs, axis=0).astype(np.float32, copy=False)
-        del valid_obs
-
-        grid = np.full((ref_height, ref_width), np.float32(np.nan), dtype=np.float32)
-        grid[combined_valid] = med_vals
-        index_grids[code] = grid
-
+        med_vals = index_grids[code][combined_valid].astype(np.float32, copy=False)
         col_mean = float(np.mean(med_vals))
         col_std = float(np.std(med_vals))
         col_stds.append(col_std)
@@ -221,10 +272,7 @@ def build_temporal_composite(
             standardized_cols.append(np.zeros_like(med_vals, dtype=np.float32))
 
     if all(s < 1e-4 for s in col_stds):
-        raise InsufficientVarianceError(
-            "Parcel composite spectral values are spatially uniform (std < 1e-4); "
-            "cannot partition into distinct management zones."
-        )
+        raise InsufficientVarianceError(INSUFFICIENT_VARIANCE_MSG)
 
     feature_matrix = np.column_stack(standardized_cols).astype(np.float32, copy=False)
     raw_primary = index_grids[primary_code][combined_valid].astype(np.float32, copy=False)
@@ -260,9 +308,7 @@ def run_deterministic_kmeans(
             f"Insufficient valid pixels ({n_samples}) for k={k} clusters."
         )
     if bool(np.all(np.std(features, axis=0) < 1e-4)):
-        raise InsufficientVarianceError(
-            "Feature matrix lacks spatial variance (std < 1e-4 across all indices)."
-        )
+        raise InsufficientVarianceError(INSUFFICIENT_VARIANCE_MSG)
 
     # Deterministic quantile seeding along primary index
     quantiles = np.linspace(0.5 / k, 1.0 - 0.5 / k, k)
@@ -335,21 +381,18 @@ def despeckle_zone_grid(
     # Pass 1: Iterative 3x3 strict-majority neighbor filter (count >= 5 of 8 neighbors)
     for _ in range(max(0, int(despeckle_passes))):
         padded = np.pad(grid, pad_width=1, mode="constant", constant_values=0)
-        neighbors = np.stack(
-            [
-                padded[dy : dy + height, dx : dx + width]
-                for dy in (0, 1, 2)
-                for dx in (0, 1, 2)
-                if not (dy == 1 and dx == 1)
-            ],
-            axis=0,
-        )
-        counts = np.stack(
-            [np.sum(neighbors == lbl, axis=0) for lbl in range(1, max_label + 1)],
-            axis=0,
-        )
+        counts = np.zeros((max_label, height, width), dtype=np.uint8)
+        for dy in (0, 1, 2):
+            for dx in (0, 1, 2):
+                if dy == 1 and dx == 1:
+                    continue
+                sl = padded[dy : dy + height, dx : dx + width]
+                for lbl in range(1, max_label + 1):
+                    counts[lbl - 1] += sl == lbl
+        del padded
         best_idx = np.argmax(counts, axis=0)
-        best_count = np.take_along_axis(counts, best_idx[None, :, :], axis=0)[0]
+        best_count = np.max(counts, axis=0)
+        del counts
         majority_label = best_idx + 1
 
         replace_mask = valid_mask & (grid != majority_label) & (best_count >= 5)
@@ -525,4 +568,6 @@ def cluster_and_vectorize_zones(
         transform=composite.transform,
         crs=composite.crs,
     )
+    if len(vectorized) < 2:
+        raise InsufficientVarianceError(INSUFFICIENT_VARIANCE_MSG)
     return composite, vectorized

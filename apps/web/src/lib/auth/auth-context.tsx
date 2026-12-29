@@ -95,6 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const mountedRef = React.useRef(true);
   const explicitlyLoggedOutRef = React.useRef(false);
   const activeUserIdRef = React.useRef<string | null>(null);
+  const statusRef = React.useRef<AuthStatus>("loading");
 
   React.useEffect(() => {
     mountedRef.current = true;
@@ -114,6 +115,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSessionHintCookie(true);
     writeOfflineUserHint(payload.user);
     if (mountedRef.current) {
+      statusRef.current = "authenticated";
       setAccessToken(payload.access_token);
       setUser(payload.user);
       setStatus("authenticated");
@@ -130,6 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSessionHintCookie(false);
     writeOfflineUserHint(null);
     if (mountedRef.current) {
+      statusRef.current = "unauthenticated";
       setAccessToken(null);
       setUser(null);
       setStatus("unauthenticated");
@@ -152,6 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         activeUserIdRef.current = offlineUser.id;
         setInMemoryAccessToken(null);
         if (mountedRef.current) {
+          statusRef.current = "authenticated";
           setAccessToken(null);
           setUser(offlineUser);
           setStatus("authenticated");
@@ -199,7 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (explicitlyLoggedOutRef.current) {
       return;
     }
-    if (accessToken && user) {
+    if (user && (accessToken || statusRef.current === "authenticated")) {
       return;
     }
 

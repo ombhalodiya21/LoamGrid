@@ -86,7 +86,7 @@ function EditZoneDialog({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-(--lg-z-popover) bg-[rgba(20,28,22,0.24)]" />
-        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-[55] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-6 text-(--lg-ink-primary) shadow-(--lg-overlay-shadow) outline-none">
+        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-[55] max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-6 text-(--lg-ink-primary) shadow-(--lg-overlay-shadow) outline-none">
           <div className="flex items-start justify-between gap-3">
             <div>
               <DialogPrimitive.Title className="font-display text-base font-semibold">
@@ -243,7 +243,7 @@ function MergeZonesDialog({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-(--lg-z-popover) bg-[rgba(20,28,22,0.24)]" />
-        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-[55] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-6 text-(--lg-ink-primary) shadow-(--lg-overlay-shadow) outline-none">
+        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-[55] max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-6 text-(--lg-ink-primary) shadow-(--lg-overlay-shadow) outline-none">
           <div className="flex items-start justify-between gap-3">
             <div>
               <DialogPrimitive.Title className="font-display text-base font-semibold">
@@ -303,7 +303,7 @@ function MergeZonesDialog({
             {sameZone ? (
               <InlineAlert variant="error">{te("sameZoneError")}</InlineAlert>
             ) : sourceZone && targetZone ? (
-              <div className="tabular-data rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) px-3 py-2 text-xs font-medium text-(--lg-ink-primary)">
+              <div className="tabular-data max-w-full min-w-0 overflow-x-auto rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) px-3 py-2 text-xs font-medium text-(--lg-ink-primary)">
                 {te("previewCombinedLabel", {
                   area: formatArea(sourceZone.area_ha + targetZone.area_ha, preferredUnits),
                   pct: (sourceZone.area_pct + targetZone.area_pct).toFixed(1),
@@ -410,7 +410,7 @@ export function ZoneListEditor({
         ) : null}
       </div>
 
-      <div className="divide-y divide-(--lg-border) rounded-[12px] border border-(--lg-border) bg-(--lg-surface)">
+      <div className="max-w-full min-w-0 overflow-x-auto divide-y divide-(--lg-border) rounded-[12px] border border-(--lg-border) bg-(--lg-surface)">
         {zones.map((zone) => {
           const highlighted = highlightedZoneId === zone.id;
           return (

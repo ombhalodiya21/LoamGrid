@@ -154,17 +154,27 @@ def handle_zones_generate_map(
 
     with ctx.session_factory() as session:
         zone_map = session.get(ZoneMap, zone_map_id)
-        if zone_map is None or zone_map.archived_at is not None:
+        if zone_map is None:
             raise PermanentJobError(
-                error_code="resource_archived",
-                message=f"ZoneMap {zone_map_id} is archived or no longer exists.",
+                error_code="zone_map_not_found",
+                message=f"ZoneMap {zone_map_id} no longer exists.",
             )
         parcel = session.get(Parcel, zone_map.parcel_id)
-        if parcel is None or parcel.archived_at is not None:
-            raise PermanentJobError(
-                error_code="resource_archived",
-                message=f"Parcel {zone_map.parcel_id} is archived or no longer exists.",
+        if (
+            zone_map.archived_at is not None
+            or parcel is None
+            or parcel.archived_at is not None
+        ):
+            logger.info(
+                "Skipping zones.generate_map for archived ZoneMap %s / Parcel %s",
+                zone_map_id,
+                zone_map.parcel_id,
             )
+            return {
+                "zone_map_id": str(zone_map_id),
+                "status": "archived",
+                "actual_zone_count": 0,
+            }
 
         zone_map.status = ZoneMapStatus.RUNNING
         zone_map.updated_at = datetime.now(UTC)
@@ -295,13 +305,22 @@ def handle_zones_generate_map(
         )
     except InsufficientVarianceError as exc:
         now_utc = datetime.now(UTC)
+        native_res_m, resampling_method = resolve_composite_resolution(index_codes)
         with ctx.session_factory() as session:
             zm = session.get(ZoneMap, zone_map_id)
-            if zm is not None and zm.archived_at is None:
+            parcel_row = session.get(Parcel, parcel_id)
+            if (
+                zm is not None
+                and zm.archived_at is None
+                and parcel_row is not None
+                and parcel_row.archived_at is None
+            ):
                 zm.status = ZoneMapStatus.INSUFFICIENT_INPUTS
                 zm.actual_zone_count = 0
                 zm.source_scene_count = len(qualifying_scenes)
                 zm.source_scene_ids_json = source_scene_meta
+                zm.effective_native_resolution_m = native_res_m
+                zm.resampling_method = resampling_method
                 zm.status_reason = str(exc)[:280]
                 zm.completed_at = now_utc
                 zm.updated_at = now_utc
@@ -338,12 +357,31 @@ def handle_zones_generate_map(
         )
 
     with ctx.session_factory() as session:
-        zone_map = session.get(ZoneMap, zone_map_id)
-        if zone_map is None or zone_map.archived_at is not None:
-            raise PermanentJobError(
-                error_code="resource_archived",
-                message=f"ZoneMap {zone_map_id} was archived before persistence.",
+        is_pg = session.bind is not None and session.bind.dialect.name == "postgresql"
+        zm_stmt = select(ZoneMap).where(ZoneMap.id == zone_map_id)
+        p_stmt = select(Parcel).where(Parcel.id == parcel_id)
+        if is_pg:
+            zm_stmt = zm_stmt.with_for_update()
+            p_stmt = p_stmt.with_for_update()
+
+        zone_map = session.execute(zm_stmt).scalar_one_or_none()
+        parcel_row = session.execute(p_stmt).scalar_one_or_none()
+        if (
+            zone_map is None
+            or zone_map.archived_at is not None
+            or parcel_row is None
+            or parcel_row.archived_at is not None
+        ):
+            session.rollback()
+            logger.info(
+                "Mid-run archive detected before persisting ManagementZones for ZoneMap %s",
+                zone_map_id,
             )
+            return {
+                "zone_map_id": str(zone_map_id),
+                "status": "archived",
+                "actual_zone_count": 0,
+            }
 
         clipped_records: list[tuple[Any, str, float]] = []
         for vz in vectorized_zones:
@@ -357,12 +395,16 @@ def handle_zones_generate_map(
             ewkt, area_ha = clipped
             clipped_records.append((vz, ewkt, area_ha))
 
-        if not clipped_records:
+        if len(clipped_records) < 2:
             now_utc = datetime.now(UTC)
             zone_map.status = ZoneMapStatus.INSUFFICIENT_INPUTS
             zone_map.actual_zone_count = 0
+            zone_map.effective_native_resolution_m = native_res_m
+            zone_map.resampling_method = resampling_method
             zone_map.status_reason = (
-                "No non-empty zone polygons remained after clipping inside parcel boundary."
+                "Insufficient spectral variance across parcel to separate distinct management zones"
+                if len(clipped_records) == 1
+                else "No non-empty zone polygons remained after clipping inside parcel boundary."
             )
             zone_map.completed_at = now_utc
             zone_map.updated_at = now_utc

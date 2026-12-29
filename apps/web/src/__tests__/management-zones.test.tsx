@@ -127,9 +127,16 @@ function makeReadyDetail(zoneCount: 2 | 3 = 3): ZoneMapDetailResponse {
       pixel_count: zoneCount === 2 ? 700 : 300,
       primary_index_mean: 0.12,
       primary_index_std: 0.03,
-      primary_index_p10: 0.08,
-      primary_index_p90: 0.16,
-      index_stats: { ndmi: { mean: 0.12, std: 0.03, p10: 0.08, p90: 0.16 } },
+      primary_index_p10: zoneCount === 2 ? null : 0.08,
+      primary_index_p90: zoneCount === 2 ? null : 0.16,
+      index_stats: {
+        ndmi: {
+          mean: 0.12,
+          std: 0.03,
+          p10: zoneCount === 2 ? null : 0.08,
+          p90: zoneCount === 2 ? null : 0.16,
+        },
+      },
       is_user_edited: zoneCount === 2,
       merged_from_codes: zoneCount === 2 ? ["Z1", "Z2"] : [],
       notes: null,
@@ -211,6 +218,7 @@ function makeReadyDetail(zoneCount: 2 | 3 = 3): ZoneMapDetailResponse {
           id: z.id,
           properties: {
             id: z.id,
+            zone_id: z.id,
             zone_map_id: ZM_ID,
             zone_rank: z.zone_rank,
             zone_code: z.zone_code,
@@ -219,6 +227,7 @@ function makeReadyDetail(zoneCount: 2 | 3 = 3): ZoneMapDetailResponse {
             area_ha: z.area_ha,
             area_pct: z.area_pct,
             primary_index_mean: z.primary_index_mean,
+            is_user_edited: z.is_user_edited,
           },
           geometry: z.geometry,
         })),
@@ -417,7 +426,92 @@ describe("Phase 16 Management Zones UI & Contracts", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("zone-row-Z3")).not.toBeInTheDocument();
     });
+    // Merged zone omits P10-P90 honestly without NaN/null and surfaces Merged badge
+    const z1Row = screen.getByTestId("zone-row-Z1");
+    expect(z1Row).toHaveTextContent("Merged: Z1 + Z2");
+    expect(z1Row).not.toHaveTextContent(/P10/i);
+    expect(z1Row).not.toHaveTextContent(/NaN|null/i);
     expect(getSpy).toHaveBeenCalled();
+  });
+
+  it("clears map zone overlay cleanly on archive and parcel switch, and passes anti-slop HTML check", async () => {
+    const readyDetail = makeReadyDetail(3);
+    const parcelA = makeParcel();
+    const parcelB = { ...makeParcel(), id: "22222222-2222-4222-8222-222222222299", name: "South Block" };
+
+    vi.spyOn(apiClient, "GET").mockImplementation(async (path, opts) => {
+      const pId = (opts as { params?: { path?: { parcel_id?: string } } })?.params?.path?.parcel_id;
+      if (path === "/api/v1/parcels/{parcel_id}/zone-maps") {
+        if (pId === parcelB.id) {
+          return {
+            data: {
+              data: { parcel_id: parcelB.id, items: [], total: 0, limit: 20, offset: 0 },
+              provenance: makeProvenance("INSUFFICIENT_INPUTS"),
+            },
+            response: new Response(null, { status: 200 }),
+          } as never;
+        }
+        return {
+          data: {
+            data: {
+              parcel_id: parcelA.id,
+              items: [readyDetail.data.zone_map],
+              total: 1,
+              limit: 20,
+              offset: 0,
+            },
+            provenance: readyDetail.provenance,
+          },
+          response: new Response(null, { status: 200 }),
+        } as never;
+      }
+      return { data: readyDetail, response: new Response(null, { status: 200 }) } as never;
+    });
+
+    vi.spyOn(apiClient, "DELETE").mockResolvedValue({
+      data: { archived: true, zone_map_id: ZM_ID },
+      response: new Response(null, { status: 200 }),
+    } as never);
+
+    const toggleSpy = vi.fn();
+    const activeLoadedSpy = vi.fn();
+
+    const { container, rerender } = renderWithIntl(
+      <ParcelZonesTab
+        parcel={parcelA}
+        preferredUnits="metric"
+        canWriteOperations
+        zoneOverlayVisible
+        onToggleZoneOverlayVisible={toggleSpy}
+        onActiveZoneDetailLoaded={activeLoadedSpy}
+      />,
+    );
+
+    expect(await screen.findByTestId("zone-row-Z1")).toBeInTheDocument();
+    const html = container.innerHTML;
+    expect(html).not.toMatch(/\bdark:/);
+    expect(html).not.toContain("[var(--lg-");
+
+    // Archive clears overlay visibility and active detail immediately
+    await userEvent.click(screen.getByRole("button", { name: "Archive map" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Archive zone map" }));
+    await waitFor(() => expect(toggleSpy).toHaveBeenCalledWith(false));
+    expect(activeLoadedSpy).toHaveBeenCalledWith(null);
+
+    // Switching parcel resets to empty state cleanly
+    rerender(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <ParcelZonesTab
+          parcel={parcelB}
+          preferredUnits="metric"
+          canWriteOperations
+          zoneOverlayVisible={false}
+          onToggleZoneOverlayVisible={toggleSpy}
+          onActiveZoneDetailLoaded={activeLoadedSpy}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(await screen.findByText(/No management zone maps generated yet/i)).toBeInTheDocument();
   });
 
   it("enforces researcher read-only gating (no Generate, Edit, Merge, or Archive buttons)", async () => {

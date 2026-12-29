@@ -687,15 +687,33 @@ function LivingMapWorkspaceInner({
     [parcels, selectedParcelId, effectiveSelectedDetail],
   );
 
+  const clearSelectedParcel = React.useCallback(() => {
+    setSelectedParcelId(null);
+    setSelectedFeatureId(null);
+    setSelectedSceneId(null);
+    setSelectedSceneDetail(null);
+    setSelectedZoneMapId(null);
+    setActiveZoneDetail(null);
+    setZoneOverlayVisible(false);
+    setHighlightedZoneId(null);
+  }, []);
+
   const handleSelectParcel = React.useCallback((parcelId: string) => {
     setSelectedFeatureId(null);
     setSelectedParcelId(parcelId);
+    setSelectedSceneId(null);
+    setSelectedSceneDetail(null);
     setSelectedZoneMapId(null);
     setActiveZoneDetail(null);
     setZoneOverlayVisible(false);
     setHighlightedZoneId(null);
     setFocusRequestKey((k) => k + 1);
     setMobileSnap((prev) => (prev === "collapsed" ? "half" : prev));
+  }, []);
+
+  const handleSelectZoneMap = React.useCallback((zoneMapId: string | null) => {
+    setSelectedZoneMapId(zoneMapId);
+    setHighlightedZoneId(null);
   }, []);
 
   const handleToggleZoneOverlayVisible = React.useCallback((visible: boolean) => {
@@ -770,8 +788,7 @@ function LivingMapWorkspaceInner({
           handleCancelDraw();
         } else if (selectedParcelId || selectedFeatureId) {
           event.preventDefault();
-          setSelectedParcelId(null);
-          setSelectedFeatureId(null);
+          clearSelectedParcel();
         }
         return;
       }
@@ -822,6 +839,7 @@ function LivingMapWorkspaceInner({
     selectedFeatureId,
     satelliteScenes.length,
     permissions.canWriteParcels,
+    clearSelectedParcel,
     handleCancelDraw,
     handleStartDrawParcel,
     handleStartAddFeature,
@@ -863,7 +881,7 @@ function LivingMapWorkspaceInner({
       });
       if (res.data) {
         if (selectedParcelId === archivingParcel.id) {
-          setSelectedParcelId(null);
+          clearSelectedParcel();
         }
         setArchivingParcel(null);
         await refreshParcelsAndQuotas();
@@ -1167,7 +1185,7 @@ function LivingMapWorkspaceInner({
                   onChangeSpectralIndex={setActiveSpectralIndex}
                   onSatelliteScenesLoaded={handleSatelliteScenesLoaded}
                   selectedZoneMapId={selectedZoneMapId}
-                  onSelectZoneMap={setSelectedZoneMapId}
+                  onSelectZoneMap={handleSelectZoneMap}
                   zoneOverlayVisible={zoneOverlayVisible}
                   onToggleZoneOverlayVisible={handleToggleZoneOverlayVisible}
                   highlightedZoneId={highlightedZoneId}
@@ -1177,7 +1195,7 @@ function LivingMapWorkspaceInner({
                     setHighlightedZoneId((prev) => (prev === zid ? null : zid));
                   }}
                   onActiveZoneDetailLoaded={handleActiveZoneDetailLoaded}
-                  onClose={() => setSelectedParcelId(null)}
+                  onClose={clearSelectedParcel}
                   onStartEditBoundary={(pid) => {
                     setEditingParcelId(pid);
                     setDrawMode("edit_parcel");
@@ -1243,7 +1261,7 @@ function LivingMapWorkspaceInner({
                     canWriteOperations={permissions.canWriteOperations}
                     canTriggerAnalysis={permissions.canTriggerAnalysis}
                     userRole={farm.my_role}
-                    onClose={() => setSelectedParcelId(null)}
+                    onClose={clearSelectedParcel}
                     onStartEditBoundary={(pid) => {
                       setEditingParcelId(pid);
                       setDrawMode("edit_parcel");
@@ -1281,7 +1299,7 @@ function LivingMapWorkspaceInner({
                     onChangeSpectralIndex={setActiveSpectralIndex}
                     onSatelliteScenesLoaded={handleSatelliteScenesLoaded}
                     selectedZoneMapId={selectedZoneMapId}
-                    onSelectZoneMap={setSelectedZoneMapId}
+                    onSelectZoneMap={handleSelectZoneMap}
                     zoneOverlayVisible={zoneOverlayVisible}
                     onToggleZoneOverlayVisible={handleToggleZoneOverlayVisible}
                     highlightedZoneId={highlightedZoneId}

@@ -144,6 +144,7 @@ export function ParcelZonesTab({
   const [archiving, setArchiving] = React.useState(false);
 
   const seqRef = React.useRef(0);
+  const prevStatusRef = React.useRef<{ id: string; status: string } | null>(null);
   const effectiveSelectedId =
     controlledZoneMapId !== undefined ? controlledZoneMapId : localSelectedId;
   const setSelectedId = onSelectZoneMap ?? setLocalSelectedId;
@@ -161,13 +162,33 @@ export function ParcelZonesTab({
         }
         setDetailRes(outcome.detail);
         onActiveZoneDetailLoaded?.(outcome.detail);
+        if (outcome.detail) {
+          const zm = outcome.detail.data.zone_map;
+          const prev = prevStatusRef.current;
+          if (
+            prev &&
+            prev.id === zm.id &&
+            (prev.status === "queued" || prev.status === "running") &&
+            zm.status === "ready"
+          ) {
+            onToggleZoneOverlayVisible?.(true);
+          }
+          prevStatusRef.current = { id: zm.id, status: zm.status };
+        } else {
+          prevStatusRef.current = null;
+        }
       } else {
         setErrorMsg(outcome.errorMsg);
         setRequestId(outcome.requestId);
       }
       setLoadedParcelId(outcome.parcelId);
     },
-    [effectiveSelectedId, setSelectedId, onActiveZoneDetailLoaded],
+    [
+      effectiveSelectedId,
+      setSelectedId,
+      onActiveZoneDetailLoaded,
+      onToggleZoneOverlayVisible,
+    ],
   );
 
   const reloadZoneMaps = React.useCallback(
@@ -187,6 +208,7 @@ export function ParcelZonesTab({
   React.useEffect(() => {
     const controller = new AbortController();
     const seq = ++seqRef.current;
+    prevStatusRef.current = null;
     void fetchZoneMapsOutcome(
       parcel.id,
       null,
@@ -205,10 +227,18 @@ export function ParcelZonesTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parcel.id]);
 
+  const scopedListRes = loadedParcelId === parcel.id ? listRes : null;
+  const scopedDetailRes =
+    loadedParcelId === parcel.id && detailRes?.data.zone_map.parcel_id === parcel.id
+      ? detailRes
+      : null;
+  const scopedErrorMsg = loadedParcelId === parcel.id ? errorMsg : null;
+  const scopedRequestId = loadedParcelId === parcel.id ? requestId : null;
+
   // Load detail when user switches selector
   React.useEffect(() => {
     if (!effectiveSelectedId) return;
-    if (detailRes?.data.zone_map.id === effectiveSelectedId) return;
+    if (scopedDetailRes?.data.zone_map.id === effectiveSelectedId) return;
     let cancelled = false;
     void apiClient
       .GET("/api/v1/zone-maps/{zone_map_id}", {
@@ -224,12 +254,12 @@ export function ParcelZonesTab({
     return () => {
       cancelled = true;
     };
-  }, [effectiveSelectedId, detailRes?.data.zone_map.id, onActiveZoneDetailLoaded]);
+  }, [effectiveSelectedId, scopedDetailRes?.data.zone_map.id, onActiveZoneDetailLoaded]);
 
-  const items = listRes?.data.items ?? [];
+  const items = scopedListRes?.data.items ?? [];
   const activeSummary: ZoneMapSummaryItem | null =
-    detailRes?.data.zone_map.id === effectiveSelectedId
-      ? detailRes.data.zone_map
+    scopedDetailRes?.data.zone_map.id === effectiveSelectedId
+      ? scopedDetailRes.data.zone_map
       : (items.find((i) => i.id === effectiveSelectedId) ?? items[0] ?? null);
 
   const isPending =
@@ -278,6 +308,9 @@ export function ParcelZonesTab({
       if (res.data?.archived) {
         setArchiveConfirmOpen(false);
         setDetailRes(null);
+        prevStatusRef.current = null;
+        onToggleZoneOverlayVisible?.(false);
+        onHoverZone?.(null);
         onActiveZoneDetailLoaded?.(null);
         await reloadZoneMaps(null);
       } else {
@@ -291,15 +324,15 @@ export function ParcelZonesTab({
   const isLoading = loadedParcelId !== parcel.id;
   const panelStatus: DataPanelStatus = isLoading
     ? "loading"
-    : errorMsg && items.length === 0
+    : scopedErrorMsg && items.length === 0
       ? "error"
       : items.length === 0
         ? "empty"
         : "ready";
 
   const zones =
-    detailRes && activeSummary && detailRes.data.zone_map.id === activeSummary.id
-      ? detailRes.data.zones
+    scopedDetailRes && activeSummary && scopedDetailRes.data.zone_map.id === activeSummary.id
+      ? scopedDetailRes.data.zones
       : [];
   const primaryIndex = activeSummary?.index_codes[0] ?? "ndvi";
 
@@ -337,16 +370,16 @@ export function ParcelZonesTab({
         <InlineAlert variant="info">{tz("readOnlyHint")}</InlineAlert>
       ) : null}
 
-      {errorMsg && items.length > 0 ? (
-        <InlineAlert variant="error">{errorMsg}</InlineAlert>
+      {scopedErrorMsg && items.length > 0 ? (
+        <InlineAlert variant="error">{scopedErrorMsg}</InlineAlert>
       ) : null}
 
       <DataPanel
         status={panelStatus}
         emptyTitle={tz("emptyTitle")}
         emptyDescription={tz("emptyBody")}
-        errorMessage={errorMsg}
-        requestId={requestId}
+        errorMessage={scopedErrorMsg}
+        requestId={scopedRequestId}
         onRetry={() => void reloadZoneMaps(effectiveSelectedId)}
       >
         <div className="space-y-3.5">
@@ -458,9 +491,9 @@ export function ParcelZonesTab({
                     </Button>
                   ) : null}
                 </div>
-                {detailRes ? (
+                {scopedDetailRes ? (
                   <ProvenanceStrip
-                    provenance={normalizeProvenance(detailRes.provenance)}
+                    provenance={normalizeProvenance(scopedDetailRes.provenance)}
                   />
                 ) : null}
               </section>
@@ -520,9 +553,9 @@ export function ParcelZonesTab({
                     </div>
                   </div>
 
-                  {detailRes ? (
+                  {scopedDetailRes ? (
                     <ProvenanceStrip
-                      provenance={normalizeProvenance(detailRes.provenance)}
+                      provenance={normalizeProvenance(scopedDetailRes.provenance)}
                     />
                   ) : null}
                 </div>
