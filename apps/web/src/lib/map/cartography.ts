@@ -101,15 +101,31 @@ export const MAP_ZOOM_THRESHOLDS = {
   detailMinZoom: 14,
 } as const;
 
+/** Accessible daylight swatch choices for user-edited management zones. */
+export const DAYLIGHT_ZONE_SWATCHES = [
+  "#C96D4B",
+  "#E08E45",
+  "#D9A441",
+  "#4F9D54",
+  "#1DB954",
+  "#155734",
+  "#2A8C82",
+  "#2563EB",
+  "#8C5D8A",
+  "#A88463",
+] as const;
+
 /**
  * Locked deterministic MapLibre layer z-order (bottom to top):
- * basemap < spectral-overlay-slot (Phase 10) < parcel-fills < parcel-outlines
+ * basemap < spectral-overlay-slot (Phase 10) < parcel-fills
+ * < management-zones-slot (Phase 16) < parcel-outlines
  * < farm-features < soil-sample-pins < parcel-labels < terra-draw.
  */
 export const MAP_LAYER_ORDER = [
   "basemap",
   "spectral-overlay-slot",
   "parcel-fills",
+  "management-zones-slot",
   "parcel-outlines",
   "farm-features",
   "soil-sample-pins",
@@ -123,6 +139,12 @@ export const MAP_LAYER_SLOT_IDS: Record<MapLayerSlot, readonly string[]> = {
   basemap: ["lg-satellite-bg", "lg-satellite-raster"],
   "spectral-overlay-slot": ["lg-spectral-overlay-raster"],
   "parcel-fills": ["lg-parcels-fill"],
+  "management-zones-slot": [
+    "lg-zones-fill",
+    "lg-zones-border",
+    "lg-zones-highlight",
+    "lg-zones-labels",
+  ],
   "parcel-outlines": [
     "lg-parcels-casing",
     "lg-parcels-border",

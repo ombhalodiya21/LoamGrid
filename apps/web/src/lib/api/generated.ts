@@ -1565,6 +1565,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parcels/{parcel_id}/zone-maps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List non-archived management zone maps for a parcel newest-first */
+        get: operations["list_parcel_zone_maps_api_v1_parcels__parcel_id__zone_maps_get"];
+        put?: never;
+        /** Enqueue asynchronous multi-date Sentinel-2 management zone generation */
+        post: operations["create_parcel_zone_map_api_v1_parcels__parcel_id__zone_maps_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers/status": {
         parameters: {
             query?: never;
@@ -1702,6 +1720,59 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/zone-maps/{zone_map_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get management zone map with RFC 7946 GeoJSON polygons and provenance */
+        get: operations["get_zone_map_detail_api_v1_zone_maps__zone_map_id__get"];
+        put?: never;
+        post?: never;
+        /** Soft-archive a management zone map */
+        delete: operations["archive_zone_map_api_v1_zone_maps__zone_map_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update management zone map title */
+        patch: operations["update_zone_map_api_v1_zone_maps__zone_map_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/zone-maps/{zone_map_id}/merge-zones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge two management zones via PostGIS ST_Union and recompute statistics */
+        post: operations["merge_management_zones_api_v1_zone_maps__zone_map_id__merge_zones_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/zone-maps/{zone_map_id}/zones/{zone_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Relabel, recolor, or annotate a single management zone */
+        patch: operations["update_management_zone_api_v1_zone_maps__zone_map_id__zones__zone_id__patch"];
         trace?: never;
     };
 }
@@ -2219,6 +2290,16 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /** ArchiveZoneMapResponse */
+        ArchiveZoneMapResponse: {
+            /** Archived */
+            archived: boolean;
+            /**
+             * Zone Map Id
+             * Format: uuid
+             */
+            zone_map_id: string;
         };
         /** AttachmentDownloadResponse */
         AttachmentDownloadResponse: {
@@ -2936,6 +3017,34 @@ export interface components {
              * Format: date
              */
             sampled_at: string;
+        };
+        /** CreateZoneMapRequest */
+        CreateZoneMapRequest: {
+            /**
+             * Despeckle Passes
+             * @default 2
+             */
+            despeckle_passes: number;
+            /** End Date */
+            end_date?: string | null;
+            /** Index Codes */
+            index_codes?: components["schemas"]["SpectralIndexCode"][];
+            /**
+             * Min Valid Pixel Fraction
+             * @default 0.5
+             */
+            min_valid_pixel_fraction: number;
+            /** Season Id */
+            season_id?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /**
+             * Target Zone Count
+             * @default 3
+             */
+            target_zone_count: number;
+            /** Title */
+            title?: string | null;
         };
         /**
          * CropPresetListResponse
@@ -4302,6 +4411,17 @@ export interface components {
              */
             type: "LineString";
         };
+        /** GeoJsonMultiPolygon */
+        GeoJsonMultiPolygon: {
+            /** Coordinates */
+            coordinates: number[][][][];
+            /**
+             * Type
+             * @default MultiPolygon
+             * @constant
+             */
+            type: "MultiPolygon";
+        };
         /**
          * GeoJsonPoint
          * @description GeoJSON Point geometry in WGS84.
@@ -4553,6 +4673,17 @@ export interface components {
             imported_count: number;
             /** Rejected Count */
             rejected_count: number;
+        };
+        /** IndexStatSummary */
+        IndexStatSummary: {
+            /** Mean */
+            mean: number;
+            /** P10 */
+            p10: number;
+            /** P90 */
+            p90: number;
+            /** Std */
+            std: number;
         };
         /** IndexSummaryItem */
         IndexSummaryItem: {
@@ -4950,6 +5081,72 @@ export interface components {
             remaining_fraction: string;
             unit: components["schemas"]["MeasurementUnit"];
         };
+        /** ManagementZoneItem */
+        ManagementZoneItem: {
+            /** Area Ha */
+            area_ha: number;
+            /** Area Pct */
+            area_pct: number;
+            /** Color Hex */
+            color_hex: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            geometry: components["schemas"]["GeoJsonMultiPolygon"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Index Stats */
+            index_stats?: {
+                [key: string]: components["schemas"]["IndexStatSummary"];
+            };
+            /** Is User Edited */
+            is_user_edited: boolean;
+            /** Label */
+            label: string;
+            /** Merged From Codes */
+            merged_from_codes?: string[];
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Pixel Count */
+            pixel_count: number;
+            /** Primary Index Mean */
+            primary_index_mean?: number | null;
+            /** Primary Index P10 */
+            primary_index_p10?: number | null;
+            /** Primary Index P90 */
+            primary_index_p90?: number | null;
+            /** Primary Index Std */
+            primary_index_std?: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Zone Code */
+            zone_code: string;
+            /**
+             * Zone Map Id
+             * Format: uuid
+             */
+            zone_map_id: string;
+            /** Zone Rank */
+            zone_rank: number;
+        };
         /**
          * MeasurementUnit
          * @description Canonical measurement units for farm inputs and applications.
@@ -4962,6 +5159,23 @@ export interface components {
          * @enum {string}
          */
         MembershipStatus: "active" | "suspended";
+        /** MergeZonesRequest */
+        MergeZonesRequest: {
+            /** Merged Color Hex */
+            merged_color_hex?: string | null;
+            /** Merged Label */
+            merged_label?: string | null;
+            /**
+             * Source Zone Id
+             * Format: uuid
+             */
+            source_zone_id: string;
+            /**
+             * Target Zone Id
+             * Format: uuid
+             */
+            target_zone_id: string;
+        };
         /** MethodologyFormula */
         MethodologyFormula: {
             /** Assumptions */
@@ -5692,6 +5906,21 @@ export interface components {
         /** ProvenancedResponse[WaterBalanceData] */
         ProvenancedResponse_WaterBalanceData_: {
             data: components["schemas"]["WaterBalanceData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[ZoneMapCreateData] */
+        ProvenancedResponse_ZoneMapCreateData_: {
+            data: components["schemas"]["ZoneMapCreateData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[ZoneMapDetailData] */
+        ProvenancedResponse_ZoneMapDetailData_: {
+            data: components["schemas"]["ZoneMapDetailData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[ZoneMapListData] */
+        ProvenancedResponse_ZoneMapListData_: {
+            data: components["schemas"]["ZoneMapListData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
         /** ProvenancedResponse[str] */
@@ -6560,6 +6789,17 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** SourceSceneRef */
+        SourceSceneRef: {
+            /** Acquired At */
+            acquired_at: string;
+            /** Scene Id */
+            scene_id: string;
+            /** Stac Item Id */
+            stac_item_id: string;
+            /** Valid Pixel Fraction */
+            valid_pixel_fraction: number;
+        };
         /** SpectralAnomaliesData */
         SpectralAnomaliesData: {
             /** Alerts */
@@ -7027,6 +7267,15 @@ export interface components {
             /** Unit Cost */
             unit_cost?: (number | string) | null;
         };
+        /** UpdateManagementZoneRequest */
+        UpdateManagementZoneRequest: {
+            /** Color Hex */
+            color_hex?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
         /**
          * UpdateMemberRequest
          * @description Role or status update for an existing farm membership.
@@ -7124,6 +7373,11 @@ export interface components {
             sample_code?: string | null;
             /** Sampled At */
             sampled_at?: string | null;
+        };
+        /** UpdateZoneMapRequest */
+        UpdateZoneMapRequest: {
+            /** Title */
+            title: string;
         };
         /** UserProfileResponse */
         UserProfileResponse: {
@@ -7358,6 +7612,177 @@ export interface components {
             expires_in_seconds: number;
             /** Ticket */
             ticket: string;
+        };
+        /**
+         * ZoneClusteringMethod
+         * @description Deterministic clustering algorithm version identifier.
+         * @enum {string}
+         */
+        ZoneClusteringMethod: "kmeans_quantile_seeded";
+        /** ZoneGeoJsonFeature */
+        ZoneGeoJsonFeature: {
+            geometry: components["schemas"]["GeoJsonMultiPolygon"];
+            /** Id */
+            id: string;
+            properties: components["schemas"]["ZoneGeoJsonFeatureProperties"];
+            /**
+             * Type
+             * @default Feature
+             * @constant
+             */
+            type: "Feature";
+        };
+        /** ZoneGeoJsonFeatureCollection */
+        ZoneGeoJsonFeatureCollection: {
+            /** Features */
+            features: components["schemas"]["ZoneGeoJsonFeature"][];
+            /**
+             * Type
+             * @default FeatureCollection
+             * @constant
+             */
+            type: "FeatureCollection";
+        };
+        /** ZoneGeoJsonFeatureProperties */
+        ZoneGeoJsonFeatureProperties: {
+            /** Area Ha */
+            area_ha: number;
+            /** Area Pct */
+            area_pct: number;
+            /** Color Hex */
+            color_hex: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Primary Index Mean */
+            primary_index_mean?: number | null;
+            /** Zone Code */
+            zone_code: string;
+            /** Zone Map Id */
+            zone_map_id: string;
+            /** Zone Rank */
+            zone_rank: number;
+        };
+        /** ZoneMapCreateData */
+        ZoneMapCreateData: {
+            /** Deduplicated */
+            deduplicated: boolean;
+            /** Job Id */
+            job_id?: string | null;
+            zone_map: components["schemas"]["ZoneMapSummaryItem"];
+        };
+        /** ZoneMapDetailData */
+        ZoneMapDetailData: {
+            feature_collection: components["schemas"]["ZoneGeoJsonFeatureCollection"];
+            zone_map: components["schemas"]["ZoneMapSummaryItem"];
+            /** Zones */
+            zones: components["schemas"]["ManagementZoneItem"][];
+        };
+        /** ZoneMapListData */
+        ZoneMapListData: {
+            /** Items */
+            items: components["schemas"]["ZoneMapSummaryItem"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ZoneMapStatus
+         * @description Lifecycle status for a parcel management zone clustering run.
+         * @enum {string}
+         */
+        ZoneMapStatus: "queued" | "running" | "ready" | "insufficient_inputs" | "failed";
+        /** ZoneMapSummaryItem */
+        ZoneMapSummaryItem: {
+            /** Actual Zone Count */
+            actual_zone_count: number;
+            /** Assumptions */
+            assumptions?: string[];
+            clustering_method: components["schemas"]["ZoneClusteringMethod"];
+            /** Completed At */
+            completed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Despeckle Passes */
+            despeckle_passes: number;
+            /** Effective Native Resolution M */
+            effective_native_resolution_m: number;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Index Codes */
+            index_codes: string[];
+            /** Is User Edited */
+            is_user_edited: boolean;
+            /** Job Id */
+            job_id?: string | null;
+            job_status?: components["schemas"]["JobStatus"] | null;
+            /** Method Version */
+            method_version: string;
+            /** Min Scenes Required */
+            min_scenes_required: number;
+            /** Min Valid Pixel Fraction */
+            min_valid_pixel_fraction: number;
+            /** Min Zone Pixels */
+            min_zone_pixels: number;
+            /** Output Resolution M */
+            output_resolution_m: number;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Resampling Method */
+            resampling_method: string;
+            /** Season Id */
+            season_id?: string | null;
+            /** Source Scene Count */
+            source_scene_count: number;
+            /** Source Scenes */
+            source_scenes?: components["schemas"]["SourceSceneRef"][];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            status: components["schemas"]["ZoneMapStatus"];
+            /** Status Reason */
+            status_reason?: string | null;
+            /** Target Zone Count */
+            target_zone_count: number;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Valid Composite Pixel Fraction */
+            valid_composite_pixel_fraction?: number | null;
         };
     };
     responses: never;
@@ -14774,6 +15199,138 @@ export interface operations {
             };
         };
     };
+    list_parcel_zone_maps_api_v1_parcels__parcel_id__zone_maps_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ZoneMapListData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_parcel_zone_map_api_v1_parcels__parcel_id__zone_maps_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateZoneMapRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ZoneMapCreateData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_provider_status_api_v1_providers_status_get: {
         parameters: {
             query?: never;
@@ -15379,6 +15936,309 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_zone_map_detail_api_v1_zone_maps__zone_map_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                zone_map_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ZoneMapDetailData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_zone_map_api_v1_zone_maps__zone_map_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                zone_map_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveZoneMapResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_zone_map_api_v1_zone_maps__zone_map_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                zone_map_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateZoneMapRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ZoneMapDetailData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    merge_management_zones_api_v1_zone_maps__zone_map_id__merge_zones_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                zone_map_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeZonesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ZoneMapDetailData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    update_management_zone_api_v1_zone_maps__zone_map_id__zones__zone_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                zone_id: string;
+                zone_map_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateManagementZoneRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_ZoneMapDetailData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

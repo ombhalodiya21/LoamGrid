@@ -333,6 +333,27 @@ export const FALLBACK_METHODOLOGY_DATA: MethodologyResponse = {
       assumptions: ["Fingerprint deduplication preserves acknowledged/snoozed states."],
       limitations: ["Decision-support prioritization only; never automated orders."],
     },
+    {
+      id: "management_zones_kmeans",
+      name: "Multi-Date Sentinel-2 Management Zones (Quantile-Seeded K-Means)",
+      category: "remote_sensing",
+      formula:
+        "Composite = nanmedian(valid_scenes >= max(2, ceil(0.5*N))); KMeans(k=3..5, quantile-seeded) -> 3x3 majority despeckle -> PostGIS ST_Intersection",
+      method_version: "management-zones-kmeans-v1.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 20,
+      resampling_note:
+        "Discloses 20 m native resolution (bilinear resampling) whenever NDMI or NDRE is included in the composite; NDVI/EVI composites retain 10 m native resolution.",
+      assumptions: [
+        "Requires >= 3 ready Sentinel-2 L2A passes meeting the valid_pixel_fraction threshold.",
+        "Deterministic quantile-seeded Lloyd k-means followed by 3x3 morphological despeckling.",
+        "Zone polygons are clipped strictly inside parcel.boundary and measured geodetically on WGS84.",
+        "Contains modified Copernicus Sentinel data [2026].",
+      ],
+      limitations: [
+        "Human-in-the-loop planning zones to guide soil sampling and field scouting; never automated fertilizer, chemical, or seeding prescriptions.",
+      ],
+    },
   ],
   attributions: [
     {

@@ -51,6 +51,7 @@ from loamgrid_core.models.scouting import Attachment, FieldEvent
 from loamgrid_core.models.soil import SoilEstimate, SoilLabResult, SoilSample
 from loamgrid_core.models.telemetry import Device, SensorReading
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
+from loamgrid_core.models.zones import ManagementZone, ZoneMap
 
 
 @compiles(CITEXT, "sqlite")
@@ -137,6 +138,8 @@ for _model_cls in (
     DigestDelivery,
     ParcelCalibration,
     ResearchExperiment,
+    ZoneMap,
+    ManagementZone,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -431,6 +434,8 @@ def test_context() -> Generator[
         DigestDelivery.__table__,
         ParcelCalibration.__table__,
         ResearchExperiment.__table__,
+        ZoneMap.__table__,
+        ManagementZone.__table__,
     ):
         table.create(engine)
 

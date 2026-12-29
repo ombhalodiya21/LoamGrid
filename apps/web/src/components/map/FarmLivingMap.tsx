@@ -34,6 +34,7 @@ import type {
   ParcelSummary,
   RasterDeliveryDescriptor,
   SoilSampleItem,
+  ZoneGeoJsonFeatureCollection,
 } from "@/lib/api/client";
 import {
   ensureCompositeSatelliteLayers,
@@ -79,6 +80,13 @@ export interface SpectralOverlayInput {
   delivery: RasterDeliveryDescriptor | null;
 }
 
+export interface ManagementZonesOverlayInput {
+  visible: boolean;
+  opacity: number;
+  featureCollection: ZoneGeoJsonFeatureCollection | null;
+  highlightedZoneId: string | null;
+}
+
 export interface FarmLivingMapProps {
   farm: FarmSummary;
   parcels: ParcelSummary[];
@@ -88,6 +96,8 @@ export interface FarmLivingMapProps {
   scoutingEvents?: FieldEventItem[];
   spectralOverlay?: SpectralOverlayInput | null;
   spectralControls?: React.ReactNode;
+  managementZonesOverlay?: ManagementZonesOverlayInput | null;
+  zoneControls?: React.ReactNode;
   selectedParcelId: string | null;
   selectedFeatureId: string | null;
   drawMode: MapDrawMode;
@@ -97,6 +107,8 @@ export interface FarmLivingMapProps {
   inspectorOpen: boolean;
   onSelectParcel: (parcelId: string) => void;
   onSelectFeature: (featureId: string) => void;
+  onSelectZone?: (zoneId: string) => void;
+  onHoverZone?: (zoneId: string | null) => void;
   onStartDrawParcel: () => void;
   onStartAddFeature: () => void;
   onOpenImport: () => void;
@@ -118,6 +130,7 @@ interface HoverTooltipState {
 
 const SPECTRAL_OVERLAY_SOURCE_ID = "lg-spectral-overlay-source";
 const SPECTRAL_OVERLAY_LAYER_ID = "lg-spectral-overlay-raster";
+const ZONES_SOURCE_ID = "lg-zones-source";
 const PARCEL_SOURCE_ID = "lg-parcels-source";
 const PARCEL_LABELS_SOURCE_ID = "lg-parcels-labels-source";
 const FEATURE_SOURCE_ID = "lg-features-source";
@@ -367,6 +380,8 @@ export function FarmLivingMap({
   scoutingEvents = [],
   spectralOverlay = null,
   spectralControls,
+  managementZonesOverlay = null,
+  zoneControls,
   selectedParcelId,
   selectedFeatureId,
   drawMode,
@@ -376,6 +391,8 @@ export function FarmLivingMap({
   inspectorOpen,
   onSelectParcel,
   onSelectFeature,
+  onSelectZone,
+  onHoverZone,
   onStartDrawParcel,
   onStartAddFeature,
   onOpenImport,
@@ -413,6 +430,8 @@ export function FarmLivingMap({
   const latestCallbacksRef = React.useRef({
     onSelectParcel,
     onSelectFeature,
+    onSelectZone,
+    onHoverZone,
     onFinishDrawPolygon,
     onFinishDrawFeature,
     onSpectralOverlayError,
@@ -426,6 +445,7 @@ export function FarmLivingMap({
     devices,
     scoutingEvents,
     spectralOverlay,
+    managementZonesOverlay,
     preferredUnits,
     editingParcelId,
     selectedParcelId,
@@ -444,6 +464,8 @@ export function FarmLivingMap({
     latestCallbacksRef.current = {
       onSelectParcel,
       onSelectFeature,
+      onSelectZone,
+      onHoverZone,
       onFinishDrawPolygon,
       onFinishDrawFeature,
       onSpectralOverlayError,
@@ -456,6 +478,7 @@ export function FarmLivingMap({
       devices,
       scoutingEvents,
       spectralOverlay,
+      managementZonesOverlay,
       preferredUnits,
       editingParcelId,
       selectedParcelId,
@@ -470,6 +493,112 @@ export function FarmLivingMap({
       fallbackCropText: tm("tooltipCropFallback"),
     };
   });
+
+  const syncManagementZonesLayer = React.useCallback((map: maplibregl.Map) => {
+    const zonesCfg = latestDataRef.current.managementZonesOverlay;
+    const fc = zonesCfg?.featureCollection ?? null;
+    const shouldRender = Boolean(zonesCfg && zonesCfg.visible && fc && fc.features.length > 0);
+    const emptyFc: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+    const sourceData = (shouldRender && fc ? fc : emptyFc) as unknown as GeoJSON.GeoJSON;
+
+    const existingSrc = map.getSource(ZONES_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+    if (existingSrc) {
+      existingSrc.setData(sourceData);
+    } else {
+      map.addSource(ZONES_SOURCE_ID, {
+        type: "geojson",
+        data: sourceData,
+        promoteId: "id",
+      });
+    }
+
+    const highlightedId = zonesCfg?.highlightedZoneId ?? "";
+    const baseOpacity = zonesCfg?.opacity ?? 0.58;
+    const visibility = shouldRender ? "visible" : "none";
+
+    if (!map.getLayer("lg-zones-fill")) {
+      map.addLayer({
+        id: "lg-zones-fill",
+        type: "fill",
+        source: ZONES_SOURCE_ID,
+        paint: {
+          "fill-color": ["get", "color_hex"],
+          "fill-opacity": [
+            "case",
+            ["==", ["get", "id"], highlightedId],
+            0.78,
+            baseOpacity,
+          ],
+        },
+      });
+    } else {
+      map.setPaintProperty("lg-zones-fill", "fill-opacity", [
+        "case",
+        ["==", ["get", "id"], highlightedId],
+        0.78,
+        baseOpacity,
+      ]);
+    }
+
+    if (!map.getLayer("lg-zones-border")) {
+      map.addLayer({
+        id: "lg-zones-border",
+        type: "line",
+        source: ZONES_SOURCE_ID,
+        paint: {
+          "line-color": "#FFFFFF",
+          "line-width": 1.25,
+        },
+      });
+    }
+
+    if (!map.getLayer("lg-zones-highlight")) {
+      map.addLayer({
+        id: "lg-zones-highlight",
+        type: "line",
+        source: ZONES_SOURCE_ID,
+        filter: ["==", ["get", "id"], highlightedId],
+        paint: {
+          "line-color": "#0F172A",
+          "line-width": 2,
+        },
+      });
+    } else {
+      map.setFilter("lg-zones-highlight", ["==", ["get", "id"], highlightedId]);
+    }
+
+    const hasGlyphs = Boolean(map.getStyle()?.glyphs);
+    if (hasGlyphs && !map.getLayer("lg-zones-labels")) {
+      const fontStack = resolveStyleFontStack(map);
+      map.addLayer({
+        id: "lg-zones-labels",
+        type: "symbol",
+        source: ZONES_SOURCE_ID,
+        layout: {
+          "text-field": ["get", "zone_code"],
+          "text-font": fontStack,
+          "text-size": 11,
+          "text-allow-overlap": false,
+        },
+        paint: {
+          "text-color": "#FFFFFF",
+          "text-halo-color": "#0F172A",
+          "text-halo-width": 1.25,
+        },
+      });
+    }
+
+    for (const layerId of [
+      "lg-zones-fill",
+      "lg-zones-border",
+      "lg-zones-highlight",
+      "lg-zones-labels",
+    ]) {
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, "visibility", visibility);
+      }
+    }
+  }, []);
 
   const syncSpectralOverlayLayer = React.useCallback((map: maplibregl.Map) => {
     const overlay = latestDataRef.current.spectralOverlay;
@@ -1032,8 +1161,9 @@ export function FarmLivingMap({
     }
 
     syncSpectralOverlayLayer(map);
+    syncManagementZonesLayer(map);
     enforceMapLayerOrder(map);
-  }, [syncSpectralOverlayLayer]);
+  }, [syncSpectralOverlayLayer, syncManagementZonesLayer]);
 
   const stopTerraDraw = React.useCallback(() => {
     const draw = drawRef.current;
@@ -1347,6 +1477,22 @@ export function FarmLivingMap({
       setHoverTooltip(null);
     });
 
+    map.on("mousemove", "lg-zones-fill", (e: maplibregl.MapLayerMouseEvent) => {
+      if (disposed || latestCallbacksRef.current.drawMode !== "idle") return;
+      const feat = e.features?.[0];
+      if (!feat) return;
+      const zid = String(feat.properties?.id ?? "");
+      if (zid) {
+        map.getCanvas().style.cursor = "pointer";
+        latestCallbacksRef.current.onHoverZone?.(zid);
+      }
+    });
+
+    map.on("mouseleave", "lg-zones-fill", () => {
+      if (disposed) return;
+      latestCallbacksRef.current.onHoverZone?.(null);
+    });
+
     map.on("click", (e: maplibregl.MapMouseEvent) => {
       if (disposed || latestCallbacksRef.current.drawMode !== "idle") return;
       const featureHits = map.queryRenderedFeatures(e.point, {
@@ -1358,6 +1504,16 @@ export function FarmLivingMap({
         const fid = String(featureHits[0]!.properties?.id ?? "");
         if (fid) {
           latestCallbacksRef.current.onSelectFeature(fid);
+          return;
+        }
+      }
+      const zoneHits = map.queryRenderedFeatures(e.point, {
+        layers: ["lg-zones-fill"].filter((id) => Boolean(map.getLayer(id))),
+      });
+      if (zoneHits.length > 0) {
+        const zid = String(zoneHits[0]!.properties?.id ?? "");
+        if (zid) {
+          latestCallbacksRef.current.onSelectZone?.(zid);
           return;
         }
       }
@@ -1428,6 +1584,7 @@ export function FarmLivingMap({
     devices,
     scoutingEvents,
     spectralOverlay,
+    managementZonesOverlay,
     selectedParcelId,
     selectedFeatureId,
     preferredUnits,
@@ -1798,7 +1955,9 @@ export function FarmLivingMap({
               {activeHintText}
             </div>
           ) : null}
-          {!activeHintText && spectralControls ? spectralControls : null}
+          {!activeHintText && (zoneControls ?? spectralControls)
+            ? (zoneControls ?? spectralControls)
+            : null}
         </div>
 
         {/* Bottom-Right Zoom & Fit stack */}

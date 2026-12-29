@@ -250,6 +250,27 @@ export type CreateResearchExperimentRequest = components["schemas"]["CreateResea
 export type ResearchExperimentItem = components["schemas"]["ResearchExperimentItem"];
 export type ResearchExperimentListResponse = components["schemas"]["ResearchExperimentListResponse"];
 export type DeleteResearchExperimentResponse = components["schemas"]["DeleteResearchExperimentResponse"];
+export type ZoneMapStatus = components["schemas"]["ZoneMapStatus"];
+export type ZoneClusteringMethod = components["schemas"]["ZoneClusteringMethod"];
+export type SourceSceneRef = components["schemas"]["SourceSceneRef"];
+export type IndexStatSummary = components["schemas"]["IndexStatSummary"];
+export type GeoJsonMultiPolygon = components["schemas"]["GeoJsonMultiPolygon"];
+export type ZoneGeoJsonFeatureProperties = components["schemas"]["ZoneGeoJsonFeatureProperties"];
+export type ZoneGeoJsonFeature = components["schemas"]["ZoneGeoJsonFeature"];
+export type ZoneGeoJsonFeatureCollection = components["schemas"]["ZoneGeoJsonFeatureCollection"];
+export type ManagementZoneItem = components["schemas"]["ManagementZoneItem"];
+export type ZoneMapSummaryItem = components["schemas"]["ZoneMapSummaryItem"];
+export type CreateZoneMapRequest = components["schemas"]["CreateZoneMapRequest"];
+export type UpdateZoneMapRequest = components["schemas"]["UpdateZoneMapRequest"];
+export type UpdateManagementZoneRequest = components["schemas"]["UpdateManagementZoneRequest"];
+export type MergeZonesRequest = components["schemas"]["MergeZonesRequest"];
+export type ZoneMapCreateData = components["schemas"]["ZoneMapCreateData"];
+export type ZoneMapCreateResponse = components["schemas"]["ProvenancedResponse_ZoneMapCreateData_"];
+export type ZoneMapListData = components["schemas"]["ZoneMapListData"];
+export type ZoneMapListResponse = components["schemas"]["ProvenancedResponse_ZoneMapListData_"];
+export type ZoneMapDetailData = components["schemas"]["ZoneMapDetailData"];
+export type ZoneMapDetailResponse = components["schemas"]["ProvenancedResponse_ZoneMapDetailData_"];
+export type ArchiveZoneMapResponse = components["schemas"]["ArchiveZoneMapResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

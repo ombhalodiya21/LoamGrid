@@ -564,6 +564,7 @@ describe("Phase 15B Calibrations, Multi-Parcel Comparisons, Release 2 Exports & 
       field_scouting: "field-scouting-v1.0",
       farm_economics: "farm-economics-v1.0",
       advisory_rules: "advisory-rules-v1.0",
+      management_zones_kmeans: "management-zones-kmeans-v1.0",
     };
 
     const actualMap = Object.fromEntries(

@@ -47,6 +47,7 @@ from loamgrid_worker.handlers.satellite_discovery import (
 from loamgrid_worker.handlers.soil_baseline import handle_enrichment_soil_baseline
 from loamgrid_worker.handlers.system import handle_noop_health
 from loamgrid_worker.handlers.weather_sync import handle_enrichment_weather_sync
+from loamgrid_worker.handlers.zone_generation import handle_zones_generate_map
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +124,7 @@ class JobRunner:
             "attachment.sanitize_exif": handle_attachment_sanitize_exif,
             "advisories.evaluate_farm": handle_advisories_evaluate_farm,
             "notifications.send_digest": handle_notifications_send_digest,
+            "zones.generate_map": handle_zones_generate_map,
         }
 
     def reclaim_stale_jobs(self, *, now: datetime | None = None) -> int:

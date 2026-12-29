@@ -81,6 +81,14 @@ class SendFarmDigestPayload(BaseModel):
     delivery_kind: Literal["scheduled", "test"] = "scheduled"
 
 
+class GenerateZoneMapPayload(BaseModel):
+    """Strict payload schema for zones.generate_map."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    zone_map_id: uuid.UUID
+
+
 JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "system.noop_health": NoopHealthPayload,
     "enrichment.weather_sync": WeatherSyncPayload,
@@ -90,6 +98,7 @@ JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "attachment.sanitize_exif": SanitizeAttachmentExifPayload,
     "advisories.evaluate_farm": EvaluateFarmAdvisoriesPayload,
     "notifications.send_digest": SendFarmDigestPayload,
+    "zones.generate_map": GenerateZoneMapPayload,
 }
 
 

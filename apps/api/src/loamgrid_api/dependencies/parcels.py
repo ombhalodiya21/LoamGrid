@@ -19,6 +19,7 @@ from loamgrid_core.models.parcels import FarmFeature, Parcel, Season
 from loamgrid_core.models.research import ParcelCalibration, ResearchExperiment
 from loamgrid_core.models.scouting import Attachment, FieldEvent
 from loamgrid_core.models.soil import SoilSample
+from loamgrid_core.models.zones import ZoneMap
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,6 +324,49 @@ def require_experiment_permission(
         farm, membership = authorize_farm_access(session, user.id, exp.farm_id, permission)
         return AuthorizedExperimentContext(
             experiment=exp,
+            farm=farm,
+            membership=membership,
+            user=user,
+        )
+
+    return _dependency
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizedZoneMapContext:
+    """Verified management zone map, parent parcel, farm, active membership, and user."""
+
+    zone_map: ZoneMap
+    parcel: Parcel
+    farm: Farm
+    membership: FarmMembership
+    user: User
+
+
+def require_zone_map_permission(
+    permission: FarmPermission,
+) -> Callable[..., AuthorizedZoneMapContext]:
+    """Resolve zone map & parent parcel, verify non-archived, and enforce farm BOLA."""
+
+    def _dependency(
+        zone_map_id: uuid.UUID,
+        user: User = Depends(require_verified_user),
+        session: Session = Depends(get_db_session),
+    ) -> AuthorizedZoneMapContext:
+        zone_map = session.get(ZoneMap, zone_map_id)
+        if zone_map is None or zone_map.archived_at is not None:
+            raise AppError(
+                status_code=404,
+                code="not_found",
+                message="Zone map not found.",
+            )
+        parcel = session.get(Parcel, zone_map.parcel_id)
+        if parcel is None or parcel.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Parcel not found.")
+        farm, membership = authorize_farm_access(session, user.id, parcel.farm_id, permission)
+        return AuthorizedZoneMapContext(
+            zone_map=zone_map,
+            parcel=parcel,
             farm=farm,
             membership=membership,
             user=user,
