@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -22,6 +23,17 @@ WGS84_PRJ_WKT = (
     'UNIT["Degree",0.0174532925199433]]'
 )
 _ZIP_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
+_MAX_STEM_LEN = 32
+_DBF_FIELD_SPECS: tuple[tuple[str, str, int, int], ...] = (
+    ("ZONE_ID", "C", 16, 0),
+    ("ZONE_RANK", "N", 6, 0),
+    ("ZONE_LBL", "C", 40, 0),
+    ("RATE_HA", "N", 14, 4),
+    ("RATE_UNIT", "C", 16, 0),
+    ("AREA_HA", "N", 12, 4),
+    ("TOT_QTY", "N", 14, 4),
+    ("PROD_NAME", "C", 40, 0),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,22 +61,41 @@ def _ring_signed_area(ring: Sequence[Sequence[float]]) -> float:
     return total * 0.5
 
 
+def truncate_utf8_bytes(text: str, max_bytes: int) -> str:
+    """Truncate text cleanly at UTF-8 byte boundaries so encoded length <= max_bytes."""
+    if max_bytes <= 0:
+        return ""
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    truncated = encoded[:max_bytes]
+    while truncated:
+        try:
+            return truncated.decode("utf-8")
+        except UnicodeDecodeError:
+            truncated = truncated[:-1]
+    return ""
+
+
 def ensure_esrifile_winding(
     ring: Sequence[Sequence[float]],
     *,
     is_hole: bool,
 ) -> list[list[float]]:
-    """Enforce ESRI Shapefile ring orientation (CW for exterior, CCW for interior holes)."""
+    """Enforce ESRI Shapefile ring orientation (CW for exterior, CCW for interior holes).
+
+    Explicitly closes unclosed rings and returns [] for degenerate rings with < 4 vertices.
+    """
     pts = [[float(pt[0]), float(pt[1])] for pt in ring]
     if len(pts) < 3:
-        raise ValueError("Shapefile polygon ring must have at least 3 vertices.")
+        return []
     if pts[0] != pts[-1]:
         pts.append([pts[0][0], pts[0][1]])
     if len(pts) < 4:
-        raise ValueError("Closed Shapefile polygon ring must have at least 4 coordinates.")
+        return []
 
     area = _ring_signed_area(pts)
-    if is_hole and area < 0.0 or not is_hole and area > 0.0:
+    if (is_hole and area < 0.0) or (not is_hole and area > 0.0):
         pts.reverse()
     return pts
 
@@ -86,8 +117,14 @@ def _extract_esrifile_parts(geojson: Mapping[str, Any]) -> list[list[list[float]
     for poly in polygons:
         if not poly:
             continue
-        for ring_idx, raw_ring in enumerate(poly):
-            parts.append(ensure_esrifile_winding(raw_ring, is_hole=(ring_idx > 0)))
+        exterior = ensure_esrifile_winding(poly[0], is_hole=False)
+        if not exterior:
+            continue
+        parts.append(exterior)
+        for hole_ring in poly[1:]:
+            wound_hole = ensure_esrifile_winding(hole_ring, is_hole=True)
+            if wound_hole:
+                parts.append(wound_hole)
     if not parts:
         raise ValueError("Zone geometry contains no valid polygon rings.")
     return parts
@@ -121,26 +158,21 @@ def build_vra_shapefile_zip(
         shapeType=shapefile.POLYGON,
         encoding="utf-8",
     )
-    # Strict <= 10 character DBF field names
-    writer.field("ZONE_ID", "C", size=16)
-    writer.field("ZONE_RANK", "N", size=6, decimal=0)
-    writer.field("ZONE_LBL", "C", size=80)
-    writer.field("RATE_HA", "N", size=14, decimal=4)
-    writer.field("RATE_UNIT", "C", size=16)
-    writer.field("AREA_HA", "N", size=12, decimal=4)
-    writer.field("TOT_QTY", "N", size=14, decimal=4)
-    writer.field("PROD_NAME", "C", size=80)
+    for field_name, field_type, size, decimal in _DBF_FIELD_SPECS:
+        assert field_name.isascii() and field_name.isupper() and len(field_name) <= 10
+        writer.field(field_name, field_type, size=size, decimal=decimal)
 
-    clean_prod = product_name.strip()[:80]
+    clean_prod = truncate_utf8_bytes(product_name.strip(), 40)
+    clean_unit = truncate_utf8_bytes(spec.display_label.strip(), 16)
     for zone in sorted(zones, key=lambda z: z.zone_rank):
         parts = _extract_esrifile_parts(zone.geometry_geojson)
         writer.poly(parts)
         writer.record(
-            zone.zone_code[:16],
+            truncate_utf8_bytes(zone.zone_code.strip(), 16),
             int(zone.zone_rank),
-            zone.zone_label[:80],
+            truncate_utf8_bytes(zone.zone_label.strip(), 40),
             quantize_qty(zone.target_rate_per_ha),
-            spec.display_label[:16],
+            clean_unit,
             quantize_qty(zone.area_ha),
             quantize_qty(zone.zone_total_quantity),
             clean_prod,
@@ -148,7 +180,9 @@ def build_vra_shapefile_zip(
 
     writer.close()
 
-    clean_stem = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in stem).strip("._-")
+    clean_stem = (
+        re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("._-")[:_MAX_STEM_LEN].rstrip("._-")
+    )
     if not clean_stem:
         clean_stem = "loamgrid_vra"
 

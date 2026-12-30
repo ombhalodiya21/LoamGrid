@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
@@ -554,3 +555,196 @@ def test_vra_bola_role_matrix(
         ).status_code
         == 403
     )
+    assert (
+        client.post(
+            f"/api/v1/vra-prescriptions/{rx_id}/clone",
+            headers=_headers(res_token),
+            json={},
+        ).status_code
+        == 403
+    )
+
+
+def test_vra_clone_archived_parent_zonemap_resilience_and_timezone_unpriced_lots(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    client, session_factory, _email, settings = test_context
+    admin_id, admin_token = _create_user(
+        session_factory, settings, email="vra-clone@example.org", display_name="VRA Clone"
+    )
+    farm_id = client.post(
+        "/api/v1/farms",
+        headers=_headers(admin_token),
+        json={"name": "Clone Farm", "country_code": "IN", "timezone": "Asia/Kolkata"},
+    ).json()["id"]
+    parcel_id = client.post(
+        f"/api/v1/farms/{farm_id}/parcels",
+        headers=_headers(admin_token),
+        json={"name": "Clone Parcel", "boundary": SAMPLE_POLYGON},
+    ).json()["id"]
+    zm_id, _ = _seed_ready_zone_map(
+        session_factory,
+        farm_id=uuid.UUID(farm_id),
+        parcel_id=uuid.UUID(parcel_id),
+        user_id=admin_id,
+    )
+
+    today_ist = datetime.now(UTC).astimezone(ZoneInfo("Asia/Kolkata")).date()
+    with session_factory() as db:
+        item = InputCatalogItem(
+            farm_id=uuid.UUID(farm_id),
+            name="DAP 18-46-0",
+            category=InputCategory.FERTILIZER,
+            unit=MeasurementUnit.KG,
+            created_by_user_id=admin_id,
+        )
+        db.add(item)
+        db.flush()
+        # Lot 1: unpriced, valid today in Asia/Kolkata
+        db.add(
+            InventoryLot(
+                farm_id=uuid.UUID(farm_id),
+                input_item_id=item.id,
+                batch_code="DAP-UNPRICED",
+                quantity_initial=Decimal("200.0000"),
+                quantity_remaining=Decimal("200.0000"),
+                unit_cost=None,
+                currency_code="INR",
+                purchased_at=today_ist - timedelta(days=5),
+                expires_at=today_ist + timedelta(days=30),
+            )
+        )
+        # Lot 2: priced, valid today
+        db.add(
+            InventoryLot(
+                farm_id=uuid.UUID(farm_id),
+                input_item_id=item.id,
+                batch_code="DAP-PRICED",
+                quantity_initial=Decimal("300.0000"),
+                quantity_remaining=Decimal("300.0000"),
+                unit_cost=Decimal("27.0000"),
+                currency_code="INR",
+                purchased_at=today_ist - timedelta(days=2),
+                expires_at=today_ist + timedelta(days=10),
+            )
+        )
+        # Lot 3: expired yesterday in Asia/Kolkata
+        db.add(
+            InventoryLot(
+                farm_id=uuid.UUID(farm_id),
+                input_item_id=item.id,
+                batch_code="DAP-EXPIRED",
+                quantity_initial=Decimal("999.0000"),
+                quantity_remaining=Decimal("999.0000"),
+                unit_cost=Decimal("20.0000"),
+                currency_code="INR",
+                purchased_at=today_ist - timedelta(days=30),
+                expires_at=today_ist - timedelta(days=1),
+            )
+        )
+        db.commit()
+        item_id = str(item.id)
+
+    create_resp = client.post(
+        f"/api/v1/parcels/{parcel_id}/vra-prescriptions",
+        headers=_headers(admin_token),
+        json={
+            "zone_map_id": str(zm_id),
+            "title": "Basal DAP Application",
+            "operation_type": "fertilization",
+            "rate_unit": "kg_ha",
+            "input_item_id": item_id,
+            "default_out_of_zone_rate": "0",
+            "max_allowed_rate": "150",
+        },
+    )
+    assert create_resp.status_code == 201
+    rx_id = create_resp.json()["data"]["prescription"]["id"]
+    zr_ids = [zr["id"] for zr in create_resp.json()["data"]["zone_rates"]]
+
+    patch_resp = client.patch(
+        f"/api/v1/vra-prescriptions/{rx_id}",
+        headers=_headers(admin_token),
+        json={
+            "zone_rates": [
+                {"zone_rate_id": zr_ids[0], "target_rate_per_ha": "100", "rationale": "Zone 1"},
+                {"zone_rate_id": zr_ids[1], "target_rate_per_ha": "80"},
+                {"zone_rate_id": zr_ids[2], "target_rate_per_ha": "60"},
+            ]
+        },
+    )
+    assert patch_resp.status_code == 200
+    inv = patch_resp.json()["data"]["inventory_check"]
+    assert Decimal(str(inv["available_quantity"])) == Decimal("500.0000")
+    assert inv["active_lot_count"] == 2
+    assert inv["expiring_soon_lot_count"] == 1
+    assert inv["unpriced_lot_count"] == 1
+
+    # Mark ready -> soft-archive parent ZoneMap -> detail, download, and clone MUST ALL succeed!
+    with session_factory() as db:
+        rx_row = db.get(VraPrescription, uuid.UUID(rx_id))
+        assert rx_row is not None
+        rx_row.status = VraPrescriptionStatus.READY
+        rx_row.label_safety_acknowledged = True
+        rx_row.approved_by_user_id = admin_id
+        rx_row.approved_at = datetime.now(UTC)
+        rx_row.shapefile_object_key = f"vra/{farm_id}/{rx_id}/dap_shp.zip"
+        rx_row.shapefile_filename = "dap_shp.zip"
+        rx_row.shapefile_byte_size = 2048
+        rx_row.shapefile_sha256 = "d" * 64
+        rx_row.expires_at = datetime.now(UTC) + timedelta(days=5)
+        db.commit()
+
+    del_zm = client.delete(f"/api/v1/zone-maps/{zm_id}", headers=_headers(admin_token))
+    assert del_zm.status_code == 200
+
+    assert (
+        client.get(f"/api/v1/vra-prescriptions/{rx_id}", headers=_headers(admin_token)).status_code
+        == 200
+    )
+    assert (
+        client.get(
+            f"/api/v1/vra-prescriptions/{rx_id}/download?artifact=shapefile",
+            headers=_headers(admin_token),
+        ).status_code
+        == 200
+    )
+
+    clone_resp = client.post(
+        f"/api/v1/vra-prescriptions/{rx_id}/clone",
+        headers=_headers(admin_token),
+        json={},
+    )
+    assert clone_resp.status_code == 201
+    c_data = clone_resp.json()["data"]
+    cloned_rx = c_data["prescription"]
+    assert cloned_rx["id"] != rx_id
+    assert cloned_rx["title"] == "Basal DAP Application (Copy)"
+    assert cloned_rx["status"] == "draft"
+    assert cloned_rx["label_safety_acknowledged"] is False
+    assert cloned_rx["approved_by_user_id"] is None
+    assert cloned_rx["shapefile_ready"] is False
+    assert cloned_rx["shapefile_byte_size"] == 0
+    assert cloned_rx["isoxml_ready"] is False
+    assert len(c_data["zone_rates"]) == 3
+    assert [Decimal(str(z["target_rate_per_ha"])) for z in c_data["zone_rates"]] == [
+        Decimal("100.0000"),
+        Decimal("80.0000"),
+        Decimal("60.0000"),
+    ]
+
+    # Also test cloning expired and failed prescriptions with custom title
+    for extra_status in (VraPrescriptionStatus.EXPIRED, VraPrescriptionStatus.FAILED):
+        with session_factory() as db:
+            rx_row = db.get(VraPrescription, uuid.UUID(rx_id))
+            assert rx_row is not None
+            rx_row.status = extra_status
+            db.commit()
+        r_extra = client.post(
+            f"/api/v1/vra-prescriptions/{rx_id}/clone",
+            headers=_headers(admin_token),
+            json={"title": f"Cloned From {extra_status.value}"},
+        )
+        assert r_extra.status_code == 201
+        assert r_extra.json()["data"]["prescription"]["status"] == "draft"
+        assert r_extra.json()["data"]["prescription"]["title"] == f"Cloned From {extra_status.value}"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from collections.abc import Mapping, Sequence
@@ -19,6 +20,8 @@ from loamgrid_core.vra.calculations import (
 
 _ZIP_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
 _INT32_MAX = 2_147_483_647
+_MAX_DESIGNATOR_LEN = 32
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,10 +49,22 @@ class IsoxmlZoneInput:
     geometry_geojson: Mapping[str, Any]
 
 
+def _clean_designator(value: str, fallback: str, max_len: int = _MAX_DESIGNATOR_LEN) -> str:
+    """Strip ASCII control characters and enforce ISO 11783-10 <= 32-char designator bounds."""
+    cleaned = _CONTROL_CHARS_RE.sub(" ", value).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    if not cleaned:
+        cleaned = _CONTROL_CHARS_RE.sub(" ", fallback).strip()
+    return cleaned[:max_len]
+
+
 def _normalize_ring(raw_ring: Sequence[Sequence[float]]) -> list[tuple[float, float]]:
     pts = [(float(pt[0]), float(pt[1])) for pt in raw_ring]
     if len(pts) < 3:
         raise ValueError("Polygon ring must contain at least 3 vertices.")
+    for lon, lat in pts:
+        if not (-180.0 <= lon <= 180.0) or not (-90.0 <= lat <= 90.0):
+            raise ValueError(f"Coordinate ({lon}, {lat}) out of WGS84 bounds.")
     if pts[0] != pts[-1]:
         pts.append(pts[0])
     if len(pts) < 4:
@@ -106,6 +121,23 @@ def _validate_serialized_taskdata(xml_bytes: bytes) -> None:
     if root.attrib.get("VersionMajor") != "4" or root.attrib.get("VersionMinor") != "3":
         raise ValueError("ISOXML root must declare VersionMajor='4' and VersionMinor='3'.")
 
+    designator_checks = (
+        ("FRM", "B"),
+        ("PFD", "C"),
+        ("PGP", "B"),
+        ("PDT", "B"),
+        ("VPN", "E"),
+        ("TSK", "B"),
+        ("TZN", "B"),
+    )
+    for tag, attr in designator_checks:
+        for el in root.iter(tag):
+            val_str = el.attrib.get(attr, "")
+            if len(val_str) > _MAX_DESIGNATOR_LEN:
+                raise ValueError(
+                    f"ISOXML <{tag} {attr}='{val_str}'> exceeds {_MAX_DESIGNATOR_LEN} characters."
+                )
+
     for pdv in root.iter("PDV"):
         raw_b = pdv.attrib.get("B")
         if raw_b is None:
@@ -121,6 +153,11 @@ def _validate_serialized_taskdata(xml_bytes: bytes) -> None:
         pts = list(lsg.findall("PNT"))
         if len(pts) < 4:
             raise ValueError(f"ISOXML <LSG> ring has {len(pts)} points; expected >= 4.")
+        for pt in pts:
+            lat = float(pt.attrib["C"])
+            lon = float(pt.attrib["D"])
+            if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lon <= 180.0):
+                raise ValueError(f"ISOXML <PNT> out of WGS84 range: C={lat}, D={lon}.")
         first = (pts[0].attrib.get("C"), pts[0].attrib.get("D"))
         last = (pts[-1].attrib.get("C"), pts[-1].attrib.get("D"))
         if first != last:
@@ -151,12 +188,13 @@ def build_taskdata_xml(
         },
     )
 
-    farm_name = prescription_meta.farm_name.strip()[:80] or "LoamGrid Farm"
-    parcel_name = prescription_meta.parcel_name.strip()[:80] or "LoamGrid Parcel"
+    farm_name = _clean_designator(prescription_meta.farm_name, "LoamGrid Farm")
+    parcel_name = _clean_designator(prescription_meta.parcel_name, "LoamGrid Parcel")
     area_m2_int = max(1, int((to_decimal(prescription_meta.parcel_area_ha) * Decimal("10000")).to_integral_value()))
-    title = prescription_meta.title.strip()[:80] or "VRA Prescription"
-    op_type = str(prescription_meta.operation_type).strip()[:32] or "fertilization"
-    product_name = prescription_meta.product_name.strip()[:80] or "Product"
+    title = _clean_designator(prescription_meta.title, "VRA Prescription")
+    op_type = _clean_designator(str(prescription_meta.operation_type), "fertilization")
+    product_name = _clean_designator(prescription_meta.product_name, "Product")
+    vpn_unit_label = _clean_designator(spec.display_label, "unit")
 
     ET.SubElement(root, "FRM", {"A": "FRM1", "B": farm_name})
 
@@ -181,9 +219,9 @@ def build_taskdata_xml(
         {
             "A": "VPN1",
             "B": "0",
-            "C": _format_scale(spec.iso_resolution),
+            "C": _format_scale(spec.vpn_display_scale),
             "D": "2",
-            "E": spec.display_label,
+            "E": vpn_unit_label,
         },
     )
 
@@ -224,7 +262,10 @@ def build_taskdata_xml(
         if zone.zone_rank <= 0:
             raise ValueError("Zone rank must be >= 1 so TZN A='0' remains reserved for out-of-zone default.")
         rate_pdv = compute_iso_pdv_value(zone.target_rate_per_ha, unit_enum)
-        tzn_label = f"{zone.zone_code} {zone.zone_label}".strip()[:80]
+        tzn_label = _clean_designator(
+            f"{zone.zone_code} {zone.zone_label}",
+            zone.zone_code or f"Zone {zone.zone_rank}",
+        )
         tzn = ET.SubElement(tsk, "TZN", {"A": str(zone.zone_rank), "B": tzn_label})
         ET.SubElement(
             tzn,

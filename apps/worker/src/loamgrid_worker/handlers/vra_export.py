@@ -163,7 +163,7 @@ def _decode_geometry(element: WKBElement | str | object) -> dict[str, Any]:
 def _slug_stem(parcel_code: str, title: str, prescription_id: uuid.UUID) -> str:
     raw = f"{parcel_code}_{title}_{str(prescription_id)[:8]}".lower()
     clean = re.sub(r"[^a-z0-9_-]+", "_", raw).strip("._-")
-    return (clean[:64] or f"vra_{str(prescription_id)[:8]}").rstrip("._-")
+    return (clean[:32] or f"vra_{str(prescription_id)[:8]}").rstrip("._-")
 
 
 def _fail_prescription(
@@ -657,6 +657,33 @@ def handle_export_vra_prescription(
                 session.rollback()
                 _cleanup_uploaded()
                 return {"prescription_id": str(rx_id), "status": "archived"}
+
+            quota_stmt = select(FarmQuota).where(FarmQuota.farm_id == rx.farm_id)
+            if is_pg:
+                quota_stmt = quota_stmt.with_for_update()
+            locked_quota = session.execute(quota_stmt).scalar_one_or_none()
+            if locked_quota is not None:
+                existing_bytes = _sum_other_storage_bytes(
+                    session,
+                    farm_id=rx.farm_id,
+                    exclude_prescription_id=rx.id,
+                    now=now,
+                )
+                projected_mb = (existing_bytes + new_total_bytes) / (1024.0 * 1024.0)
+                if projected_mb > float(locked_quota.max_storage_mb):
+                    msg = (
+                        f"VRA export ({new_total_bytes} bytes) would exceed farm storage quota "
+                        f"({locked_quota.max_storage_mb} MB)."
+                    )
+                    session.rollback()
+                    _cleanup_uploaded()
+                    _fail_prescription(
+                        session,
+                        rx_id,
+                        error_code="storage_quota_exceeded",
+                        error_message=msg,
+                    )
+                    raise PermanentJobError(error_code="storage_quota_exceeded", message=msg)
 
             locked_rx.status = VraPrescriptionStatus.READY
             locked_rx.shapefile_object_key = shp_key

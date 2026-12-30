@@ -127,6 +127,22 @@ class ExportVraPrescriptionRequest(BaseModel):
     label_safety_acknowledged: bool
 
 
+class CloneVraPrescriptionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=140)
+
+    @field_validator("title")
+    @classmethod
+    def _strip_title(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Prescription title cannot be blank.")
+        return cleaned
+
+
 class CurrencyEstimatedCostItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -154,6 +170,7 @@ class VraInventorySanityItem(BaseModel):
     catalog_item_unit: str | None = None
     active_lot_count: int
     expiring_soon_lot_count: int
+    unpriced_lot_count: int = 0
     estimated_costs_by_currency: list[CurrencyEstimatedCostItem] = Field(default_factory=list)
     note: str
 

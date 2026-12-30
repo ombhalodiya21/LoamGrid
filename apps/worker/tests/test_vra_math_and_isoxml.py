@@ -128,6 +128,7 @@ def test_inventory_sanity_conversions_shortfall_expiry_and_multi_currency() -> N
     assert res_deficit.status == "deficit"
     assert res_deficit.available_quantity == Decimal("50.0000")
     assert res_deficit.shortfall_quantity == Decimal("140.0000")
+    assert res_deficit.unpriced_lot_count == 1
     assert res_deficit.estimated_costs_by_currency == []
 
     # 3. Incompatible units (seeds/ha total_unit='unit' vs catalog_item_unit='bag')
@@ -325,3 +326,111 @@ def test_isoxml_ddi_scaling_holes_and_roundtrip_validation() -> None:
             "ATTRIBUTIONS.txt",
         }
         assert ET.fromstring(zf.read("TASKDATA/TASKDATA.XML")).tag == "ISO11783_TaskData"
+
+
+@pytest.mark.parametrize(
+    ("rate_unit", "input_rate", "expected_ddi", "expected_pdv", "expected_vpn_c", "expected_display"),
+    [
+        (VraRateUnit.KG_HA, Decimal("220"), "0006", "22000", Decimal("0.01"), Decimal("220")),
+        (VraRateUnit.G_HA, Decimal("500"), "0006", "50", Decimal("10"), Decimal("500")),
+        (VraRateUnit.L_HA, Decimal("150"), "0001", "1500000", Decimal("0.0001"), Decimal("150")),
+        (VraRateUnit.ML_HA, Decimal("250"), "0001", "2500", Decimal("0.1"), Decimal("250")),
+        (VraRateUnit.SEEDS_HA, Decimal("80000"), "000B", "8000", Decimal("10"), Decimal("80000")),
+        (VraRateUnit.UNITS_HA, Decimal("80000"), "000B", "8000", Decimal("10"), Decimal("80000")),
+    ],
+)
+def test_isoxml_vpn_display_scale_all_six_units_lat_lon_and_32_char_designators(
+    rate_unit: VraRateUnit,
+    input_rate: Decimal,
+    expected_ddi: str,
+    expected_pdv: str,
+    expected_vpn_c: Decimal,
+    expected_display: Decimal,
+) -> None:
+    parcel_boundary = {
+        "type": "Polygon",
+        "coordinates": [
+            [
+                [70.800, 22.300],
+                [70.810, 22.300],
+                [70.810, 22.310],
+                [70.800, 22.310],
+                [70.800, 22.300],
+            ]
+        ],
+    }
+    long_str = "VeryLongFarmOrProductName\x00\nExceedingThirtyTwoCharacters12345"
+    xml_bytes = build_taskdata_xml(
+        IsoxmlPrescriptionMeta(
+            farm_name=long_str,
+            parcel_name=long_str,
+            parcel_area_ha=Decimal("10.0000"),
+            title=long_str,
+            operation_type="fertilization_long_operation_name_over_32",
+            product_name=long_str,
+            rate_unit=rate_unit,
+            default_out_of_zone_rate=Decimal("0"),
+        ),
+        parcel_boundary,
+        [IsoxmlZoneInput(1, "Z1", "Very Long Zone Label Over 32 Characters\t!", input_rate, parcel_boundary)],
+    )
+    root = ET.fromstring(xml_bytes)
+    vpn = root.find("./VPN")
+    assert vpn is not None
+    assert Decimal(vpn.attrib["C"]) == expected_vpn_c
+
+    pdv = root.find("./TSK/TZN[@A='1']/PDV")
+    assert pdv is not None
+    assert pdv.attrib["A"] == expected_ddi
+    assert pdv.attrib["B"] == expected_pdv
+    assert Decimal(pdv.attrib["B"]) * Decimal(vpn.attrib["C"]) == expected_display
+
+    # Strict <= 32-char XML designator bounds and zero control characters
+    for tag, attr in (
+        ("FRM", "B"),
+        ("PFD", "C"),
+        ("PGP", "B"),
+        ("PDT", "B"),
+        ("VPN", "E"),
+        ("TSK", "B"),
+        ("TZN", "B"),
+    ):
+        for el in root.iter(tag):
+            val = el.attrib[attr]
+            assert len(val) <= 32
+            assert "\x00" not in val and "\n" not in val and "\t" not in val
+
+    # Strict PNT C=lat (22.3x), PNT D=lon (70.8x)
+    for pnt in root.iter("PNT"):
+        lat_val = float(pnt.attrib["C"])
+        lon_val = float(pnt.attrib["D"])
+        assert 22.0 <= lat_val <= 23.0
+        assert 70.0 <= lon_val <= 71.0
+
+
+def test_isoxml_quantization_rounding_note_surfaced_in_summary() -> None:
+    # 504 g/ha quantizes to PDV B="50" -> 50 * 10 = 500 g/ha (-4 g/ha delta)
+    assert compute_iso_pdv_value(Decimal("504"), VraRateUnit.G_HA) == 50
+    summary = render_prescription_summary_txt(
+        prescription_id="rx-q",
+        title="Micronutrient Foliar",
+        farm_name="Gujarat Demo",
+        parcel_name="North Block",
+        zone_map_id="zm-1",
+        operation_type="spraying",
+        product_name="Chelated Zinc",
+        rate_unit=VraRateUnit.G_HA,
+        default_out_of_zone_rate=Decimal("0"),
+        max_allowed_rate=Decimal("1000"),
+        total_area_ha=Decimal("10.0000"),
+        total_product_quantity=Decimal("5040.0000"),
+        weighted_avg_rate=Decimal("504.0000"),
+        effective_native_resolution_m=10,
+        source_scene_count=3,
+        zone_rows=[
+            ("Z1", "Low", Decimal("10.0000"), Decimal("504.0000"), Decimal("5040.0000"), None),
+        ],
+    )
+    assert "ISOXML INTEGER PDV QUANTIZATION NOTES" in summary
+    assert "PDV B=50" in summary
+    assert "500.0000 g/ha" in summary

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from loamgrid_api.errors import AppError
 from loamgrid_api.schemas.vra import (
     ArchiveVraPrescriptionResponse,
+    CloneVraPrescriptionRequest,
     CreateVraPrescriptionRequest,
     CurrencyEstimatedCostItem,
     ExportVraPrescriptionRequest,
@@ -89,6 +90,30 @@ def _safe_zoneinfo(tz_name: str) -> ZoneInfo:
         return ZoneInfo(tz_name)
     except ZoneInfoNotFoundError:
         return ZoneInfo("UTC")
+
+
+def _lock_prescription_for_update(db: Session, prescription_id: uuid.UUID) -> VraPrescription:
+    stmt = select(VraPrescription).where(
+        VraPrescription.id == prescription_id,
+        VraPrescription.archived_at.is_(None),
+    )
+    if _db_is_postgresql(db):
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    locked = db.execute(stmt).scalar_one_or_none()
+    if locked is None:
+        raise AppError(
+            status_code=404,
+            code="not_found",
+            message="VRA prescription not found.",
+        )
+    return locked
+
+
+def _format_copy_title(source_title: str) -> str:
+    suffix = " (Copy)"
+    max_base = 140 - len(suffix)
+    base = source_title.strip()[:max_base].rstrip()
+    return f"{base}{suffix}" if base else "VRA Prescription (Copy)"
 
 
 def _format_rate_number(val: Decimal) -> str:
@@ -265,6 +290,7 @@ def _compute_inventory_check_for_prescription(
         catalog_item_unit=result.catalog_item_unit,
         active_lot_count=result.active_lot_count,
         expiring_soon_lot_count=result.expiring_soon_lot_count,
+        unpriced_lot_count=result.unpriced_lot_count,
         estimated_costs_by_currency=[
             CurrencyEstimatedCostItem(
                 currency_code=c.currency_code,
@@ -807,6 +833,7 @@ def update_prescription(
     ip_address: str,
 ) -> VraPrescriptionDetailResponse:
     """Update draft prescription metadata/rates, enforcing post-export immutability."""
+    prescription = _lock_prescription_for_update(db, prescription.id)
     locked_statuses = (
         VraPrescriptionStatus.APPROVED,
         VraPrescriptionStatus.EXPORTING,
@@ -1040,6 +1067,7 @@ def approve_and_export(
     ip_address: str,
 ) -> VraPrescriptionExportResponse:
     """Enforce human-in-the-loop safety gates, approve prescription, and enqueue worker export."""
+    prescription = _lock_prescription_for_update(db, prescription.id)
     if not payload.label_safety_acknowledged:
         raise AppError(
             status_code=422,
@@ -1274,6 +1302,189 @@ def get_prescription_download(
     )
 
 
+def clone_prescription(
+    db: Session,
+    *,
+    prescription: VraPrescription,
+    parcel: Parcel,
+    farm: Farm,
+    actor: User,
+    payload: CloneVraPrescriptionRequest | None,
+    request_id: str,
+    ip_address: str,
+) -> VraPrescriptionDetailResponse:
+    """Non-destructively clone any non-archived prescription into a new editable draft."""
+    source_rx = _lock_prescription_for_update(db, prescription.id)
+    source_zones = list(
+        db.execute(
+            select(VraZoneRate)
+            .where(VraZoneRate.prescription_id == source_rx.id)
+            .order_by(VraZoneRate.zone_rank.asc())
+        )
+        .scalars()
+        .all()
+    )
+    if not source_zones:
+        raise AppError(
+            status_code=422,
+            code="invalid_input",
+            message="Source prescription has no zone rate snapshots to clone.",
+        )
+
+    ewkt_by_rate_id: dict[uuid.UUID, object] = {}
+    if _db_is_postgresql(db):
+        rows = (
+            db.execute(
+                text(
+                    "SELECT id, ST_AsEWKT(geometry) AS ewkt "
+                    "FROM vra_zone_rates WHERE prescription_id = :rx_id"
+                ),
+                {"rx_id": source_rx.id},
+            )
+            .mappings()
+            .all()
+        )
+        for r in rows:
+            zid = r["id"] if isinstance(r["id"], uuid.UUID) else uuid.UUID(str(r["id"]))
+            ewkt_by_rate_id[zid] = str(r["ewkt"])
+    else:
+        for zr in source_zones:
+            decoded = decode_geometry_element(zr.geometry)
+            if decoded.get("type") == "Polygon":
+                decoded = {"type": "MultiPolygon", "coordinates": [decoded["coordinates"]]}
+            poly_strs = []
+            for poly in decoded.get("coordinates", []):
+                ring_strs = [
+                    "(" + ", ".join(f"{float(pt[0])} {float(pt[1])}" for pt in ring) + ")"
+                    for ring in poly
+                ]
+                poly_strs.append(f"({', '.join(ring_strs)})")
+            ewkt_by_rate_id[zr.id] = f"SRID=4326;MULTIPOLYGON({', '.join(poly_strs)})"
+
+    new_title = (
+        payload.title[:140]
+        if payload is not None and payload.title is not None
+        else _format_copy_title(source_rx.title)
+    )
+    totals = compute_prescription_totals(
+        [
+            (
+                to_decimal(zr.area_ha),
+                to_decimal(zr.target_rate_per_ha) if zr.target_rate_per_ha is not None else None,
+            )
+            for zr in source_zones
+        ],
+        source_rx.rate_unit,
+    )
+
+    now = datetime.now(UTC)
+    cloned = VraPrescription(
+        farm_id=farm.id,
+        parcel_id=parcel.id,
+        zone_map_id=source_rx.zone_map_id,
+        season_id=source_rx.season_id,
+        input_item_id=source_rx.input_item_id,
+        title=new_title,
+        product_name=source_rx.product_name,
+        operation_type=source_rx.operation_type,
+        rate_unit=source_rx.rate_unit,
+        default_out_of_zone_rate=quantize_qty(to_decimal(source_rx.default_out_of_zone_rate)),
+        max_allowed_rate=(
+            quantize_qty(to_decimal(source_rx.max_allowed_rate))
+            if source_rx.max_allowed_rate is not None
+            else None
+        ),
+        total_area_ha=totals.total_area_ha,
+        total_product_quantity=totals.total_product_quantity,
+        total_product_unit=totals.total_product_unit,
+        weighted_avg_rate=totals.weighted_avg_rate,
+        effective_native_resolution_m=int(source_rx.effective_native_resolution_m),
+        source_scene_count=int(source_rx.source_scene_count),
+        status=VraPrescriptionStatus.DRAFT,
+        export_format=VraExportFormat.BOTH,
+        label_safety_acknowledged=False,
+        approved_by_user_id=None,
+        approved_at=None,
+        job_id=None,
+        shapefile_object_key=None,
+        shapefile_filename=None,
+        shapefile_byte_size=0,
+        shapefile_sha256=None,
+        isoxml_object_key=None,
+        isoxml_filename=None,
+        isoxml_byte_size=0,
+        isoxml_sha256=None,
+        expires_at=None,
+        completed_at=None,
+        error_code=None,
+        error_message=None,
+        notes=source_rx.notes,
+        created_by_user_id=actor.id,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(cloned)
+    db.flush()
+
+    for idx, zr in enumerate(source_zones):
+        rate_val = (
+            quantize_qty(to_decimal(zr.target_rate_per_ha))
+            if zr.target_rate_per_ha is not None
+            else None
+        )
+        db.add(
+            VraZoneRate(
+                prescription_id=cloned.id,
+                management_zone_id=zr.management_zone_id,
+                zone_rank=zr.zone_rank,
+                zone_code=zr.zone_code,
+                zone_label=zr.zone_label,
+                color_hex=zr.color_hex,
+                geometry=ewkt_by_rate_id[zr.id],
+                area_ha=quantize_qty(to_decimal(zr.area_ha)),
+                target_rate_per_ha=rate_val,
+                zone_total_quantity=totals.zone_total_quantities[idx],
+                rationale=zr.rationale,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+    record_audit_event(
+        db,
+        actor_user_id=actor.id,
+        farm_id=farm.id,
+        action="vra_prescription.clone",
+        resource_type="vra_prescription",
+        resource_id=str(cloned.id),
+        request_id=request_id,
+        ip_address=ip_address,
+        detail={
+            "source_prescription_id": str(source_rx.id),
+            "source_status": source_rx.status.value,
+            "parcel_id": str(parcel.id),
+            "zone_map_id": str(source_rx.zone_map_id),
+            "zone_count": len(source_zones),
+        },
+    )
+    db.commit()
+    db.refresh(cloned)
+
+    detail_data, cloned_rates = _build_detail_data(db, farm=farm, prescription=cloned)
+    missing_inputs = [
+        f"zone_rate:{zr.zone_code}" for zr in cloned_rates if zr.target_rate_per_ha is None
+    ]
+    return VraPrescriptionDetailResponse(
+        data=detail_data,
+        provenance=_build_vra_provenance(
+            parcel=parcel,
+            prescription=cloned,
+            zone_rates=cloned_rates,
+            missing_inputs=missing_inputs,
+        ),
+    )
+
+
 def archive_prescription(
     db: Session,
     *,
@@ -1285,6 +1496,7 @@ def archive_prescription(
     ip_address: str,
 ) -> ArchiveVraPrescriptionResponse:
     """Delete any S3 VRA ZIP artifacts and soft-archive the prescription."""
+    prescription = _lock_prescription_for_update(db, prescription.id)
     for key in (prescription.shapefile_object_key, prescription.isoxml_object_key):
         if key:
             try:

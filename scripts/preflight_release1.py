@@ -23,6 +23,7 @@ BANNED_HEAVY_DEPS: frozenset[str] = frozenset(
         "geopandas",
         "shapely",
         "pandas",
+        "lxml",
         "paho-mqtt",
         "scipy",
         "scikit-learn",
@@ -36,6 +37,7 @@ BANNED_WORKER_DEPS: frozenset[str] = frozenset(
         "shapely",
         "geopandas",
         "pandas",
+        "lxml",
     }
 )
 

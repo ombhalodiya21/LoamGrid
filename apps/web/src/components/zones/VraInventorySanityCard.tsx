@@ -96,9 +96,9 @@ export function VraInventorySanityCard({
       </div>
 
       <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-(--lg-border) pt-2.5">
-        <div>
+        <div className="min-w-0">
           <div className="text-[11px] text-(--lg-ink-muted)">{ti("requiredLabel")}</div>
-          <div className="tabular-data font-semibold text-(--lg-ink-primary)">
+          <div className="tabular-data break-words font-semibold text-(--lg-ink-primary)">
             {inventoryCheck.required_quantity !== null &&
             inventoryCheck.required_quantity !== undefined
               ? `${formatQty(inventoryCheck.required_quantity)} ${inventoryCheck.unit}`
@@ -106,16 +106,16 @@ export function VraInventorySanityCard({
           </div>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <div className="text-[11px] text-(--lg-ink-muted)">{tv("weightedAvgLabel")}</div>
-          <div className="tabular-data font-semibold text-(--lg-ink-primary)">
+          <div className="tabular-data break-words font-semibold text-(--lg-ink-primary)">
             {weightedAvgRate ? `${formatQty(weightedAvgRate)} ${rateUnitLabel}` : "—"}
           </div>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <div className="text-[11px] text-(--lg-ink-muted)">{ti("availableLabel")}</div>
-          <div className="tabular-data font-semibold text-(--lg-ink-primary)">
+          <div className="tabular-data break-words font-semibold text-(--lg-ink-primary)">
             {inventoryCheck.available_quantity !== null &&
             inventoryCheck.available_quantity !== undefined
               ? `${formatQty(inventoryCheck.available_quantity)} ${inventoryCheck.unit}`
@@ -123,13 +123,13 @@ export function VraInventorySanityCard({
           </div>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <div className="text-[11px] text-(--lg-ink-muted)">
             {isShortfall ? ti("shortfallLabel") : ti("remainingLabel")}
           </div>
           <div
             className={cn(
-              "tabular-data font-semibold",
+              "tabular-data break-words font-semibold",
               isShortfall ? "text-(--lg-badge-estimated-text)" : "text-(--lg-ink-primary)",
             )}
           >
@@ -159,19 +159,30 @@ export function VraInventorySanityCard({
         </div>
       ) : null}
 
-      {(inventoryCheck.estimated_costs_by_currency ?? []).length > 0 ? (
+      {((inventoryCheck.estimated_costs_by_currency ?? []).length > 0 ||
+        (inventoryCheck.unpriced_lot_count ?? 0) > 0) ? (
         <div className="mt-2.5 border-t border-(--lg-border) pt-2">
           <div className="text-[11px] text-(--lg-ink-muted)">{ti("estimatedCostHeading")}</div>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {(inventoryCheck.estimated_costs_by_currency ?? []).map((cost) => (
-              <span
-                key={cost.currency_code}
-                className="tabular-data rounded-full border border-(--lg-border) bg-(--lg-canvas) px-2 py-0.5 text-[11px] font-semibold text-(--lg-ink-primary)"
-              >
-                {formatMoney(cost.estimated_cost, cost.currency_code)}
-              </span>
-            ))}
-          </div>
+          {(inventoryCheck.estimated_costs_by_currency ?? []).length > 0 ? (
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {(inventoryCheck.estimated_costs_by_currency ?? []).map((cost) => (
+                <span
+                  key={cost.currency_code}
+                  className="tabular-data rounded-full border border-(--lg-border) bg-(--lg-canvas) px-2 py-0.5 text-[11px] font-semibold text-(--lg-ink-primary)"
+                >
+                  {formatMoney(cost.estimated_cost, cost.currency_code)}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {(inventoryCheck.unpriced_lot_count ?? 0) > 0 ? (
+            <p
+              data-testid="vra-inventory-unpriced-note"
+              className="mt-1 text-[11px] text-(--lg-badge-estimated-text)"
+            >
+              {ti("unpricedLotsNotice", { count: inventoryCheck.unpriced_lot_count ?? 0 })}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </section>
