@@ -1403,6 +1403,26 @@
         "title": "CircuitState",
         "type": "string"
       },
+      "CloneVraPrescriptionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "CloneVraPrescriptionRequest",
+        "type": "object"
+      },
       "ComparisonCurrencyEconomicsItem": {
         "additionalProperties": false,
         "description": "Currency-isolated operational cost, revenue, and margin summary for one parcel.",
@@ -16583,6 +16603,11 @@
           "unit": {
             "title": "Unit",
             "type": "string"
+          },
+          "unpriced_lot_count": {
+            "default": 0,
+            "title": "Unpriced Lot Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -30816,6 +30841,101 @@
           }
         ],
         "summary": "Update draft VRA prescription rates, product, or safety thresholds",
+        "tags": [
+          "vra"
+        ]
+      }
+    },
+    "/api/v1/vra-prescriptions/{prescription_id}/clone": {
+      "post": {
+        "operationId": "clone_vra_prescription_api_v1_vra_prescriptions__prescription_id__clone_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prescription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Prescription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CloneVraPrescriptionRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_VraPrescriptionDetailData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Non-destructively clone a VRA prescription into a new editable draft",
         "tags": [
           "vra"
         ]

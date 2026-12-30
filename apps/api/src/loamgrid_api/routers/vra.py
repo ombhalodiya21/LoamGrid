@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Body, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from loamgrid_api.dependencies.farms import FarmPermission
@@ -23,6 +23,7 @@ from loamgrid_api.deps import (
 )
 from loamgrid_api.schemas.vra import (
     ArchiveVraPrescriptionResponse,
+    CloneVraPrescriptionRequest,
     CreateVraPrescriptionRequest,
     ExportVraPrescriptionRequest,
     UpdateVraPrescriptionRequest,
@@ -255,6 +256,39 @@ def download_vra_prescription(
         artifact=artifact,
         actor=ctx.user,
         storage=storage,
+        request_id=_request_id(request),
+        ip_address=get_client_ip(request, settings=settings),
+    )
+
+
+@router.post(
+    "/vra-prescriptions/{prescription_id}/clone",
+    status_code=status.HTTP_201_CREATED,
+    response_model=VraPrescriptionDetailResponse,
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+    },
+    summary="Non-destructively clone a VRA prescription into a new editable draft",
+)
+def clone_vra_prescription(
+    request: Request,
+    payload: CloneVraPrescriptionRequest | None = Body(default=None),
+    ctx: AuthorizedVraPrescriptionContext = Depends(
+        require_vra_permission(FarmPermission.OPERATIONS_WRITE)
+    ),
+    session: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> VraPrescriptionDetailResponse:
+    return vra_service.clone_prescription(
+        session,
+        prescription=ctx.prescription,
+        parcel=ctx.parcel,
+        farm=ctx.farm,
+        actor=ctx.user,
+        payload=payload,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
     )

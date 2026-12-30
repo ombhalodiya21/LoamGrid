@@ -297,6 +297,7 @@ function makePrescriptionDetail(status: "draft" | "ready"): VraPrescriptionDetai
         catalog_item_unit: "kg",
         active_lot_count: 2,
         expiring_soon_lot_count: 0,
+        unpriced_lot_count: 0,
         estimated_costs_by_currency: [
           { currency_code: "USD", estimated_cost: "810.00", covered_quantity: "1800.0000", unit: "kg" },
         ],
@@ -346,6 +347,7 @@ describe("Phase 17 VRA Prescriptions UI, Inventory Check & Methodology Parity", 
       catalog_item_unit: "kg",
       active_lot_count: 1,
       expiring_soon_lot_count: 1,
+      unpriced_lot_count: 1,
       estimated_costs_by_currency: [],
       note: "Stock shortfall of 140 kg.",
     };
@@ -362,6 +364,9 @@ describe("Phase 17 VRA Prescriptions UI, Inventory Check & Methodology Parity", 
     expect(screen.getByTestId("vra-inventory-status-pill")).toHaveTextContent("Stock shortfall");
     expect(screen.getByText(/-140 kg/)).toBeInTheDocument();
     expect(screen.getByText(/1 lot\(s\) expiring within 14 days/)).toBeInTheDocument();
+    expect(screen.getByTestId("vra-inventory-unpriced-note")).toHaveTextContent(
+      /Partial estimate — 1 lot\(s\) have no unit cost recorded/i,
+    );
 
     const sufficient: VraInventorySanityItem = {
       status: "sufficient",
@@ -372,6 +377,7 @@ describe("Phase 17 VRA Prescriptions UI, Inventory Check & Methodology Parity", 
       catalog_item_unit: "kg",
       active_lot_count: 2,
       expiring_soon_lot_count: 0,
+      unpriced_lot_count: 0,
       estimated_costs_by_currency: [
         { currency_code: "USD", estimated_cost: "225.00", covered_quantity: "500.0000", unit: "kg" },
       ],
@@ -499,8 +505,74 @@ describe("Phase 17 VRA Prescriptions UI, Inventory Check & Methodology Parity", 
     expect(screen.queryByRole("button", { name: /Save zone rates/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Approve & Export/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Reopen as draft/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Clone as new draft/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /ESRI Shapefile/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /ISOXML TASKDATA/i })).toBeInTheDocument();
+  });
+
+  it("clones a locked ready prescription into a new editable draft via Clone as new draft", async () => {
+    const user = userEvent.setup();
+    const readyDetail = makePrescriptionDetail("ready");
+    const clonedDetail = makePrescriptionDetail("draft");
+    const CLONED_ID = "77777777-7777-4777-8777-777777777777";
+    clonedDetail.data.prescription.id = CLONED_ID;
+    clonedDetail.data.prescription.title = "Urea Topdress 2026 (Copy)";
+
+    const initialList: VraPrescriptionListResponse = {
+      data: { parcel_id: PARCEL_ID, items: [readyDetail.data.prescription], total: 1, limit: 20, offset: 0 },
+      provenance: readyDetail.provenance,
+    };
+    const afterCloneList: VraPrescriptionListResponse = {
+      data: {
+        parcel_id: PARCEL_ID,
+        items: [clonedDetail.data.prescription, readyDetail.data.prescription],
+        total: 2,
+        limit: 20,
+        offset: 0,
+      },
+      provenance: clonedDetail.provenance,
+    };
+
+    let clonedCalled = false;
+    vi.spyOn(apiClient, "GET").mockImplementation(async (path: string, opts?: unknown) => {
+      if (path === "/api/v1/parcels/{parcel_id}/vra-prescriptions") {
+        return { data: clonedCalled ? afterCloneList : initialList } as never;
+      }
+      if (path === "/api/v1/vra-prescriptions/{prescription_id}") {
+        const rxId = (opts as { params?: { path?: { prescription_id?: string } } })?.params?.path
+          ?.prescription_id;
+        return { data: rxId === CLONED_ID ? clonedDetail : readyDetail } as never;
+      }
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    const postSpy = vi.spyOn(apiClient, "POST").mockImplementation(async (path: string) => {
+      if (path === "/api/v1/vra-prescriptions/{prescription_id}/clone") {
+        clonedCalled = true;
+        return { data: clonedDetail } as never;
+      }
+      throw new Error(`Unexpected POST ${path}`);
+    });
+
+    render(
+      wrapIntl(
+        <VraPrescriptionsPanel
+          parcel={makeParcel()}
+          preferredUnits="metric"
+          canWriteOperations={true}
+          readyZoneMaps={[makeReadyZoneMap()]}
+        />,
+      ),
+    );
+
+    const cloneBtn = await screen.findByRole("button", { name: /Clone as new draft/i });
+    await user.click(cloneBtn);
+
+    expect(postSpy).toHaveBeenCalledWith("/api/v1/vra-prescriptions/{prescription_id}/clone", {
+      params: { path: { prescription_id: RX_ID } },
+      body: {},
+    });
+    expect(await screen.findByText(/Cloned into a new editable draft prescription/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save zone rates/i })).toBeInTheDocument();
   });
 
   it("keeps /methodology static fallback synced with vra-export-v1.0", () => {

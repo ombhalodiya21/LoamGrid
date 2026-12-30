@@ -51,6 +51,7 @@ class RateUnitSpec:
     iso_base_unit: str
     iso_resolution: Decimal
     pdv_multiplier: Decimal
+    vpn_display_scale: Decimal
 
 
 RATE_UNIT_SPECS: dict[VraRateUnit, RateUnitSpec] = {
@@ -62,6 +63,7 @@ RATE_UNIT_SPECS: dict[VraRateUnit, RateUnitSpec] = {
         iso_base_unit="mg/m2",
         iso_resolution=Decimal("1"),
         pdv_multiplier=Decimal("100"),
+        vpn_display_scale=Decimal("0.01"),
     ),
     VraRateUnit.G_HA: RateUnitSpec(
         rate_unit=VraRateUnit.G_HA,
@@ -71,42 +73,47 @@ RATE_UNIT_SPECS: dict[VraRateUnit, RateUnitSpec] = {
         iso_base_unit="mg/m2",
         iso_resolution=Decimal("1"),
         pdv_multiplier=Decimal("0.1"),
+        vpn_display_scale=Decimal("10"),
     ),
     VraRateUnit.L_HA: RateUnitSpec(
         rate_unit=VraRateUnit.L_HA,
         total_unit="l",
         display_label="L/ha",
         iso_ddi_hex="0001",
-        iso_base_unit="mm3/m2",
+        iso_base_unit="0.01 mm3/m2",
         iso_resolution=Decimal("0.01"),
         pdv_multiplier=Decimal("10000"),
+        vpn_display_scale=Decimal("0.0001"),
     ),
     VraRateUnit.ML_HA: RateUnitSpec(
         rate_unit=VraRateUnit.ML_HA,
         total_unit="ml",
         display_label="mL/ha",
         iso_ddi_hex="0001",
-        iso_base_unit="mm3/m2",
+        iso_base_unit="0.01 mm3/m2",
         iso_resolution=Decimal("0.01"),
         pdv_multiplier=Decimal("10"),
+        vpn_display_scale=Decimal("0.1"),
     ),
     VraRateUnit.SEEDS_HA: RateUnitSpec(
         rate_unit=VraRateUnit.SEEDS_HA,
         total_unit="unit",
         display_label="seeds/ha",
         iso_ddi_hex="000B",
-        iso_base_unit="1/m2",
+        iso_base_unit="0.001 /m2",
         iso_resolution=Decimal("0.001"),
         pdv_multiplier=Decimal("0.1"),
+        vpn_display_scale=Decimal("10"),
     ),
     VraRateUnit.UNITS_HA: RateUnitSpec(
         rate_unit=VraRateUnit.UNITS_HA,
         total_unit="unit",
         display_label="units/ha",
         iso_ddi_hex="000B",
-        iso_base_unit="1/m2",
+        iso_base_unit="0.001 /m2",
         iso_resolution=Decimal("0.001"),
         pdv_multiplier=Decimal("0.1"),
+        vpn_display_scale=Decimal("10"),
     ),
 }
 
@@ -233,6 +240,7 @@ class InventorySanityResult:
     catalog_item_unit: str | None
     active_lot_count: int
     expiring_soon_lot_count: int
+    unpriced_lot_count: int = 0
     estimated_costs_by_currency: list[CurrencyEstimatedCost] = field(default_factory=list)
     note: str = ""
 
@@ -324,6 +332,7 @@ def evaluate_inventory_sanity(
         for lot in eligible_lots
         if lot.expires_at is not None and lot.expires_at <= expiring_cutoff
     )
+    unpriced_lot_count = sum(1 for lot in eligible_lots if lot.unit_cost is None)
 
     available_total = _ZERO
     for lot in eligible_lots:
@@ -340,6 +349,7 @@ def evaluate_inventory_sanity(
             catalog_item_unit=src_unit,
             active_lot_count=len(eligible_lots),
             expiring_soon_lot_count=expiring_soon_count,
+            unpriced_lot_count=unpriced_lot_count,
             estimated_costs_by_currency=[],
             note="Assign target rates to every zone to compute total demand and stock balance.",
         )
@@ -354,6 +364,7 @@ def evaluate_inventory_sanity(
             catalog_item_unit=src_unit,
             active_lot_count=0,
             expiring_soon_lot_count=0,
+            unpriced_lot_count=0,
             estimated_costs_by_currency=[],
             note="No active, non-expired inventory lots with remaining stock found for this input.",
         )
@@ -395,6 +406,7 @@ def evaluate_inventory_sanity(
             catalog_item_unit=src_unit,
             active_lot_count=len(eligible_lots),
             expiring_soon_lot_count=expiring_soon_count,
+            unpriced_lot_count=unpriced_lot_count,
             estimated_costs_by_currency=currency_costs,
             note="On-hand non-expired stock covers the prescription requirement.",
         )
@@ -409,6 +421,7 @@ def evaluate_inventory_sanity(
         catalog_item_unit=src_unit,
         active_lot_count=len(eligible_lots),
         expiring_soon_lot_count=expiring_soon_count,
+        unpriced_lot_count=unpriced_lot_count,
         estimated_costs_by_currency=currency_costs,
         note=(
             f"Stock shortfall of {shortfall} {target_unit} across "
@@ -452,7 +465,7 @@ def render_prescription_summary_txt(
         f"Operation Type:    {operation_type}",
         f"Product Name:      {product_name}",
         f"Rate Unit:         {spec.display_label} (Total unit: {spec.total_unit})",
-        f"ISO 11783-10 DDI:  0x{spec.iso_ddi_hex} ({spec.iso_base_unit}, scale {spec.iso_resolution})",
+        f"ISO 11783-10 DDI:  0x{spec.iso_ddi_hex} ({spec.iso_base_unit}, VPN scale {spec.vpn_display_scale})",
         f"Out-of-Zone Rate:  {quantize_qty(default_out_of_zone_rate)} {spec.display_label}",
         f"Max Allowed Rate:  {quantize_qty(max_allowed_rate) if max_allowed_rate is not None else 'Not set'}",
         f"Total Area (ha):   {quantize_qty(total_area_ha)} ha",
@@ -489,6 +502,17 @@ def render_prescription_summary_txt(
             "---------------------",
         ]
     )
+    quantization_notes: list[str] = []
+    default_pdv = compute_iso_pdv_value(default_out_of_zone_rate, unit_enum)
+    default_quantized = quantize_qty(Decimal(default_pdv) * spec.vpn_display_scale)
+    default_target = quantize_qty(default_out_of_zone_rate)
+    if default_quantized != default_target:
+        delta = quantize_qty(default_quantized - default_target)
+        quantization_notes.append(
+            f"- Out-of-zone default: requested {default_target} {spec.display_label} -> "
+            f"ISOXML PDV B={default_pdv} ({default_quantized} {spec.display_label}, delta {delta:+})"
+        )
+
     for z_code, z_label, z_area, z_rate, z_total, z_rationale in zone_rows:
         rate_str = (
             f"{quantize_qty(z_rate)} {spec.display_label}"
@@ -501,9 +525,31 @@ def render_prescription_summary_txt(
             else "UNASSIGNED"
         )
         line = f"- {z_code} | {z_label} | {quantize_qty(z_area)} ha | {rate_str} | Total: {tot_str}"
+        if z_rate is not None:
+            z_pdv = compute_iso_pdv_value(z_rate, unit_enum)
+            z_quantized = quantize_qty(Decimal(z_pdv) * spec.vpn_display_scale)
+            z_target = quantize_qty(z_rate)
+            if z_quantized != z_target:
+                delta = quantize_qty(z_quantized - z_target)
+                note_msg = (
+                    f"{z_code}: requested {z_target} {spec.display_label} -> "
+                    f"ISOXML PDV B={z_pdv} ({z_quantized} {spec.display_label}, delta {delta:+})"
+                )
+                quantization_notes.append(f"- {note_msg}")
+                line += f" | ISOXML quantized: {z_quantized} {spec.display_label} (PDV B={z_pdv})"
         if z_rationale:
             line += f" | Note: {z_rationale}"
         lines.append(line)
+
+    if quantization_notes:
+        lines.extend(
+            [
+                "",
+                "ISOXML INTEGER PDV QUANTIZATION NOTES",
+                "-------------------------------------",
+                *quantization_notes,
+            ]
+        )
 
     if notes:
         lines.extend(["", "OPERATOR NOTES", "--------------", notes.strip()])

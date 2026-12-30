@@ -164,6 +164,7 @@ export function VraPrescriptionsPanel({
   const [archiving, setArchiving] = React.useState(false);
   const [savingRates, setSavingRates] = React.useState(false);
   const [reopening, setReopening] = React.useState(false);
+  const [cloning, setCloning] = React.useState(false);
   const [copiedSha, setCopiedSha] = React.useState<string | null>(null);
 
   // Local draft edits for zone rates & rationales
@@ -193,9 +194,11 @@ export function VraPrescriptionsPanel({
   }, []);
 
   const applyOutcome = React.useCallback(
-    (outcome: VraListOutcome | null, seq: number) => {
+    (outcome: VraListOutcome | null, seq: number, preserveNotice = false) => {
       if (!outcome || seq !== seqRef.current) return;
-      setActionNotice(null);
+      if (!preserveNotice) {
+        setActionNotice(null);
+      }
       if (outcome.list) {
         setListRes(outcome.list);
         setErrorMsg(null);
@@ -213,7 +216,7 @@ export function VraPrescriptionsPanel({
   );
 
   const reloadPrescriptions = React.useCallback(
-    async (preferredId?: string | null) => {
+    async (preferredId?: string | null, preserveNotice = false) => {
       const seq = ++seqRef.current;
       const outcome = await fetchVraOutcome(
         parcel.id,
@@ -221,7 +224,7 @@ export function VraPrescriptionsPanel({
         selectedId,
         loadFallback,
       );
-      applyOutcome(outcome, seq);
+      applyOutcome(outcome, seq, preserveNotice);
     },
     [parcel.id, selectedId, loadFallback, applyOutcome],
   );
@@ -357,7 +360,7 @@ export function VraPrescriptionsPanel({
         if (isMapPreviewActive) {
           onPreviewVraRatesOnMap?.(res.data.data.feature_collection);
         }
-        await reloadPrescriptions(rx.id);
+        await reloadPrescriptions(rx.id, true);
       } else {
         setErrorMsg(extractErrorMessage(res.error, tv("saveErrorFallback")));
       }
@@ -389,6 +392,35 @@ export function VraPrescriptionsPanel({
       }
     } finally {
       setReopening(false);
+    }
+  }
+
+  async function handleCloneAsDraft() {
+    if (!scopedDetailRes) return;
+    setCloning(true);
+    setErrorMsg(null);
+    setActionNotice(null);
+    try {
+      const rx = scopedDetailRes.data.prescription;
+      const res = await apiClient.POST("/api/v1/vra-prescriptions/{prescription_id}/clone", {
+        params: { path: { prescription_id: rx.id } },
+        body: {},
+      });
+      if (res.data) {
+        const clonedId = res.data.data.prescription.id;
+        setSelectedId(clonedId);
+        setDetailRes(res.data);
+        syncDraftsFromDetail(res.data);
+        setActionNotice(tv("clonedNotice"));
+        if (isMapPreviewActive) {
+          onPreviewVraRatesOnMap?.(res.data.data.feature_collection);
+        }
+        await reloadPrescriptions(clonedId, true);
+      } else {
+        setErrorMsg(extractErrorMessage(res.error, tv("saveErrorFallback")));
+      }
+    } finally {
+      setCloning(false);
     }
   }
 
@@ -680,34 +712,61 @@ export function VraPrescriptionsPanel({
               rateUnitLabel={activeSummary.rate_unit_label}
             />
 
-            {/* Lock / Reopen Banner */}
+            {/* Lock / Reopen / Clone Banner */}
             {isLocked ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-(--lg-border) bg-(--lg-canvas) p-3 text-xs">
-                <div className="flex items-start gap-2 text-(--lg-ink-secondary)">
+                <div className="flex min-w-0 items-start gap-2 text-(--lg-ink-secondary)">
                   <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
                   <span>{tv("lockedBanner")}</span>
                 </div>
                 {canWriteOperations && activeSummary.status === "ready" ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={reopening}
-                    onClick={() => void handleReopenDraft()}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{reopening ? tv("reopeningDraft") : tv("reopenDraftButton")}</span>
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={cloning || reopening}
+                      onClick={() => void handleCloneAsDraft()}
+                    >
+                      <Copy className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{cloning ? tv("cloningButton") : tv("cloneButton")}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={reopening || cloning}
+                      onClick={() => void handleReopenDraft()}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{reopening ? tv("reopeningDraft") : tv("reopenDraftButton")}</span>
+                    </Button>
+                  </div>
                 ) : null}
               </div>
             ) : null}
 
-            {/* Failed / Expired Error Alert */}
+            {/* Failed / Expired Error Alert & Non-Destructive Clone */}
             {activeSummary.status === "failed" && activeSummary.error_message ? (
               <InlineAlert variant="error">{activeSummary.error_message}</InlineAlert>
             ) : null}
             {activeSummary.status === "expired" ? (
               <InlineAlert variant="info">{te("expiredNotice")}</InlineAlert>
+            ) : null}
+            {canWriteOperations &&
+            (activeSummary.status === "expired" || activeSummary.status === "failed") ? (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={cloning}
+                  onClick={() => void handleCloneAsDraft()}
+                >
+                  <Copy className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{cloning ? tv("cloningButton") : tv("cloneButton")}</span>
+                </Button>
+              </div>
             ) : null}
 
             {/* Per-Zone Human-in-the-Loop Rate Editor */}
@@ -860,7 +919,7 @@ export function VraPrescriptionsPanel({
                     </div>
                     {activeSummary.shapefile_sha256 ? (
                       <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-(--lg-ink-secondary)">
-                        <span className="tabular-data truncate">
+                        <span className="tabular-data min-w-0 flex-1 truncate">
                           SHA-256: {activeSummary.shapefile_sha256}
                         </span>
                         <button
@@ -902,7 +961,7 @@ export function VraPrescriptionsPanel({
                     </div>
                     {activeSummary.isoxml_sha256 ? (
                       <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-(--lg-ink-secondary)">
-                        <span className="tabular-data truncate">
+                        <span className="tabular-data min-w-0 flex-1 truncate">
                           SHA-256: {activeSummary.isoxml_sha256}
                         </span>
                         <button
@@ -951,7 +1010,7 @@ export function VraPrescriptionsPanel({
       <DialogPrimitive.Root open={exportOpen} onOpenChange={setExportOpen}>
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="fixed inset-0 z-(--lg-z-popover) bg-[rgba(20,28,22,0.24)]" />
-          <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-[55] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-6 text-xs text-(--lg-ink-primary) shadow-(--lg-overlay-shadow) outline-none">
+          <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-[55] max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-4 text-xs text-(--lg-ink-primary) shadow-(--lg-overlay-shadow) outline-none sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <DialogPrimitive.Title className="font-display text-base font-semibold text-(--lg-ink-primary)">
@@ -973,10 +1032,14 @@ export function VraPrescriptionsPanel({
               {exportError ? <InlineAlert variant="error">{exportError}</InlineAlert> : null}
 
               <div>
-                <label className="mb-1 block font-medium text-(--lg-ink-secondary)">
+                <label
+                  htmlFor="vra-export-format"
+                  className="mb-1 block font-medium text-(--lg-ink-secondary)"
+                >
                   {te("formatLabel")}
                 </label>
                 <select
+                  id="vra-export-format"
                   value={exportFormat}
                   onChange={(e) => setExportFormat(e.target.value as VraExportFormat)}
                   className="h-9 w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"

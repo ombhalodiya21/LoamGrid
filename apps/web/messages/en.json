@@ -2138,6 +2138,9 @@
     "lockedBanner": "Approved/exported prescriptions are locked for traceability. Reopen as draft to modify rates (clears exported ZIPs).",
     "reopenDraftButton": "Reopen as draft",
     "reopeningDraft": "Reopening...",
+    "cloneButton": "Clone as new draft",
+    "cloningButton": "Cloning...",
+    "clonedNotice": "Cloned into a new editable draft prescription.",
     "saveRatesButton": "Save zone rates",
     "savingRates": "Saving...",
     "ratesSavedNotice": "Zone rates and product totals updated.",
@@ -2201,6 +2204,7 @@
     "activeLotsCount": "{count} active lot(s)",
     "expiringSoonNotice": "{count} lot(s) expiring within 14 days",
     "estimatedCostHeading": "Estimated FIFO input cost",
+    "unpricedLotsNotice": "Partial estimate — {count} lot(s) have no unit cost recorded",
     "statuses": {
       "sufficient": "Sufficient stock",
       "deficit": "Stock shortfall",

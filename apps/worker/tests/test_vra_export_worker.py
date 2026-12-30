@@ -52,7 +52,13 @@ from loamgrid_core.providers.maintenance import (
     sweep_orphaned_vra_objects,
 )
 from loamgrid_core.security import hash_password
-from loamgrid_worker.raster.vra_shapefile import _ring_signed_area
+from loamgrid_worker.raster.vra_shapefile import (
+    ShapefileZoneRecord,
+    _ring_signed_area,
+    build_vra_shapefile_zip,
+    ensure_esrifile_winding,
+    truncate_utf8_bytes,
+)
 from loamgrid_worker.runner import JobRunner, WorkerContext
 
 
@@ -531,25 +537,123 @@ def test_worker_vra_quota_breach_and_midrun_archive_rollback(
         assert rx is not None and rx.status == VraPrescriptionStatus.FAILED
     assert storage.list_objects(prefix="vra/") == []
 
-    # 2. Mid-run archive rolls back S3 uploads cleanly
+    # 2. Mid-run archive after 1st ZIP already uploaded -> rolls back BOTH S3 objects cleanly
     rx_arch_id, job_arch_id, _ = _seed_prescription(sf, max_storage_mb=250, with_hole=False)
 
-    # Archive right when progress reaches uploading_vra_archives
     orig_put_bytes = storage.put_bytes
+    upload_calls = 0
 
-    def _archive_during_upload(key: str, data: bytes, content_type: str = "application/octet-stream") -> str:
-        with sf() as db:
-            row = db.get(VraPrescription, rx_arch_id)
-            if row is not None and row.archived_at is None:
-                row.archived_at = datetime.now(UTC)
-                db.commit()
-        return orig_put_bytes(key, data, content_type)
+    def _archive_during_second_upload(
+        key: str, data: bytes, content_type: str = "application/octet-stream"
+    ) -> str:
+        nonlocal upload_calls
+        upload_calls += 1
+        res = orig_put_bytes(key, data, content_type)
+        if upload_calls == 2:
+            with sf() as db:
+                row = db.get(VraPrescription, rx_arch_id)
+                if row is not None and row.archived_at is None:
+                    row.archived_at = datetime.now(UTC)
+                    db.commit()
+        return res
 
-    storage.put_bytes = _archive_during_upload  # type: ignore[method-assign]
+    storage.put_bytes = _archive_during_second_upload  # type: ignore[method-assign]
     runner.drain(max_jobs=5)
 
+    assert upload_calls == 2
     with sf() as db:
         job = db.get(Job, job_arch_id)
         assert job is not None and job.status == JobStatus.SUCCEEDED
         assert job.result is not None and job.result["status"] == "archived"
     assert storage.list_objects(prefix="vra/") == []
+
+
+def test_shapefile_multipolygon_hole_winding_degenerate_skip_and_utf8_truncation() -> None:
+    utf8_label = "યુરિયા — Urea 46% Résumé Very Long Product Name Beyond Forty Bytes"
+    assert len(truncate_utf8_bytes(utf8_label, 40).encode("utf-8")) <= 40
+    assert len(truncate_utf8_bytes(utf8_label, 16).encode("utf-8")) <= 16
+    assert ensure_esrifile_winding([[70.8, 22.3], [70.81, 22.3]], is_hole=False) == []
+
+    # 2-part MultiPolygon: part 1 (CCW exterior + CW hole — both reversed!) + part 2 (unclosed CCW exterior)
+    # plus a degenerate <4-vertex hole ring that must be skipped cleanly.
+    multipoly = {
+        "type": "MultiPolygon",
+        "coordinates": [
+            [
+                [
+                    [70.800, 22.300],
+                    [70.805, 22.300],
+                    [70.805, 22.305],
+                    [70.800, 22.305],
+                    [70.800, 22.300],
+                ],
+                [
+                    [70.801, 22.301],
+                    [70.801, 22.303],
+                    [70.803, 22.303],
+                    [70.803, 22.301],
+                    [70.801, 22.301],
+                ],
+                [
+                    [70.804, 22.304],
+                    [70.8045, 22.304],
+                ],
+            ],
+            [
+                [
+                    [70.807, 22.300],
+                    [70.810, 22.300],
+                    [70.810, 22.305],
+                    [70.807, 22.305],
+                ]
+            ],
+        ],
+    }
+    zip_bytes = build_vra_shapefile_zip(
+        stem="Very Long Parcel Stem ગુજરાતી Name Beyond Thirty Two Characters",
+        product_name=utf8_label,
+        rate_unit=VraRateUnit.KG_HA,
+        zones=[
+            ShapefileZoneRecord(
+                zone_rank=1,
+                zone_code="Z1-ગુજરાતી-LongCode",
+                zone_label=utf8_label,
+                target_rate_per_ha=Decimal("220.0000"),
+                area_ha=Decimal("5.0000"),
+                zone_total_quantity=Decimal("1100.0000"),
+                geometry_geojson=multipoly,
+            )
+        ],
+        summary_txt="Summary",
+        manifest_json_bytes=b"{}",
+        attributions_txt="Attributions",
+    )
+
+    with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+        shp_name = next(n for n in zf.namelist() if n.endswith(".shp"))
+        stem = shp_name[:-4]
+        assert stem.isascii() and len(stem) <= 32
+        reader = shapefile.Reader(
+            shp=io.BytesIO(zf.read(f"{stem}.shp")),
+            shx=io.BytesIO(zf.read(f"{stem}.shx")),
+            dbf=io.BytesIO(zf.read(f"{stem}.dbf")),
+            encoding="utf-8",
+        )
+        field_names = [f[0] for f in reader.fields[1:]]
+        assert all(fn.isascii() and fn.isupper() and len(fn) <= 10 for fn in field_names)
+
+        rec = reader.record(0).as_dict()
+        assert len(rec["ZONE_ID"].encode("utf-8")) <= 16
+        assert len(rec["ZONE_LBL"].encode("utf-8")) <= 40
+        assert len(rec["PROD_NAME"].encode("utf-8")) <= 40
+        assert "યુરિયા" in rec["PROD_NAME"]
+
+        shape = reader.shape(0)
+        assert len(shape.parts) == 3
+        part0_ext = shape.points[shape.parts[0] : shape.parts[1]]
+        part0_hole = shape.points[shape.parts[1] : shape.parts[2]]
+        part1_ext = shape.points[shape.parts[2] :]
+        assert _ring_signed_area(part0_ext) < 0.0
+        assert _ring_signed_area(part0_hole) > 0.0
+        assert _ring_signed_area(part1_ext) < 0.0
+        assert part1_ext[0] == part1_ext[-1]

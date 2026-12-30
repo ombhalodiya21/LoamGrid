@@ -212,7 +212,7 @@ function VraPrescriptionDialogInner({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-(--lg-z-popover) bg-[rgba(20,28,22,0.24)]" />
-        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-[55] max-h-[90vh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-6 text-xs text-(--lg-ink-primary) shadow-(--lg-overlay-shadow) outline-none">
+        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-[55] max-h-[90vh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-4 text-xs text-(--lg-ink-primary) shadow-(--lg-overlay-shadow) outline-none sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
               <DialogPrimitive.Title className="font-display text-base font-semibold text-(--lg-ink-primary)">
@@ -239,14 +239,18 @@ function VraPrescriptionDialogInner({
             {errorMsg ? <InlineAlert variant="error">{errorMsg}</InlineAlert> : null}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1 block font-medium text-(--lg-ink-secondary)">
+              <div className="min-w-0 sm:col-span-2">
+                <label
+                  htmlFor="vra-rx-zone-map"
+                  className="mb-1 block font-medium text-(--lg-ink-secondary)"
+                >
                   {tb("zoneMapLabel")}
                 </label>
                 <select
+                  id="vra-rx-zone-map"
                   value={selectedZoneMapId}
                   onChange={(e) => setSelectedZoneMapId(e.target.value)}
-                  className="h-9 w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+                  className="h-9 w-full min-w-0 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
                 >
                   {readyZoneMaps.map((zm) => (
                     <option key={zm.id} value={zm.id}>
@@ -256,11 +260,15 @@ function VraPrescriptionDialogInner({
                 </select>
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="mb-1 block font-medium text-(--lg-ink-secondary)">
+              <div className="min-w-0 sm:col-span-2">
+                <label
+                  htmlFor="vra-rx-title"
+                  className="mb-1 block font-medium text-(--lg-ink-secondary)"
+                >
                   {tb("titleLabel")}
                 </label>
                 <Input
+                  id="vra-rx-title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={tb("titlePlaceholder")}
@@ -268,14 +276,18 @@ function VraPrescriptionDialogInner({
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block font-medium text-(--lg-ink-secondary)">
+              <div className="min-w-0">
+                <label
+                  htmlFor="vra-rx-operation-type"
+                  className="mb-1 block font-medium text-(--lg-ink-secondary)"
+                >
                   {tb("operationTypeLabel")}
                 </label>
                 <select
+                  id="vra-rx-operation-type"
                   value={operationType}
                   onChange={(e) => setOperationType(e.target.value as VraOperationType)}
-                  className="h-9 w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+                  className="h-9 w-full min-w-0 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
                 >
                   <option value="fertilization">{tv("operations.fertilization")}</option>
                   <option value="spraying">{tv("operations.spraying")}</option>
@@ -284,14 +296,18 @@ function VraPrescriptionDialogInner({
                 </select>
               </div>
 
-              <div>
-                <label className="mb-1 block font-medium text-(--lg-ink-secondary)">
+              <div className="min-w-0">
+                <label
+                  htmlFor="vra-rx-rate-unit"
+                  className="mb-1 block font-medium text-(--lg-ink-secondary)"
+                >
                   {tb("rateUnitLabel")}
                 </label>
                 <select
+                  id="vra-rx-rate-unit"
                   value={rateUnit}
                   onChange={(e) => setRateUnit(e.target.value as VraRateUnit)}
-                  className="h-9 w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+                  className="h-9 w-full min-w-0 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
                 >
                   {RATE_UNIT_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -301,14 +317,18 @@ function VraPrescriptionDialogInner({
                 </select>
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="mb-1 block font-medium text-(--lg-ink-secondary)">
+              <div className="min-w-0 sm:col-span-2">
+                <label
+                  htmlFor="vra-rx-catalog-item"
+                  className="mb-1 block font-medium text-(--lg-ink-secondary)"
+                >
                   {tb("catalogItemLabel")}
                 </label>
                 <select
+                  id="vra-rx-catalog-item"
                   value={selectedCatalogId}
                   onChange={(e) => handleSelectCatalog(e.target.value)}
-                  className="h-9 w-full rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
+                  className="h-9 w-full min-w-0 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-2.5 text-xs text-(--lg-ink-primary)"
                 >
                   <option value="">{tb("catalogUnlinkedOption")}</option>
                   {catalogItems.map((item) => (
@@ -319,11 +339,15 @@ function VraPrescriptionDialogInner({
                 </select>
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="mb-1 block font-medium text-(--lg-ink-secondary)">
+              <div className="min-w-0 sm:col-span-2">
+                <label
+                  htmlFor="vra-rx-product-name"
+                  className="mb-1 block font-medium text-(--lg-ink-secondary)"
+                >
                   {tb("productNameLabel")}
                 </label>
                 <Input
+                  id="vra-rx-product-name"
                   value={productName}
                   onChange={(e) => setProductName(e.target.value)}
                   placeholder={tb("productNamePlaceholder")}
@@ -331,11 +355,15 @@ function VraPrescriptionDialogInner({
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block font-medium text-(--lg-ink-secondary)">
+              <div className="min-w-0">
+                <label
+                  htmlFor="vra-rx-default-out-rate"
+                  className="mb-1 block font-medium text-(--lg-ink-secondary)"
+                >
                   {tb("defaultOutRateLabel")} ({currentUnitSpec.label})
                 </label>
                 <Input
+                  id="vra-rx-default-out-rate"
                   type="number"
                   min="0"
                   step="any"
@@ -344,11 +372,15 @@ function VraPrescriptionDialogInner({
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block font-medium text-(--lg-ink-secondary)">
+              <div className="min-w-0">
+                <label
+                  htmlFor="vra-rx-max-allowed-rate"
+                  className="mb-1 block font-medium text-(--lg-ink-secondary)"
+                >
                   {tb("maxAllowedRateLabel")} ({currentUnitSpec.label})
                 </label>
                 <Input
+                  id="vra-rx-max-allowed-rate"
                   type="number"
                   min="0"
                   step="any"
@@ -431,10 +463,14 @@ function VraPrescriptionDialogInner({
             </div>
 
             <div>
-              <label className="mb-1 block font-medium text-(--lg-ink-secondary)">
+              <label
+                htmlFor="vra-rx-notes"
+                className="mb-1 block font-medium text-(--lg-ink-secondary)"
+              >
                 {tb("notesLabel")}
               </label>
               <Input
+                id="vra-rx-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={tb("notesPlaceholder")}

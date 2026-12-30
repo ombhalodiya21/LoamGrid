@@ -1742,6 +1742,23 @@ export interface paths {
         patch: operations["update_vra_prescription_api_v1_vra_prescriptions__prescription_id__patch"];
         trace?: never;
     };
+    "/api/v1/vra-prescriptions/{prescription_id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Non-destructively clone a VRA prescription into a new editable draft */
+        post: operations["clone_vra_prescription_api_v1_vra_prescriptions__prescription_id__clone_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vra-prescriptions/{prescription_id}/download": {
         parameters: {
             query?: never;
@@ -2500,6 +2517,11 @@ export interface components {
          * @enum {string}
          */
         CircuitState: "closed" | "open" | "half_open";
+        /** CloneVraPrescriptionRequest */
+        CloneVraPrescriptionRequest: {
+            /** Title */
+            title?: string | null;
+        };
         /**
          * ComparisonCurrencyEconomicsItem
          * @description Currency-isolated operational cost, revenue, and margin summary for one parcel.
@@ -7688,6 +7710,11 @@ export interface components {
             status: "sufficient" | "deficit" | "no_stock_recorded" | "unlinked_input" | "unit_incompatible" | "incomplete_rates";
             /** Unit */
             unit: string;
+            /**
+             * Unpriced Lot Count
+             * @default 0
+             */
+            unpriced_lot_count: number;
         };
         /**
          * VraOperationType
@@ -16719,6 +16746,68 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    clone_vra_prescription_api_v1_vra_prescriptions__prescription_id__clone_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                prescription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CloneVraPrescriptionRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_VraPrescriptionDetailData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
