@@ -50,6 +50,7 @@ from loamgrid_core.models.satellite import IndexSummary, RasterAsset, SatelliteS
 from loamgrid_core.models.scouting import Attachment, FieldEvent
 from loamgrid_core.models.soil import SoilEstimate, SoilLabResult, SoilSample
 from loamgrid_core.models.telemetry import Device, SensorReading
+from loamgrid_core.models.vra import VraPrescription, VraZoneRate
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 from loamgrid_core.models.zones import ManagementZone, ZoneMap
 
@@ -140,6 +141,8 @@ for _model_cls in (
     ResearchExperiment,
     ZoneMap,
     ManagementZone,
+    VraPrescription,
+    VraZoneRate,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -436,6 +439,8 @@ def test_context() -> Generator[
         ResearchExperiment.__table__,
         ZoneMap.__table__,
         ManagementZone.__table__,
+        VraPrescription.__table__,
+        VraZoneRate.__table__,
     ):
         table.create(engine)
 

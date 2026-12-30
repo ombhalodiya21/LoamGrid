@@ -107,6 +107,14 @@ from loamgrid_core.models.telemetry import (
     SensorMetricCode,
     SensorReading,
 )
+from loamgrid_core.models.vra import (
+    VraExportFormat,
+    VraOperationType,
+    VraPrescription,
+    VraPrescriptionStatus,
+    VraRateUnit,
+    VraZoneRate,
+)
 from loamgrid_core.models.weather import (
     WaterBalance,
     WaterBalanceStatus,
@@ -204,6 +212,12 @@ __all__ = [
     "TimestampMixin",
     "UUIDPrimaryKeyMixin",
     "User",
+    "VraExportFormat",
+    "VraOperationType",
+    "VraPrescription",
+    "VraPrescriptionStatus",
+    "VraRateUnit",
+    "VraZoneRate",
     "WaterBalance",
     "WaterBalanceStatus",
     "WeatherDataKind",

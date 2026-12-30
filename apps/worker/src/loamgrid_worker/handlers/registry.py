@@ -89,6 +89,14 @@ class GenerateZoneMapPayload(BaseModel):
     zone_map_id: uuid.UUID
 
 
+class ExportVraPrescriptionPayload(BaseModel):
+    """Strict payload schema for export.vra_prescription."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    prescription_id: uuid.UUID
+
+
 JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "system.noop_health": NoopHealthPayload,
     "enrichment.weather_sync": WeatherSyncPayload,
@@ -99,6 +107,7 @@ JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "advisories.evaluate_farm": EvaluateFarmAdvisoriesPayload,
     "notifications.send_digest": SendFarmDigestPayload,
     "zones.generate_map": GenerateZoneMapPayload,
+    "export.vra_prescription": ExportVraPrescriptionPayload,
 }
 
 

@@ -193,12 +193,15 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate:**
   - [ ] Full smoke suite passes on live `$0` cloud topology with API peak RSS staying safely below 350 MB.
 
-### Phase 17: Security Hardening, CSP, Audit Trail & Abuse Controls
+### Phase 17: Variable-Rate Application (VRA) Prescriptions, Human-in-the-Loop Rate Assignment, Inventory Sanity Checks & Shapefile / ISOXML Exports
 - **Deliverables:**
-  - [ ] Strict CSP headers, refresh-token family reuse detection, rate limiting on auth/ingest/sync endpoints, `audit_events` viewer
-  - [ ] SPF/DKIM/DMARC & custom `MAIL FROM` verification runbook for Resend
-- **Exit Gate:**
-  - [ ] Automated OWASP API top-10 & BOLA regression suite passes with zero high/critical findings.
+  - [x] `vra_prescriptions` and `vra_zone_rates` database models + Alembic migration `0016_vra_prescriptions` (`packages/loamgrid_core`, `apps/api`)
+  - [x] Pure-Python stdlib `Decimal` VRA calculations, Phase 13 inventory sanity math, and ISO 11783-10 v4.3 `TASKDATA.XML` serializer (`packages/loamgrid_core/src/loamgrid_core/vra/`)
+  - [x] Worker-only ESRI Shapefile ZIP writer (`apps/worker/src/loamgrid_worker/raster/vra_shapefile.py`, `pyshp>=3.2,<4`), durable `export.vra_prescription` handler (`handlers/vra_export.py`), and 7-day expiry / 24h orphan pruners (`providers/maintenance.py`)
+  - [x] BOLA-scoped VRA Prescription APIs (`apps/api/src/loamgrid_api/routers/vra.py`), live `storage_mb_used` aggregation in `QuotaService`, `GET /api/v1/methodology` (`vra-export-v1.0`) sync, `preflight_release1.py` dependency isolation update, and OpenAPI/TS zero-drift contracts
+  - [x] Daylight VRA builder, `VraInventorySanityCard`, `VraPrescriptionDialog`, `VraPrescriptionsPanel` mounted cleanly inside `ParcelZonesTab` (`Management Zones` | `VRA Prescriptions`), MapLibre rate-label preview, and `/methodology` fallback sync (`apps/web`)
+- **Exit Gate (Verified):**
+  - [x] Deterministic `pytest` (Decimal totals, inventory sanity, ISOXML DDI `0006`/`0001`/`000B` & holes, PyShp CW/CCW readback, post-export immutability, BOLA), Alembic `0016` live round-trip (`218 passed, 4 skipped`), Vitest (`151 passed` across 22 files), 4-viewport Playwright layout smoke (`40 passed`), `preflight_release1.py --mode repo-audit` (`9/9`), and `./scripts/check.ps1` pass cleanly with `pyshp` strictly isolated to `apps/worker`.
 
 ### Phase 18: GDPR / DPDP Data Portability & Account Erasure
 - **Deliverables:**

@@ -1531,6 +1531,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parcels/{parcel_id}/vra-prescriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List non-archived VRA prescriptions for a parcel newest-first */
+        get: operations["list_parcel_vra_prescriptions_api_v1_parcels__parcel_id__vra_prescriptions_get"];
+        put?: never;
+        /** Create a draft VRA prescription with immutable zone geometry snapshots */
+        post: operations["create_parcel_vra_prescription_api_v1_parcels__parcel_id__vra_prescriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parcels/{parcel_id}/water-balance": {
         parameters: {
             query?: never;
@@ -1699,6 +1717,76 @@ export interface paths {
         put?: never;
         /** MQTT-ready hardware device ingestion endpoint authenticated by device secret */
         post: operations["ingest_device_telemetry_api_v1_telemetry_ingest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vra-prescriptions/{prescription_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get VRA prescription detail with snapshotted zone GeoJSON and live inventory check */
+        get: operations["get_vra_prescription_detail_api_v1_vra_prescriptions__prescription_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete VRA export ZIP blobs and soft-archive the prescription */
+        delete: operations["archive_vra_prescription_api_v1_vra_prescriptions__prescription_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update draft VRA prescription rates, product, or safety thresholds */
+        patch: operations["update_vra_prescription_api_v1_vra_prescriptions__prescription_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/vra-prescriptions/{prescription_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issue a short-lived presigned GET URL for an exported Shapefile or ISOXML ZIP */
+        get: operations["download_vra_prescription_api_v1_vra_prescriptions__prescription_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vra-prescriptions/{prescription_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve label safety compliance and enqueue async Shapefile / ISOXML export */
+        post: operations["approve_and_export_vra_prescription_api_v1_vra_prescriptions__prescription_id__export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vra-prescriptions/{prescription_id}/inventory-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluate live Phase 13 inventory stock sanity for a VRA prescription */
+        get: operations["get_vra_inventory_check_api_v1_vra_prescriptions__prescription_id__inventory_check_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2290,6 +2378,16 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /** ArchiveVraPrescriptionResponse */
+        ArchiveVraPrescriptionResponse: {
+            /** Archived */
+            archived: boolean;
+            /**
+             * Prescription Id
+             * Format: uuid
+             */
+            prescription_id: string;
         };
         /** ArchiveZoneMapResponse */
         ArchiveZoneMapResponse: {
@@ -3018,6 +3116,35 @@ export interface components {
              */
             sampled_at: string;
         };
+        /** CreateVraPrescriptionRequest */
+        CreateVraPrescriptionRequest: {
+            /**
+             * Default Out Of Zone Rate
+             * @default 0
+             */
+            default_out_of_zone_rate: number | string;
+            /** Input Item Id */
+            input_item_id?: string | null;
+            /** Max Allowed Rate */
+            max_allowed_rate?: number | string | null;
+            /** Notes */
+            notes?: string | null;
+            operation_type: components["schemas"]["VraOperationType"];
+            /** Product Name */
+            product_name?: string | null;
+            rate_unit: components["schemas"]["VraRateUnit"];
+            /** Season Id */
+            season_id?: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Zone Map Id
+             * Format: uuid
+             */
+            zone_map_id: string;
+            /** Zone Rates */
+            zone_rates?: components["schemas"]["VraZoneRateInput"][];
+        };
         /** CreateZoneMapRequest */
         CreateZoneMapRequest: {
             /**
@@ -3145,6 +3272,17 @@ export interface components {
             total_harvested_t?: string | null;
             /** Weighted Yield T Ha */
             weighted_yield_t_ha?: string | null;
+        };
+        /** CurrencyEstimatedCostItem */
+        CurrencyEstimatedCostItem: {
+            /** Covered Quantity */
+            covered_quantity: string;
+            /** Currency Code */
+            currency_code: string;
+            /** Estimated Cost */
+            estimated_cost: string;
+            /** Unit */
+            unit: string;
         };
         /**
          * DataKind
@@ -3819,6 +3957,13 @@ export interface components {
          * @enum {string}
          */
         ExportStatus: "queued" | "running" | "succeeded" | "failed" | "expired";
+        /** ExportVraPrescriptionRequest */
+        ExportVraPrescriptionRequest: {
+            /** @default both */
+            export_format: components["schemas"]["VraExportFormat"];
+            /** Label Safety Acknowledged */
+            label_safety_acknowledged: boolean;
+        };
         /** FarmEconomicsData */
         FarmEconomicsData: {
             /** Cost Entries Count */
@@ -5903,6 +6048,26 @@ export interface components {
             data: components["schemas"]["TelemetrySeriesData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
+        /** ProvenancedResponse[VraInventorySanityItem] */
+        ProvenancedResponse_VraInventorySanityItem_: {
+            data: components["schemas"]["VraInventorySanityItem"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[VraPrescriptionDetailData] */
+        ProvenancedResponse_VraPrescriptionDetailData_: {
+            data: components["schemas"]["VraPrescriptionDetailData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[VraPrescriptionExportData] */
+        ProvenancedResponse_VraPrescriptionExportData_: {
+            data: components["schemas"]["VraPrescriptionExportData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[VraPrescriptionListData] */
+        ProvenancedResponse_VraPrescriptionListData_: {
+            data: components["schemas"]["VraPrescriptionListData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
         /** ProvenancedResponse[WaterBalanceData] */
         ProvenancedResponse_WaterBalanceData_: {
             data: components["schemas"]["WaterBalanceData"];
@@ -7374,6 +7539,42 @@ export interface components {
             /** Sampled At */
             sampled_at?: string | null;
         };
+        /** UpdateVraPrescriptionRequest */
+        UpdateVraPrescriptionRequest: {
+            /**
+             * Clear Input Item
+             * @default false
+             */
+            clear_input_item: boolean;
+            /**
+             * Clear Max Allowed Rate
+             * @default false
+             */
+            clear_max_allowed_rate: boolean;
+            /** Default Out Of Zone Rate */
+            default_out_of_zone_rate?: number | string | null;
+            /** Input Item Id */
+            input_item_id?: string | null;
+            /** Label Safety Acknowledged */
+            label_safety_acknowledged?: boolean | null;
+            /** Max Allowed Rate */
+            max_allowed_rate?: number | string | null;
+            /** Notes */
+            notes?: string | null;
+            operation_type?: components["schemas"]["VraOperationType"] | null;
+            /** Product Name */
+            product_name?: string | null;
+            rate_unit?: components["schemas"]["VraRateUnit"] | null;
+            /**
+             * Reopen As Draft
+             * @default false
+             */
+            reopen_as_draft: boolean;
+            /** Title */
+            title?: string | null;
+            /** Zone Rates */
+            zone_rates?: components["schemas"]["VraZoneRateUpdateInput"][] | null;
+        };
         /** UpdateZoneMapRequest */
         UpdateZoneMapRequest: {
             /** Title */
@@ -7455,6 +7656,330 @@ export interface components {
              * @constant
              */
             status: "verified";
+        };
+        /**
+         * VraExportFormat
+         * @description Supported controller prescription export formats.
+         * @enum {string}
+         */
+        VraExportFormat: "shapefile_zip" | "isoxml_zip" | "both";
+        /** VraInventorySanityItem */
+        VraInventorySanityItem: {
+            /** Active Lot Count */
+            active_lot_count: number;
+            /** Available Quantity */
+            available_quantity?: string | null;
+            /** Catalog Item Unit */
+            catalog_item_unit?: string | null;
+            /** Estimated Costs By Currency */
+            estimated_costs_by_currency?: components["schemas"]["CurrencyEstimatedCostItem"][];
+            /** Expiring Soon Lot Count */
+            expiring_soon_lot_count: number;
+            /** Note */
+            note: string;
+            /** Required Quantity */
+            required_quantity?: string | null;
+            /** Shortfall Quantity */
+            shortfall_quantity?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "sufficient" | "deficit" | "no_stock_recorded" | "unlinked_input" | "unit_incompatible" | "incomplete_rates";
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * VraOperationType
+         * @description Variable-rate agronomic operation classification.
+         * @enum {string}
+         */
+        VraOperationType: "fertilization" | "spraying" | "seeding" | "amendment";
+        /** VraPrescriptionDetailData */
+        VraPrescriptionDetailData: {
+            feature_collection: components["schemas"]["VraRateGeoJsonFeatureCollection"];
+            inventory_check: components["schemas"]["VraInventorySanityItem"];
+            prescription: components["schemas"]["VraPrescriptionSummaryItem"];
+            /** Zone Rates */
+            zone_rates: components["schemas"]["VraZoneRateItem"][];
+        };
+        /** VraPrescriptionDownloadResponse */
+        VraPrescriptionDownloadResponse: {
+            /**
+             * Artifact
+             * @enum {string}
+             */
+            artifact: "shapefile" | "isoxml";
+            /** Byte Size */
+            byte_size: number;
+            /** Download Url */
+            download_url: string;
+            /** Expires In Seconds */
+            expires_in_seconds: number;
+            /** Filename */
+            filename: string;
+            /** Mime Type */
+            mime_type: string;
+            /**
+             * Prescription Id
+             * Format: uuid
+             */
+            prescription_id: string;
+            /** Sha256 Checksum */
+            sha256_checksum: string;
+        };
+        /** VraPrescriptionExportData */
+        VraPrescriptionExportData: {
+            /** Deduplicated */
+            deduplicated: boolean;
+            /** Job Id */
+            job_id?: string | null;
+            prescription: components["schemas"]["VraPrescriptionSummaryItem"];
+        };
+        /** VraPrescriptionListData */
+        VraPrescriptionListData: {
+            /** Items */
+            items: components["schemas"]["VraPrescriptionSummaryItem"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * VraPrescriptionStatus
+         * @description Lifecycle status for a human-in-the-loop VRA prescription.
+         * @enum {string}
+         */
+        VraPrescriptionStatus: "draft" | "approved" | "exporting" | "ready" | "failed" | "expired";
+        /** VraPrescriptionSummaryItem */
+        VraPrescriptionSummaryItem: {
+            /** Approved At */
+            approved_at?: string | null;
+            /** Approved By User Id */
+            approved_by_user_id?: string | null;
+            /** Assigned Zone Count */
+            assigned_zone_count: number;
+            /** Completed At */
+            completed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Default Out Of Zone Rate */
+            default_out_of_zone_rate: string;
+            /** Effective Native Resolution M */
+            effective_native_resolution_m: number;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            export_format: components["schemas"]["VraExportFormat"];
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Item Id */
+            input_item_id?: string | null;
+            /** Isoxml Byte Size */
+            isoxml_byte_size: number;
+            /** Isoxml Filename */
+            isoxml_filename?: string | null;
+            /** Isoxml Ready */
+            isoxml_ready: boolean;
+            /** Isoxml Sha256 */
+            isoxml_sha256?: string | null;
+            /** Job Id */
+            job_id?: string | null;
+            job_status?: components["schemas"]["JobStatus"] | null;
+            /** Label Safety Acknowledged */
+            label_safety_acknowledged: boolean;
+            /** Max Allowed Rate */
+            max_allowed_rate?: string | null;
+            /** Notes */
+            notes?: string | null;
+            operation_type: components["schemas"]["VraOperationType"];
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Product Name */
+            product_name: string;
+            rate_unit: components["schemas"]["VraRateUnit"];
+            /** Rate Unit Label */
+            rate_unit_label: string;
+            /** Season Id */
+            season_id?: string | null;
+            /** Shapefile Byte Size */
+            shapefile_byte_size: number;
+            /** Shapefile Filename */
+            shapefile_filename?: string | null;
+            /** Shapefile Ready */
+            shapefile_ready: boolean;
+            /** Shapefile Sha256 */
+            shapefile_sha256?: string | null;
+            /** Source Scene Count */
+            source_scene_count: number;
+            status: components["schemas"]["VraPrescriptionStatus"];
+            /** Title */
+            title: string;
+            /** Total Area Ha */
+            total_area_ha: string;
+            /** Total Product Quantity */
+            total_product_quantity?: string | null;
+            /** Total Product Unit */
+            total_product_unit: string;
+            /** Total Zone Count */
+            total_zone_count: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Weighted Avg Rate */
+            weighted_avg_rate?: string | null;
+            /**
+             * Zone Map Id
+             * Format: uuid
+             */
+            zone_map_id: string;
+        };
+        /** VraRateGeoJsonFeature */
+        VraRateGeoJsonFeature: {
+            geometry: components["schemas"]["GeoJsonMultiPolygon"];
+            /** Id */
+            id: string;
+            properties: components["schemas"]["VraRateGeoJsonFeatureProperties"];
+            /**
+             * Type
+             * @default Feature
+             * @constant
+             */
+            type: "Feature";
+        };
+        /** VraRateGeoJsonFeatureCollection */
+        VraRateGeoJsonFeatureCollection: {
+            /** Features */
+            features: components["schemas"]["VraRateGeoJsonFeature"][];
+            /**
+             * Type
+             * @default FeatureCollection
+             * @constant
+             */
+            type: "FeatureCollection";
+        };
+        /** VraRateGeoJsonFeatureProperties */
+        VraRateGeoJsonFeatureProperties: {
+            /** Area Ha */
+            area_ha: number;
+            /** Color Hex */
+            color_hex: string;
+            /** Display Rate Label */
+            display_rate_label: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Prescription Id */
+            prescription_id: string;
+            /** Rate Unit */
+            rate_unit: string;
+            /** Target Rate Per Ha */
+            target_rate_per_ha?: number | null;
+            /** Zone Code */
+            zone_code: string;
+            /** Zone Rank */
+            zone_rank: number;
+            /** Zone Rate Id */
+            zone_rate_id: string;
+        };
+        /**
+         * VraRateUnit
+         * @description Supported per-hectare variable-rate application units.
+         * @enum {string}
+         */
+        VraRateUnit: "kg_ha" | "g_ha" | "l_ha" | "ml_ha" | "seeds_ha" | "units_ha";
+        /** VraZoneRateInput */
+        VraZoneRateInput: {
+            /**
+             * Management Zone Id
+             * Format: uuid
+             */
+            management_zone_id: string;
+            /** Rationale */
+            rationale?: string | null;
+            /** Target Rate Per Ha */
+            target_rate_per_ha?: number | string | null;
+        };
+        /** VraZoneRateItem */
+        VraZoneRateItem: {
+            /** Area Ha */
+            area_ha: string;
+            /** Color Hex */
+            color_hex: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            geometry: components["schemas"]["GeoJsonMultiPolygon"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Management Zone Id */
+            management_zone_id?: string | null;
+            /**
+             * Prescription Id
+             * Format: uuid
+             */
+            prescription_id: string;
+            /** Rationale */
+            rationale?: string | null;
+            /** Target Rate Per Ha */
+            target_rate_per_ha?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Zone Code */
+            zone_code: string;
+            /** Zone Label */
+            zone_label: string;
+            /** Zone Rank */
+            zone_rank: number;
+            /** Zone Total Quantity */
+            zone_total_quantity?: string | null;
+        };
+        /** VraZoneRateUpdateInput */
+        VraZoneRateUpdateInput: {
+            /** Rationale */
+            rationale?: string | null;
+            /** Target Rate Per Ha */
+            target_rate_per_ha?: number | string | null;
+            /**
+             * Zone Rate Id
+             * Format: uuid
+             */
+            zone_rate_id: string;
         };
         /** WaterBalanceData */
         WaterBalanceData: {
@@ -15081,6 +15606,129 @@ export interface operations {
             };
         };
     };
+    list_parcel_vra_prescriptions_api_v1_parcels__parcel_id__vra_prescriptions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_VraPrescriptionListData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_parcel_vra_prescription_api_v1_parcels__parcel_id__vra_prescriptions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVraPrescriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_VraPrescriptionDetailData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_parcel_water_balance_api_v1_parcels__parcel_id__water_balance_get: {
         parameters: {
             query?: {
@@ -15898,6 +16546,400 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_vra_prescription_detail_api_v1_vra_prescriptions__prescription_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                prescription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_VraPrescriptionDetailData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_vra_prescription_api_v1_vra_prescriptions__prescription_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                prescription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveVraPrescriptionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_vra_prescription_api_v1_vra_prescriptions__prescription_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                prescription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVraPrescriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_VraPrescriptionDetailData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    download_vra_prescription_api_v1_vra_prescriptions__prescription_id__download_get: {
+        parameters: {
+            query: {
+                artifact: "shapefile" | "isoxml";
+            };
+            header?: never;
+            path: {
+                prescription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VraPrescriptionDownloadResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_and_export_vra_prescription_api_v1_vra_prescriptions__prescription_id__export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                prescription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportVraPrescriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_VraPrescriptionExportData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_vra_inventory_check_api_v1_vra_prescriptions__prescription_id__inventory_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                prescription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_VraInventorySanityItem_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

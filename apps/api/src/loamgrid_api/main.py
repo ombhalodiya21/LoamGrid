@@ -33,6 +33,7 @@ from loamgrid_api.routers.scouting import router as scouting_router
 from loamgrid_api.routers.seasons import router as seasons_router
 from loamgrid_api.routers.soil import router as soil_router
 from loamgrid_api.routers.telemetry import router as telemetry_router
+from loamgrid_api.routers.vra import router as vra_router
 from loamgrid_api.routers.weather import router as weather_router
 from loamgrid_api.routers.ws import router as ws_router
 from loamgrid_api.routers.zones import router as zones_router
@@ -167,6 +168,7 @@ def create_app(
     fastapi_app.include_router(advisories_router)
     fastapi_app.include_router(research_router)
     fastapi_app.include_router(zones_router)
+    fastapi_app.include_router(vra_router)
     fastapi_app.include_router(ws_router)
     fastapi_app.include_router(demo_router)
 

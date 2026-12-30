@@ -115,6 +115,30 @@ def _run_maintenance_safely(runner: JobRunner, *, include_digests: bool = True) 
         logger.warning("Orphaned export object sweep skipped due to %s", type(exc).__name__)
 
     try:
+        vra_pruned = runner.prune_expired_vra_exports()
+        if vra_pruned.expired_count > 0:
+            logger.info(
+                "Pruned expired VRA exports (expired=%s, deleted_objects=%s)",
+                vra_pruned.expired_count,
+                vra_pruned.deleted_objects,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Expired VRA export pruning skipped due to %s", type(exc).__name__)
+
+    try:
+        vra_swept = runner.sweep_orphaned_vra_objects(prefix="vra/", min_age_hours=24)
+        if vra_swept.deleted_objects > 0:
+            logger.info(
+                "Swept orphaned VRA export objects "
+                "(scanned=%s, referenced=%s, deleted=%s)",
+                vra_swept.scanned_objects,
+                vra_swept.referenced_objects,
+                vra_swept.deleted_objects,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Orphaned VRA object sweep skipped due to %s", type(exc).__name__)
+
+    try:
         att_swept = runner.sweep_abandoned_attachment_staging()
         if att_swept.expired_pending_rows > 0 or att_swept.deleted_objects > 0:
             logger.info(

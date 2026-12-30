@@ -1111,6 +1111,26 @@
         "title": "ArchiveTaskResponse",
         "type": "object"
       },
+      "ArchiveVraPrescriptionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "prescription_id": {
+            "format": "uuid",
+            "title": "Prescription Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "archived",
+          "prescription_id"
+        ],
+        "title": "ArchiveVraPrescriptionResponse",
+        "type": "object"
+      },
       "ArchiveZoneMapResponse": {
         "additionalProperties": false,
         "properties": {
@@ -3631,6 +3651,119 @@
         "title": "CreateSoilSampleRequest",
         "type": "object"
       },
+      "CreateVraPrescriptionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "default_out_of_zone_rate": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Default Out Of Zone Rate"
+          },
+          "input_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Item Id"
+          },
+          "max_allowed_rate": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Allowed Rate"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "operation_type": {
+            "$ref": "#/components/schemas/VraOperationType"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "rate_unit": {
+            "$ref": "#/components/schemas/VraRateUnit"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "title": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "zone_map_id": {
+            "format": "uuid",
+            "title": "Zone Map Id",
+            "type": "string"
+          },
+          "zone_rates": {
+            "items": {
+              "$ref": "#/components/schemas/VraZoneRateInput"
+            },
+            "title": "Zone Rates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "zone_map_id",
+          "title",
+          "operation_type",
+          "rate_unit"
+        ],
+        "title": "CreateVraPrescriptionRequest",
+        "type": "object"
+      },
       "CreateZoneMapRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3975,6 +4108,35 @@
           "total_cost"
         ],
         "title": "CurrencyEconomicsItem",
+        "type": "object"
+      },
+      "CurrencyEstimatedCostItem": {
+        "additionalProperties": false,
+        "properties": {
+          "covered_quantity": {
+            "title": "Covered Quantity",
+            "type": "string"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "estimated_cost": {
+            "title": "Estimated Cost",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency_code",
+          "estimated_cost",
+          "covered_quantity",
+          "unit"
+        ],
+        "title": "CurrencyEstimatedCostItem",
         "type": "object"
       },
       "DataKind": {
@@ -5764,6 +5926,24 @@
         ],
         "title": "ExportStatus",
         "type": "string"
+      },
+      "ExportVraPrescriptionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "export_format": {
+            "$ref": "#/components/schemas/VraExportFormat",
+            "default": "both"
+          },
+          "label_safety_acknowledged": {
+            "title": "Label Safety Acknowledged",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label_safety_acknowledged"
+        ],
+        "title": "ExportVraPrescriptionRequest",
+        "type": "object"
       },
       "FarmEconomicsData": {
         "additionalProperties": false,
@@ -11350,6 +11530,74 @@
         "title": "ProvenancedResponse[TelemetrySeriesData]",
         "type": "object"
       },
+      "ProvenancedResponse_VraInventorySanityItem_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VraInventorySanityItem"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[VraInventorySanityItem]",
+        "type": "object"
+      },
+      "ProvenancedResponse_VraPrescriptionDetailData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VraPrescriptionDetailData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[VraPrescriptionDetailData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_VraPrescriptionExportData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VraPrescriptionExportData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[VraPrescriptionExportData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_VraPrescriptionListData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VraPrescriptionListData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[VraPrescriptionListData]",
+        "type": "object"
+      },
       "ProvenancedResponse_WaterBalanceData_": {
         "additionalProperties": false,
         "properties": {
@@ -15889,6 +16137,153 @@
         "title": "UpdateSoilSampleRequest",
         "type": "object"
       },
+      "UpdateVraPrescriptionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_input_item": {
+            "default": false,
+            "title": "Clear Input Item",
+            "type": "boolean"
+          },
+          "clear_max_allowed_rate": {
+            "default": false,
+            "title": "Clear Max Allowed Rate",
+            "type": "boolean"
+          },
+          "default_out_of_zone_rate": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Out Of Zone Rate"
+          },
+          "input_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Item Id"
+          },
+          "label_safety_acknowledged": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Safety Acknowledged"
+          },
+          "max_allowed_rate": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Allowed Rate"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "operation_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VraOperationType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "rate_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VraRateUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reopen_as_draft": {
+            "default": false,
+            "title": "Reopen As Draft",
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "zone_rates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/VraZoneRateUpdateInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone Rates"
+          }
+        },
+        "title": "UpdateVraPrescriptionRequest",
+        "type": "object"
+      },
       "UpdateZoneMapRequest": {
         "additionalProperties": false,
         "properties": {
@@ -16095,6 +16490,949 @@
           "message"
         ],
         "title": "VerifyEmailResponse",
+        "type": "object"
+      },
+      "VraExportFormat": {
+        "description": "Supported controller prescription export formats.",
+        "enum": [
+          "shapefile_zip",
+          "isoxml_zip",
+          "both"
+        ],
+        "title": "VraExportFormat",
+        "type": "string"
+      },
+      "VraInventorySanityItem": {
+        "additionalProperties": false,
+        "properties": {
+          "active_lot_count": {
+            "title": "Active Lot Count",
+            "type": "integer"
+          },
+          "available_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Quantity"
+          },
+          "catalog_item_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Item Unit"
+          },
+          "estimated_costs_by_currency": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyEstimatedCostItem"
+            },
+            "title": "Estimated Costs By Currency",
+            "type": "array"
+          },
+          "expiring_soon_lot_count": {
+            "title": "Expiring Soon Lot Count",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "required_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Quantity"
+          },
+          "shortfall_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortfall Quantity"
+          },
+          "status": {
+            "enum": [
+              "sufficient",
+              "deficit",
+              "no_stock_recorded",
+              "unlinked_input",
+              "unit_incompatible",
+              "incomplete_rates"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "unit",
+          "active_lot_count",
+          "expiring_soon_lot_count",
+          "note"
+        ],
+        "title": "VraInventorySanityItem",
+        "type": "object"
+      },
+      "VraOperationType": {
+        "description": "Variable-rate agronomic operation classification.",
+        "enum": [
+          "fertilization",
+          "spraying",
+          "seeding",
+          "amendment"
+        ],
+        "title": "VraOperationType",
+        "type": "string"
+      },
+      "VraPrescriptionDetailData": {
+        "additionalProperties": false,
+        "properties": {
+          "feature_collection": {
+            "$ref": "#/components/schemas/VraRateGeoJsonFeatureCollection"
+          },
+          "inventory_check": {
+            "$ref": "#/components/schemas/VraInventorySanityItem"
+          },
+          "prescription": {
+            "$ref": "#/components/schemas/VraPrescriptionSummaryItem"
+          },
+          "zone_rates": {
+            "items": {
+              "$ref": "#/components/schemas/VraZoneRateItem"
+            },
+            "title": "Zone Rates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "prescription",
+          "zone_rates",
+          "feature_collection",
+          "inventory_check"
+        ],
+        "title": "VraPrescriptionDetailData",
+        "type": "object"
+      },
+      "VraPrescriptionDownloadResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact": {
+            "enum": [
+              "shapefile",
+              "isoxml"
+            ],
+            "title": "Artifact",
+            "type": "string"
+          },
+          "byte_size": {
+            "title": "Byte Size",
+            "type": "integer"
+          },
+          "download_url": {
+            "title": "Download Url",
+            "type": "string"
+          },
+          "expires_in_seconds": {
+            "title": "Expires In Seconds",
+            "type": "integer"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "prescription_id": {
+            "format": "uuid",
+            "title": "Prescription Id",
+            "type": "string"
+          },
+          "sha256_checksum": {
+            "title": "Sha256 Checksum",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prescription_id",
+          "artifact",
+          "filename",
+          "mime_type",
+          "byte_size",
+          "sha256_checksum",
+          "download_url",
+          "expires_in_seconds"
+        ],
+        "title": "VraPrescriptionDownloadResponse",
+        "type": "object"
+      },
+      "VraPrescriptionExportData": {
+        "additionalProperties": false,
+        "properties": {
+          "deduplicated": {
+            "title": "Deduplicated",
+            "type": "boolean"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "prescription": {
+            "$ref": "#/components/schemas/VraPrescriptionSummaryItem"
+          }
+        },
+        "required": [
+          "prescription",
+          "deduplicated"
+        ],
+        "title": "VraPrescriptionExportData",
+        "type": "object"
+      },
+      "VraPrescriptionListData": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VraPrescriptionSummaryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "VraPrescriptionListData",
+        "type": "object"
+      },
+      "VraPrescriptionStatus": {
+        "description": "Lifecycle status for a human-in-the-loop VRA prescription.",
+        "enum": [
+          "draft",
+          "approved",
+          "exporting",
+          "ready",
+          "failed",
+          "expired"
+        ],
+        "title": "VraPrescriptionStatus",
+        "type": "string"
+      },
+      "VraPrescriptionSummaryItem": {
+        "additionalProperties": false,
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By User Id"
+          },
+          "assigned_zone_count": {
+            "title": "Assigned Zone Count",
+            "type": "integer"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_out_of_zone_rate": {
+            "title": "Default Out Of Zone Rate",
+            "type": "string"
+          },
+          "effective_native_resolution_m": {
+            "title": "Effective Native Resolution M",
+            "type": "integer"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "export_format": {
+            "$ref": "#/components/schemas/VraExportFormat"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Item Id"
+          },
+          "isoxml_byte_size": {
+            "title": "Isoxml Byte Size",
+            "type": "integer"
+          },
+          "isoxml_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isoxml Filename"
+          },
+          "isoxml_ready": {
+            "title": "Isoxml Ready",
+            "type": "boolean"
+          },
+          "isoxml_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isoxml Sha256"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "job_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label_safety_acknowledged": {
+            "title": "Label Safety Acknowledged",
+            "type": "boolean"
+          },
+          "max_allowed_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Allowed Rate"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "operation_type": {
+            "$ref": "#/components/schemas/VraOperationType"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "rate_unit": {
+            "$ref": "#/components/schemas/VraRateUnit"
+          },
+          "rate_unit_label": {
+            "title": "Rate Unit Label",
+            "type": "string"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "shapefile_byte_size": {
+            "title": "Shapefile Byte Size",
+            "type": "integer"
+          },
+          "shapefile_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shapefile Filename"
+          },
+          "shapefile_ready": {
+            "title": "Shapefile Ready",
+            "type": "boolean"
+          },
+          "shapefile_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shapefile Sha256"
+          },
+          "source_scene_count": {
+            "title": "Source Scene Count",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VraPrescriptionStatus"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "total_area_ha": {
+            "title": "Total Area Ha",
+            "type": "string"
+          },
+          "total_product_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Product Quantity"
+          },
+          "total_product_unit": {
+            "title": "Total Product Unit",
+            "type": "string"
+          },
+          "total_zone_count": {
+            "title": "Total Zone Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "weighted_avg_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Avg Rate"
+          },
+          "zone_map_id": {
+            "format": "uuid",
+            "title": "Zone Map Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "parcel_id",
+          "zone_map_id",
+          "title",
+          "product_name",
+          "operation_type",
+          "rate_unit",
+          "rate_unit_label",
+          "default_out_of_zone_rate",
+          "total_area_ha",
+          "total_product_unit",
+          "effective_native_resolution_m",
+          "source_scene_count",
+          "status",
+          "export_format",
+          "label_safety_acknowledged",
+          "shapefile_ready",
+          "shapefile_byte_size",
+          "isoxml_ready",
+          "isoxml_byte_size",
+          "assigned_zone_count",
+          "total_zone_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "VraPrescriptionSummaryItem",
+        "type": "object"
+      },
+      "VraRateGeoJsonFeature": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry": {
+            "$ref": "#/components/schemas/GeoJsonMultiPolygon"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/VraRateGeoJsonFeatureProperties"
+          },
+          "type": {
+            "const": "Feature",
+            "default": "Feature",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "properties",
+          "geometry"
+        ],
+        "title": "VraRateGeoJsonFeature",
+        "type": "object"
+      },
+      "VraRateGeoJsonFeatureCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/VraRateGeoJsonFeature"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "type": {
+            "const": "FeatureCollection",
+            "default": "FeatureCollection",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "features"
+        ],
+        "title": "VraRateGeoJsonFeatureCollection",
+        "type": "object"
+      },
+      "VraRateGeoJsonFeatureProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "area_ha": {
+            "title": "Area Ha",
+            "type": "number"
+          },
+          "color_hex": {
+            "title": "Color Hex",
+            "type": "string"
+          },
+          "display_rate_label": {
+            "title": "Display Rate Label",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "prescription_id": {
+            "title": "Prescription Id",
+            "type": "string"
+          },
+          "rate_unit": {
+            "title": "Rate Unit",
+            "type": "string"
+          },
+          "target_rate_per_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Rate Per Ha"
+          },
+          "zone_code": {
+            "title": "Zone Code",
+            "type": "string"
+          },
+          "zone_rank": {
+            "title": "Zone Rank",
+            "type": "integer"
+          },
+          "zone_rate_id": {
+            "title": "Zone Rate Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "zone_rate_id",
+          "prescription_id",
+          "zone_rank",
+          "zone_code",
+          "label",
+          "color_hex",
+          "area_ha",
+          "rate_unit",
+          "display_rate_label"
+        ],
+        "title": "VraRateGeoJsonFeatureProperties",
+        "type": "object"
+      },
+      "VraRateUnit": {
+        "description": "Supported per-hectare variable-rate application units.",
+        "enum": [
+          "kg_ha",
+          "g_ha",
+          "l_ha",
+          "ml_ha",
+          "seeds_ha",
+          "units_ha"
+        ],
+        "title": "VraRateUnit",
+        "type": "string"
+      },
+      "VraZoneRateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "management_zone_id": {
+            "format": "uuid",
+            "title": "Management Zone Id",
+            "type": "string"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          },
+          "target_rate_per_ha": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Rate Per Ha"
+          }
+        },
+        "required": [
+          "management_zone_id"
+        ],
+        "title": "VraZoneRateInput",
+        "type": "object"
+      },
+      "VraZoneRateItem": {
+        "additionalProperties": false,
+        "properties": {
+          "area_ha": {
+            "title": "Area Ha",
+            "type": "string"
+          },
+          "color_hex": {
+            "title": "Color Hex",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/GeoJsonMultiPolygon"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "management_zone_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Management Zone Id"
+          },
+          "prescription_id": {
+            "format": "uuid",
+            "title": "Prescription Id",
+            "type": "string"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          },
+          "target_rate_per_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Rate Per Ha"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "zone_code": {
+            "title": "Zone Code",
+            "type": "string"
+          },
+          "zone_label": {
+            "title": "Zone Label",
+            "type": "string"
+          },
+          "zone_rank": {
+            "title": "Zone Rank",
+            "type": "integer"
+          },
+          "zone_total_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone Total Quantity"
+          }
+        },
+        "required": [
+          "id",
+          "prescription_id",
+          "zone_rank",
+          "zone_code",
+          "zone_label",
+          "color_hex",
+          "area_ha",
+          "geometry",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "VraZoneRateItem",
+        "type": "object"
+      },
+      "VraZoneRateUpdateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "rationale": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          },
+          "target_rate_per_ha": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Rate Per Ha"
+          },
+          "zone_rate_id": {
+            "format": "uuid",
+            "title": "Zone Rate Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone_rate_id"
+        ],
+        "title": "VraZoneRateUpdateInput",
         "type": "object"
       },
       "WaterBalanceData": {
@@ -27862,6 +29200,193 @@
         ]
       }
     },
+    "/api/v1/parcels/{parcel_id}/vra-prescriptions": {
+      "get": {
+        "operationId": "list_parcel_vra_prescriptions_api_v1_parcels__parcel_id__vra_prescriptions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_VraPrescriptionListData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List non-archived VRA prescriptions for a parcel newest-first",
+        "tags": [
+          "vra"
+        ]
+      },
+      "post": {
+        "operationId": "create_parcel_vra_prescription_api_v1_parcels__parcel_id__vra_prescriptions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVraPrescriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_VraPrescriptionDetailData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create a draft VRA prescription with immutable zone geometry snapshots",
+        "tags": [
+          "vra"
+        ]
+      }
+    },
     "/api/v1/parcels/{parcel_id}/water-balance": {
       "get": {
         "operationId": "get_parcel_water_balance_api_v1_parcels__parcel_id__water_balance_get",
@@ -29043,6 +30568,543 @@
         "summary": "MQTT-ready hardware device ingestion endpoint authenticated by device secret",
         "tags": [
           "telemetry"
+        ]
+      }
+    },
+    "/api/v1/vra-prescriptions/{prescription_id}": {
+      "delete": {
+        "operationId": "archive_vra_prescription_api_v1_vra_prescriptions__prescription_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prescription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Prescription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveVraPrescriptionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete VRA export ZIP blobs and soft-archive the prescription",
+        "tags": [
+          "vra"
+        ]
+      },
+      "get": {
+        "operationId": "get_vra_prescription_detail_api_v1_vra_prescriptions__prescription_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prescription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Prescription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_VraPrescriptionDetailData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get VRA prescription detail with snapshotted zone GeoJSON and live inventory check",
+        "tags": [
+          "vra"
+        ]
+      },
+      "patch": {
+        "operationId": "update_vra_prescription_api_v1_vra_prescriptions__prescription_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prescription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Prescription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVraPrescriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_VraPrescriptionDetailData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update draft VRA prescription rates, product, or safety thresholds",
+        "tags": [
+          "vra"
+        ]
+      }
+    },
+    "/api/v1/vra-prescriptions/{prescription_id}/download": {
+      "get": {
+        "operationId": "download_vra_prescription_api_v1_vra_prescriptions__prescription_id__download_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prescription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Prescription Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "artifact",
+            "required": true,
+            "schema": {
+              "enum": [
+                "shapefile",
+                "isoxml"
+              ],
+              "title": "Artifact",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VraPrescriptionDownloadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Issue a short-lived presigned GET URL for an exported Shapefile or ISOXML ZIP",
+        "tags": [
+          "vra"
+        ]
+      }
+    },
+    "/api/v1/vra-prescriptions/{prescription_id}/export": {
+      "post": {
+        "operationId": "approve_and_export_vra_prescription_api_v1_vra_prescriptions__prescription_id__export_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prescription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Prescription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportVraPrescriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_VraPrescriptionExportData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve label safety compliance and enqueue async Shapefile / ISOXML export",
+        "tags": [
+          "vra"
+        ]
+      }
+    },
+    "/api/v1/vra-prescriptions/{prescription_id}/inventory-check": {
+      "get": {
+        "operationId": "get_vra_inventory_check_api_v1_vra_prescriptions__prescription_id__inventory_check_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prescription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Prescription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_VraInventorySanityItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Evaluate live Phase 13 inventory stock sanity for a VRA prescription",
+        "tags": [
+          "vra"
         ]
       }
     },

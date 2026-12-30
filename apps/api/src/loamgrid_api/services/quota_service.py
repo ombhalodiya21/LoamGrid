@@ -16,6 +16,7 @@ from loamgrid_core.models.infra import Job
 from loamgrid_core.models.parcels import Parcel
 from loamgrid_core.models.satellite import RasterAsset
 from loamgrid_core.models.scouting import Attachment, AttachmentStatus
+from loamgrid_core.models.vra import VraPrescription, VraPrescriptionStatus
 
 
 class QuotaService:
@@ -121,7 +122,30 @@ class QuotaService:
                 Attachment.status == AttachmentStatus.READY,
             )
         ).scalar_one()
-        total_bytes = int(raster_bytes or 0) + int(export_bytes or 0) + int(attachment_bytes or 0)
+        vra_bytes = db.execute(
+            select(
+                func.coalesce(
+                    func.sum(
+                        VraPrescription.shapefile_byte_size + VraPrescription.isoxml_byte_size
+                    ),
+                    0,
+                )
+            ).where(
+                VraPrescription.farm_id == farm_id,
+                VraPrescription.archived_at.is_(None),
+                VraPrescription.status == VraPrescriptionStatus.READY,
+                or_(
+                    VraPrescription.expires_at.is_(None),
+                    VraPrescription.expires_at > now,
+                ),
+            )
+        ).scalar_one()
+        total_bytes = (
+            int(raster_bytes or 0)
+            + int(export_bytes or 0)
+            + int(attachment_bytes or 0)
+            + int(vra_bytes or 0)
+        )
         return round(float(total_bytes) / (1024.0 * 1024.0), 4)
 
     @classmethod
