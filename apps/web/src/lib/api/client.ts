@@ -271,6 +271,31 @@ export type ZoneMapListResponse = components["schemas"]["ProvenancedResponse_Zon
 export type ZoneMapDetailData = components["schemas"]["ZoneMapDetailData"];
 export type ZoneMapDetailResponse = components["schemas"]["ProvenancedResponse_ZoneMapDetailData_"];
 export type ArchiveZoneMapResponse = components["schemas"]["ArchiveZoneMapResponse"];
+export type VraOperationType = components["schemas"]["VraOperationType"];
+export type VraRateUnit = components["schemas"]["VraRateUnit"];
+export type VraExportFormat = components["schemas"]["VraExportFormat"];
+export type VraPrescriptionStatus = components["schemas"]["VraPrescriptionStatus"];
+export type VraZoneRateInput = components["schemas"]["VraZoneRateInput"];
+export type VraZoneRateUpdateInput = components["schemas"]["VraZoneRateUpdateInput"];
+export type CreateVraPrescriptionRequest = components["schemas"]["CreateVraPrescriptionRequest"];
+export type UpdateVraPrescriptionRequest = components["schemas"]["UpdateVraPrescriptionRequest"];
+export type ExportVraPrescriptionRequest = components["schemas"]["ExportVraPrescriptionRequest"];
+export type CurrencyEstimatedCostItem = components["schemas"]["CurrencyEstimatedCostItem"];
+export type VraInventorySanityItem = components["schemas"]["VraInventorySanityItem"];
+export type VraZoneRateItem = components["schemas"]["VraZoneRateItem"];
+export type VraRateGeoJsonFeatureProperties = components["schemas"]["VraRateGeoJsonFeatureProperties"];
+export type VraRateGeoJsonFeature = components["schemas"]["VraRateGeoJsonFeature"];
+export type VraRateGeoJsonFeatureCollection = components["schemas"]["VraRateGeoJsonFeatureCollection"];
+export type VraPrescriptionSummaryItem = components["schemas"]["VraPrescriptionSummaryItem"];
+export type VraPrescriptionListData = components["schemas"]["VraPrescriptionListData"];
+export type VraPrescriptionListResponse = components["schemas"]["ProvenancedResponse_VraPrescriptionListData_"];
+export type VraPrescriptionDetailData = components["schemas"]["VraPrescriptionDetailData"];
+export type VraPrescriptionDetailResponse = components["schemas"]["ProvenancedResponse_VraPrescriptionDetailData_"];
+export type VraInventoryCheckResponse = components["schemas"]["ProvenancedResponse_VraInventorySanityItem_"];
+export type VraPrescriptionExportData = components["schemas"]["VraPrescriptionExportData"];
+export type VraPrescriptionExportResponse = components["schemas"]["ProvenancedResponse_VraPrescriptionExportData_"];
+export type VraPrescriptionDownloadResponse = components["schemas"]["VraPrescriptionDownloadResponse"];
+export type ArchiveVraPrescriptionResponse = components["schemas"]["ArchiveVraPrescriptionResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

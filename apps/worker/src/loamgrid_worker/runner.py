@@ -29,12 +29,15 @@ from loamgrid_core.providers.maintenance import (
     OrphanSweepResult,
     ProviderMaintenanceResult,
     ResearchExportPruneResult,
+    VraExportPruneResult,
     prune_expired_provider_records,
     prune_expired_research_exports,
+    prune_expired_vra_exports,
     prune_old_simulated_readings,
     sweep_abandoned_attachment_staging,
     sweep_orphaned_export_objects,
     sweep_orphaned_satellite_objects,
+    sweep_orphaned_vra_objects,
 )
 from loamgrid_worker.handlers.advisories_eval import handle_advisories_evaluate_farm
 from loamgrid_worker.handlers.attachment_exif import handle_attachment_sanitize_exif
@@ -46,6 +49,7 @@ from loamgrid_worker.handlers.satellite_discovery import (
 )
 from loamgrid_worker.handlers.soil_baseline import handle_enrichment_soil_baseline
 from loamgrid_worker.handlers.system import handle_noop_health
+from loamgrid_worker.handlers.vra_export import handle_export_vra_prescription
 from loamgrid_worker.handlers.weather_sync import handle_enrichment_weather_sync
 from loamgrid_worker.handlers.zone_generation import handle_zones_generate_map
 
@@ -125,6 +129,7 @@ class JobRunner:
             "advisories.evaluate_farm": handle_advisories_evaluate_farm,
             "notifications.send_digest": handle_notifications_send_digest,
             "zones.generate_map": handle_zones_generate_map,
+            "export.vra_prescription": handle_export_vra_prescription,
         }
 
     def reclaim_stale_jobs(self, *, now: datetime | None = None) -> int:
@@ -405,6 +410,32 @@ class JobRunner:
         """Delete unreferenced S3 research export blobs older than min_age_hours."""
         with self.session_factory() as session:
             return sweep_orphaned_export_objects(
+                session,
+                self.context.storage_adapter,
+                prefix=prefix,
+                min_age_hours=min_age_hours,
+                dry_run=dry_run,
+            )
+
+    def prune_expired_vra_exports(self) -> VraExportPruneResult:
+        """Expire past-TTL VRA prescription exports and delete their S3 ZIP artifacts."""
+        with self.session_factory() as session:
+            return prune_expired_vra_exports(
+                session,
+                self.context.storage_adapter,
+                commit=True,
+            )
+
+    def sweep_orphaned_vra_objects(
+        self,
+        *,
+        prefix: str = "vra/",
+        min_age_hours: int = 24,
+        dry_run: bool = False,
+    ) -> OrphanSweepResult:
+        """Delete unreferenced S3 VRA prescription blobs older than min_age_hours."""
+        with self.session_factory() as session:
+            return sweep_orphaned_vra_objects(
                 session,
                 self.context.storage_adapter,
                 prefix=prefix,

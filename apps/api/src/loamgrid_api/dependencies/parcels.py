@@ -19,6 +19,7 @@ from loamgrid_core.models.parcels import FarmFeature, Parcel, Season
 from loamgrid_core.models.research import ParcelCalibration, ResearchExperiment
 from loamgrid_core.models.scouting import Attachment, FieldEvent
 from loamgrid_core.models.soil import SoilSample
+from loamgrid_core.models.vra import VraPrescription
 from loamgrid_core.models.zones import ZoneMap
 
 
@@ -366,6 +367,49 @@ def require_zone_map_permission(
         farm, membership = authorize_farm_access(session, user.id, parcel.farm_id, permission)
         return AuthorizedZoneMapContext(
             zone_map=zone_map,
+            parcel=parcel,
+            farm=farm,
+            membership=membership,
+            user=user,
+        )
+
+    return _dependency
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizedVraPrescriptionContext:
+    """Verified VRA prescription, parent parcel, farm, active membership, and user."""
+
+    prescription: VraPrescription
+    parcel: Parcel
+    farm: Farm
+    membership: FarmMembership
+    user: User
+
+
+def require_vra_permission(
+    permission: FarmPermission,
+) -> Callable[..., AuthorizedVraPrescriptionContext]:
+    """Resolve VRA prescription & parent parcel, verify non-archived, and enforce farm BOLA."""
+
+    def _dependency(
+        prescription_id: uuid.UUID,
+        user: User = Depends(require_verified_user),
+        session: Session = Depends(get_db_session),
+    ) -> AuthorizedVraPrescriptionContext:
+        rx = session.get(VraPrescription, prescription_id)
+        if rx is None or rx.archived_at is not None:
+            raise AppError(
+                status_code=404,
+                code="not_found",
+                message="VRA prescription not found.",
+            )
+        parcel = session.get(Parcel, rx.parcel_id)
+        if parcel is None or parcel.archived_at is not None:
+            raise AppError(status_code=404, code="not_found", message="Parcel not found.")
+        farm, membership = authorize_farm_access(session, user.id, parcel.farm_id, permission)
+        return AuthorizedVraPrescriptionContext(
+            prescription=rx,
             parcel=parcel,
             farm=farm,
             membership=membership,

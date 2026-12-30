@@ -10,6 +10,7 @@ import {
   extractErrorMessage,
   type ErrorEnvelope,
   type ParcelSummary,
+  type VraRateGeoJsonFeatureCollection,
   type ZoneMapDetailResponse,
   type ZoneMapListResponse,
   type ZoneMapSummaryItem,
@@ -25,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { GenerateZoneMapDialog } from "./GenerateZoneMapDialog";
+import { VraPrescriptionsPanel } from "./VraPrescriptionsPanel";
 import { ZoneListEditor } from "./ZoneListEditor";
 
 export interface ParcelZonesTabProps {
@@ -39,6 +41,8 @@ export interface ParcelZonesTabProps {
   onHoverZone?: (zoneId: string | null) => void;
   onSelectZone?: (zoneId: string) => void;
   onActiveZoneDetailLoaded?: (detail: ZoneMapDetailResponse | null) => void;
+  vraPreviewFeatureCollection?: VraRateGeoJsonFeatureCollection | null;
+  onPreviewVraRatesOnMap?: (fc: VraRateGeoJsonFeatureCollection | null) => void;
   onJumpToSatellite?: () => void;
 }
 
@@ -129,9 +133,13 @@ export function ParcelZonesTab({
   onHoverZone,
   onSelectZone,
   onActiveZoneDetailLoaded,
+  vraPreviewFeatureCollection = null,
+  onPreviewVraRatesOnMap,
   onJumpToSatellite,
 }: ParcelZonesTabProps) {
   const tz = useTranslations("zones");
+  const tv = useTranslations("vra");
+  const [subTab, setSubTab] = React.useState<"zones" | "vra">("zones");
 
   const [listRes, setListRes] = React.useState<ZoneMapListResponse | null>(null);
   const [detailRes, setDetailRes] = React.useState<ZoneMapDetailResponse | null>(null);
@@ -335,9 +343,65 @@ export function ParcelZonesTab({
       ? scopedDetailRes.data.zones
       : [];
   const primaryIndex = activeSummary?.index_codes[0] ?? "ndvi";
+  const readyZoneMaps = items.filter((zm) => zm.status === "ready");
+
+  function handleSwitchSubTab(nextTab: "zones" | "vra") {
+    setSubTab(nextTab);
+    if (nextTab === "zones") {
+      onPreviewVraRatesOnMap?.(null);
+    }
+  }
 
   return (
     <div className="space-y-3.5">
+      {/* Sub-Tabs: Management Zones | VRA Prescriptions */}
+      <div
+        role="tablist"
+        aria-label={tz("title")}
+        className="grid grid-cols-2 gap-1 rounded-[10px] border border-(--lg-border) bg-(--lg-canvas) p-1 text-xs"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "zones"}
+          onClick={() => handleSwitchSubTab("zones")}
+          className={`rounded-[8px] px-2.5 py-1.5 font-medium transition-colors duration-150 ${
+            subTab === "zones"
+              ? "bg-(--lg-surface) font-semibold text-(--lg-ink-primary) shadow-xs"
+              : "text-(--lg-ink-secondary) hover:text-(--lg-ink-primary)"
+          }`}
+        >
+          {tv("subtabZones")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "vra"}
+          onClick={() => handleSwitchSubTab("vra")}
+          className={`rounded-[8px] px-2.5 py-1.5 font-medium transition-colors duration-150 ${
+            subTab === "vra"
+              ? "bg-(--lg-surface) font-semibold text-(--lg-ink-primary) shadow-xs"
+              : "text-(--lg-ink-secondary) hover:text-(--lg-ink-primary)"
+          }`}
+        >
+          {tv("subtabPrescriptions")}
+        </button>
+      </div>
+
+      {subTab === "vra" ? (
+        <VraPrescriptionsPanel
+          parcel={parcel}
+          preferredUnits={preferredUnits}
+          canWriteOperations={canWriteOperations}
+          readyZoneMaps={readyZoneMaps}
+          defaultZoneMapId={activeSummary?.status === "ready" ? activeSummary.id : null}
+          vraPreviewFeatureCollection={vraPreviewFeatureCollection}
+          onPreviewVraRatesOnMap={onPreviewVraRatesOnMap}
+          highlightedZoneId={highlightedZoneId}
+          onHoverZone={onHoverZone}
+        />
+      ) : (
+        <div className="space-y-3.5">
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -604,6 +668,8 @@ export function ParcelZonesTab({
         loading={archiving}
         onConfirm={handleArchiveZoneMap}
       />
+        </div>
+      )}
     </div>
   );
 }

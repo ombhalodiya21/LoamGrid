@@ -23,6 +23,7 @@ import type {
   SatelliteSceneDetailResponse,
   SeasonSummary,
   SpectralIndexCode,
+  VraRateGeoJsonFeatureCollection,
   ZoneMapDetailResponse,
 } from "@/lib/api/client";
 import type { ProvenanceEnvelope } from "@/lib/api/provenance";
@@ -83,6 +84,8 @@ export interface ParcelInspectorDrawerProps {
   onHoverZone?: (zoneId: string | null) => void;
   onSelectZone?: (zoneId: string) => void;
   onActiveZoneDetailLoaded?: (detail: ZoneMapDetailResponse | null) => void;
+  vraPreviewFeatureCollection?: VraRateGeoJsonFeatureCollection | null;
+  onPreviewVraRatesOnMap?: (fc: VraRateGeoJsonFeatureCollection | null) => void;
   showDeepLinkMapButton?: boolean;
 }
 
@@ -209,6 +212,8 @@ export function ParcelInspectorDrawer({
   onHoverZone,
   onSelectZone,
   onActiveZoneDetailLoaded,
+  vraPreviewFeatureCollection = null,
+  onPreviewVraRatesOnMap,
   showDeepLinkMapButton = true,
 }: ParcelInspectorDrawerProps) {
   const tp = useTranslations("parcels");
@@ -528,6 +533,8 @@ export function ParcelInspectorDrawer({
               onHoverZone={onHoverZone}
               onSelectZone={onSelectZone}
               onActiveZoneDetailLoaded={onActiveZoneDetailLoaded}
+              vraPreviewFeatureCollection={vraPreviewFeatureCollection}
+              onPreviewVraRatesOnMap={onPreviewVraRatesOnMap}
               onJumpToSatellite={() => setActiveTab("satellite")}
             />
           </TabsContent>

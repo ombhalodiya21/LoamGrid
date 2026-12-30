@@ -19,6 +19,7 @@ BANNED_HEAVY_DEPS: frozenset[str] = frozenset(
         "numpy",
         "pillow",
         "pyproj",
+        "pyshp",
         "geopandas",
         "shapely",
         "pandas",

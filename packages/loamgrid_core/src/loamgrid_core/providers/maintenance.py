@@ -15,6 +15,7 @@ from loamgrid_core.models.infra import ProviderCache, ProviderRateWindow
 from loamgrid_core.models.satellite import RasterAsset
 from loamgrid_core.models.scouting import Attachment, AttachmentStatus
 from loamgrid_core.models.telemetry import SensorDataKind, SensorReading
+from loamgrid_core.models.vra import VraPrescription, VraPrescriptionStatus
 from loamgrid_core.models.weather import WeatherGranularity, WeatherRecord
 
 
@@ -43,6 +44,14 @@ class OrphanSweepResult:
 @dataclass(frozen=True, slots=True)
 class ResearchExportPruneResult:
     """Summary counts returned by prune_expired_research_exports."""
+
+    expired_count: int
+    deleted_objects: int
+
+
+@dataclass(frozen=True, slots=True)
+class VraExportPruneResult:
+    """Summary counts returned by prune_expired_vra_exports."""
 
     expired_count: int
     deleted_objects: int
@@ -385,6 +394,118 @@ def sweep_abandoned_attachment_staging(
         prefix=prefix,
         expired_pending_rows=expired_count,
         scanned_objects=len(stored_objects),
+        deleted_objects=len(deleted_keys),
+        deleted_keys=deleted_keys,
+        dry_run=dry_run,
+    )
+
+
+def prune_expired_vra_exports(
+    db: Session,
+    storage: StorageAdapter,
+    *,
+    now: datetime | None = None,
+    commit: bool = True,
+) -> VraExportPruneResult:
+    """Delete S3 artifacts for expired ready VRA prescriptions and mark rows expired."""
+    resolved_now = now or datetime.now(UTC)
+    if resolved_now.tzinfo is None:
+        resolved_now = resolved_now.replace(tzinfo=UTC)
+
+    rows = list(
+        db.execute(
+            select(VraPrescription).where(
+                VraPrescription.status == VraPrescriptionStatus.READY,
+                VraPrescription.expires_at.is_not(None),
+                VraPrescription.expires_at < resolved_now,
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    deleted_objects = 0
+    for row in rows:
+        for key in (row.shapefile_object_key, row.isoxml_object_key):
+            if key:
+                try:
+                    storage.delete_object(key)
+                    deleted_objects += 1
+                except Exception:  # noqa: BLE001
+                    pass
+        row.status = VraPrescriptionStatus.EXPIRED
+        row.shapefile_object_key = None
+        row.isoxml_object_key = None
+        row.shapefile_byte_size = 0
+        row.isoxml_byte_size = 0
+
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+
+    return VraExportPruneResult(
+        expired_count=len(rows),
+        deleted_objects=deleted_objects,
+    )
+
+
+def sweep_orphaned_vra_objects(
+    db: Session,
+    storage: StorageAdapter,
+    *,
+    prefix: str = "vra/",
+    min_age_hours: int = 24,
+    dry_run: bool = False,
+    now: datetime | None = None,
+) -> OrphanSweepResult:
+    """Delete unreferenced S3 VRA prescription blobs under prefix older than min_age_hours."""
+    resolved_now = now or datetime.now(UTC)
+    if resolved_now.tzinfo is None:
+        resolved_now = resolved_now.replace(tzinfo=UTC)
+
+    cutoff = resolved_now - timedelta(hours=max(0, min_age_hours))
+    stored_objects = storage.list_objects(prefix=prefix)
+
+    active_rows = db.execute(
+        select(
+            VraPrescription.shapefile_object_key,
+            VraPrescription.isoxml_object_key,
+        ).where(
+            VraPrescription.archived_at.is_(None),
+            VraPrescription.status != VraPrescriptionStatus.EXPIRED,
+        )
+    ).all()
+    referenced_keys: set[str] = set()
+    for shp_key, iso_key in active_rows:
+        if shp_key and shp_key.startswith(prefix):
+            referenced_keys.add(shp_key)
+        if iso_key and iso_key.startswith(prefix):
+            referenced_keys.add(iso_key)
+
+    orphan_keys: list[str] = []
+    for obj in stored_objects:
+        if obj.key in referenced_keys:
+            continue
+        obj_dt = (
+            obj.last_modified.replace(tzinfo=UTC)
+            if obj.last_modified.tzinfo is None
+            else obj.last_modified.astimezone(UTC)
+        )
+        if obj_dt <= cutoff:
+            orphan_keys.append(obj.key)
+
+    deleted_keys: list[str] = []
+    if not dry_run:
+        for key in orphan_keys:
+            storage.delete_object(key)
+            deleted_keys.append(key)
+
+    return OrphanSweepResult(
+        prefix=prefix,
+        scanned_objects=len(stored_objects),
+        referenced_objects=len(referenced_keys),
+        orphan_candidates=len(orphan_keys),
         deleted_objects=len(deleted_keys),
         deleted_keys=deleted_keys,
         dry_run=dry_run,

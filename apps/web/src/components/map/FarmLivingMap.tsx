@@ -34,6 +34,7 @@ import type {
   ParcelSummary,
   RasterDeliveryDescriptor,
   SoilSampleItem,
+  VraRateGeoJsonFeatureCollection,
   ZoneGeoJsonFeatureCollection,
 } from "@/lib/api/client";
 import {
@@ -83,7 +84,7 @@ export interface SpectralOverlayInput {
 export interface ManagementZonesOverlayInput {
   visible: boolean;
   opacity: number;
-  featureCollection: ZoneGeoJsonFeatureCollection | null;
+  featureCollection: ZoneGeoJsonFeatureCollection | VraRateGeoJsonFeatureCollection | null;
   highlightedZoneId: string | null;
 }
 
@@ -575,7 +576,7 @@ export function FarmLivingMap({
         type: "symbol",
         source: ZONES_SOURCE_ID,
         layout: {
-          "text-field": ["get", "zone_code"],
+          "text-field": ["coalesce", ["get", "display_rate_label"], ["get", "zone_code"]],
           "text-font": fontStack,
           "text-size": 11,
           "text-allow-overlap": false,

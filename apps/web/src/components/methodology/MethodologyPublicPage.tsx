@@ -354,6 +354,27 @@ export const FALLBACK_METHODOLOGY_DATA: MethodologyResponse = {
         "Human-in-the-loop planning zones to guide soil sampling and field scouting; never automated fertilizer, chemical, or seeding prescriptions.",
       ],
     },
+    {
+      id: "vra_prescription_export",
+      name: "Human-in-the-Loop VRA Prescriptions, Decimal Inventory Check & ISOXML/Shapefile Export",
+      category: "field_operations",
+      formula:
+        "Zone_Qty = rate_per_ha * area_ha (Decimal ROUND_HALF_UP); ISO 11783-10 DDI 0006 (mg/m2 *1), 0001 (mm3/m2 *0.01), 000B (1/m2 *0.001); ESRI Shapefile CW outer / CCW holes",
+      method_version: "vra-export-v1.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 20,
+      resampling_note:
+        "Snapshots source management zone polygons and preserves 20 m native Sentinel-2 resolution disclosures alongside every export manifest.",
+      assumptions: [
+        "Every zone target rate requires explicit operator input; zero rates are ever auto-filled.",
+        "Requires explicit operator label-compliance acknowledgment before approval and export.",
+        "ESRI Shapefile exterior rings follow clockwise winding and interior holes follow counter-clockwise winding.",
+        "ISO 11783-10 v4.3 TASKDATA.XML emits TZN A='0' default safe out-of-zone rates and validates int32 PDV bounds.",
+      ],
+      limitations: [
+        "Operator must verify all rates against physical product labels, equipment calibration, and local agricultural regulations before loading onto field machinery.",
+      ],
+    },
   ],
   attributions: [
     {

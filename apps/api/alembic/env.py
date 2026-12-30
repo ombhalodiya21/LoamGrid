@@ -9,7 +9,23 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from loamgrid_core.config import get_settings
-from loamgrid_core.models import auth, farms, infra, parcels, satellite, soil, telemetry, weather  # noqa: F401
+from loamgrid_core.models import (  # noqa: F401
+    advisories,
+    auth,
+    exports,
+    farms,
+    infra,
+    operations,
+    parcels,
+    research,
+    satellite,
+    scouting,
+    soil,
+    telemetry,
+    vra,
+    weather,
+    zones,
+)
 from loamgrid_core.models.base import Base
 
 config = context.config

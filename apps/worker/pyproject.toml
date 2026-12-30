@@ -19,6 +19,7 @@ dependencies = [
   "numpy>=2.0,<3",
   "pillow>=11.0",
   "pyproj>=3.7",
+  "pyshp>=3.2,<4",
   "rasterio>=1.4,<2",
 ]
 

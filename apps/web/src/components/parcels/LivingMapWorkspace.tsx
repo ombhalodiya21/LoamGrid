@@ -28,6 +28,7 @@ import {
   type SeasonSummary,
   type SoilSampleItem,
   type SpectralIndexCode,
+  type VraRateGeoJsonFeatureCollection,
   type ZoneMapDetailResponse,
 } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
@@ -327,6 +328,8 @@ function LivingMapWorkspaceInner({
   const [zoneOverlayVisible, setZoneOverlayVisible] = React.useState(false);
   const [zoneOpacity, setZoneOpacity] = React.useState(0.58);
   const [highlightedZoneId, setHighlightedZoneId] = React.useState<string | null>(null);
+  const [vraPreviewFeatureCollection, setVraPreviewFeatureCollection] =
+    React.useState<VraRateGeoJsonFeatureCollection | null>(null);
   const [focusRequestKey, setFocusRequestKey] = React.useState(0);
 
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(defaultSidebarCollapsed);
@@ -696,6 +699,7 @@ function LivingMapWorkspaceInner({
     setActiveZoneDetail(null);
     setZoneOverlayVisible(false);
     setHighlightedZoneId(null);
+    setVraPreviewFeatureCollection(null);
   }, []);
 
   const handleSelectParcel = React.useCallback((parcelId: string) => {
@@ -707,6 +711,7 @@ function LivingMapWorkspaceInner({
     setActiveZoneDetail(null);
     setZoneOverlayVisible(false);
     setHighlightedZoneId(null);
+    setVraPreviewFeatureCollection(null);
     setFocusRequestKey((k) => k + 1);
     setMobileSnap((prev) => (prev === "collapsed" ? "half" : prev));
   }, []);
@@ -720,8 +725,21 @@ function LivingMapWorkspaceInner({
     setZoneOverlayVisible(visible);
     if (visible) {
       setSpectralOverlayVisible(false);
+    } else {
+      setVraPreviewFeatureCollection(null);
     }
   }, []);
+
+  const handlePreviewVraRatesOnMap = React.useCallback(
+    (fc: VraRateGeoJsonFeatureCollection | null) => {
+      setVraPreviewFeatureCollection(fc);
+      if (fc) {
+        setZoneOverlayVisible(true);
+        setSpectralOverlayVisible(false);
+      }
+    },
+    [],
+  );
 
   const handleActiveZoneDetailLoaded = React.useCallback(
     (detail: ZoneMapDetailResponse | null) => {
@@ -1072,13 +1090,16 @@ function LivingMapWorkspaceInner({
                 }
                 managementZonesOverlay={
                   selectedParcel &&
-                  activeZoneDetail &&
-                  activeZoneDetail.data.zone_map.parcel_id === selectedParcel.id &&
-                  activeZoneDetail.data.zone_map.status === "ready"
+                  (vraPreviewFeatureCollection ||
+                    (activeZoneDetail &&
+                      activeZoneDetail.data.zone_map.parcel_id === selectedParcel.id &&
+                      activeZoneDetail.data.zone_map.status === "ready"))
                     ? {
-                        visible: zoneOverlayVisible,
+                        visible: Boolean(vraPreviewFeatureCollection) || zoneOverlayVisible,
                         opacity: zoneOpacity,
-                        featureCollection: activeZoneDetail.data.feature_collection,
+                        featureCollection:
+                          vraPreviewFeatureCollection ??
+                          activeZoneDetail!.data.feature_collection,
                         highlightedZoneId,
                       }
                     : null
@@ -1195,6 +1216,8 @@ function LivingMapWorkspaceInner({
                     setHighlightedZoneId((prev) => (prev === zid ? null : zid));
                   }}
                   onActiveZoneDetailLoaded={handleActiveZoneDetailLoaded}
+                  vraPreviewFeatureCollection={vraPreviewFeatureCollection}
+                  onPreviewVraRatesOnMap={handlePreviewVraRatesOnMap}
                   onClose={clearSelectedParcel}
                   onStartEditBoundary={(pid) => {
                     setEditingParcelId(pid);
@@ -1309,6 +1332,8 @@ function LivingMapWorkspaceInner({
                       setHighlightedZoneId((prev) => (prev === zid ? null : zid));
                     }}
                     onActiveZoneDetailLoaded={handleActiveZoneDetailLoaded}
+                    vraPreviewFeatureCollection={vraPreviewFeatureCollection}
+                    onPreviewVraRatesOnMap={handlePreviewVraRatesOnMap}
                     showDeepLinkMapButton={showDeepLinkMapButton}
                   />
                 ) : (
