@@ -343,7 +343,7 @@ export function DeviceListCard({
   }
 
   return (
-    <div className="rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-3.5 text-xs">
+    <div className="min-w-0 max-w-full rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-3.5 text-xs">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="font-display text-sm font-semibold text-(--lg-ink-primary)">

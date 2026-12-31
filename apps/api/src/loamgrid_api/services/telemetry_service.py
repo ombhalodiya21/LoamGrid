@@ -8,6 +8,7 @@ import math
 import re
 import secrets
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -17,6 +18,7 @@ from sqlalchemy import bindparam, case, delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from loamgrid_api.dependencies.rate_limit import allow_mqtt_log_write
 from loamgrid_api.errors import AppError
 from loamgrid_api.schemas.telemetry import (
     ArchiveDeviceResponse,
@@ -79,9 +81,11 @@ from loamgrid_core.telemetry import (
     ValidatedReading,
     canonical_device_mqtt_topic,
     extract_mqtt_envelope,
+    extract_probe_secrets_from_raw_body,
     generate_virtual_scenario,
     normalize_mqtt_payload,
     parse_canonical_mqtt_topic,
+    redact_mqtt_error_detail,
     validate_batch_limits,
     validate_reading_input,
     verify_broker_webhook_auth,
@@ -1292,14 +1296,46 @@ def get_parcel_sensors(
     )
 
 
-_SECRET_SCRUB_RE = re.compile(r"(lgd_[A-Za-z0-9_-]+|sha256=[0-9a-fA-F]{16,})")
+def _collect_mqtt_secrets_to_scrub(
+    *,
+    raw_body: bytes,
+    settings: Settings | None = None,
+    extra_secrets: Iterable[str | None] = (),
+) -> tuple[str, ...]:
+    items: list[str] = []
+    if settings is not None:
+        if settings.MQTT_WEBHOOK_SECRET is not None:
+            items.append(settings.MQTT_WEBHOOK_SECRET.get_secret_value())
+        if settings.MQTT_HMAC_SECRET is not None:
+            items.append(settings.MQTT_HMAC_SECRET.get_secret_value())
+    for sec in extra_secrets:
+        if sec and sec.strip():
+            items.append(sec.strip())
+    items.extend(extract_probe_secrets_from_raw_body(raw_body))
+    return tuple(dict.fromkeys(items))
 
 
-def _sanitize_mqtt_error_detail(detail: str | None) -> str | None:
+def _sanitize_mqtt_error_detail(
+    detail: str | None,
+    *,
+    secrets_to_scrub: Iterable[str] = (),
+) -> str | None:
     if not detail:
         return None
-    scrubbed = _SECRET_SCRUB_RE.sub("[redacted]", detail).strip()
-    return scrubbed[:240] or None
+    scrubbed = redact_mqtt_error_detail(detail, secrets_to_scrub=secrets_to_scrub)
+    return scrubbed or None
+
+
+def _sanitize_mqtt_short_text(
+    value: str | None,
+    *,
+    max_len: int,
+    secrets_to_scrub: Iterable[str] = (),
+) -> str | None:
+    if not value:
+        return None
+    scrubbed = redact_mqtt_error_detail(value, secrets_to_scrub=secrets_to_scrub)
+    return scrubbed[:max_len] or None
 
 
 def _sample_payload_for_profile(profile: MqttPayloadProfile) -> dict[str, Any]:
@@ -1349,19 +1385,28 @@ def _record_mqtt_ingest_log(
     error_detail: str | None,
     payload_bytes: int,
     received_at: datetime,
+    secrets_to_scrub: Iterable[str] = (),
 ) -> None:
     log_entry = MqttIngestLog(
         farm_id=farm_id,
         device_id=device_id,
         broker_source=(broker_source or "emqx_serverless")[:32],
-        mqtt_topic=mqtt_topic[:240] if mqtt_topic else None,
-        mqtt_client_id=mqtt_client_id[:128] if mqtt_client_id else None,
-        device_code_claimed=device_code_claimed[:64] if device_code_claimed else None,
+        mqtt_topic=_sanitize_mqtt_short_text(
+            mqtt_topic, max_len=240, secrets_to_scrub=secrets_to_scrub
+        ),
+        mqtt_client_id=_sanitize_mqtt_short_text(
+            mqtt_client_id, max_len=128, secrets_to_scrub=secrets_to_scrub
+        ),
+        device_code_claimed=_sanitize_mqtt_short_text(
+            device_code_claimed, max_len=64, secrets_to_scrub=secrets_to_scrub
+        ),
         status=status,
         readings_received=max(0, readings_received),
         readings_ingested=max(0, readings_ingested),
         error_code=error_code[:64] if error_code else None,
-        error_detail=_sanitize_mqtt_error_detail(error_detail),
+        error_detail=_sanitize_mqtt_error_detail(
+            error_detail, secrets_to_scrub=secrets_to_scrub
+        ),
         payload_bytes=max(0, payload_bytes),
         received_at=received_at,
     )
@@ -1372,19 +1417,34 @@ def _best_effort_envelope_hints(
     raw_body: bytes,
     *,
     header_topic: str | None,
+    header_broker_source: str | None = None,
 ) -> tuple[str | None, str | None, str]:
+    clean_header_broker = (
+        header_broker_source.strip()[:32]
+        if header_broker_source
+        and re.match(r"^[A-Za-z0-9._-]{1,32}$", header_broker_source.strip())
+        else None
+    )
     try:
         decoded = json.loads(raw_body.decode("utf-8"))
         if not isinstance(decoded, dict):
-            return header_topic[:240] if header_topic else None, None, "emqx_serverless"
+            return (
+                header_topic[:240] if header_topic else None,
+                None,
+                clean_header_broker or "emqx_serverless",
+            )
     except Exception:  # noqa: BLE001
-        return header_topic[:240] if header_topic else None, None, "emqx_serverless"
+        return (
+            header_topic[:240] if header_topic else None,
+            None,
+            clean_header_broker or "emqx_serverless",
+        )
 
     raw_topic = decoded.get("topic") or header_topic
     topic = str(raw_topic).strip()[:240] if raw_topic else None
     raw_cid = decoded.get("clientid") or decoded.get("client_id")
     client_id = str(raw_cid).strip()[:128] if raw_cid else None
-    raw_broker = decoded.get("broker_source")
+    raw_broker = clean_header_broker or decoded.get("broker_source")
     broker = (
         str(raw_broker).strip()[:32]
         if raw_broker and re.match(r"^[A-Za-z0-9._-]{1,32}$", str(raw_broker).strip())
@@ -1601,11 +1661,24 @@ def record_mqtt_rate_limit_rejection(
     raw_body: bytes,
     header_topic: str | None,
     error_detail: str,
+    header_broker_source: str | None = None,
+    client_ip: str | None = None,
+    settings: Settings | None = None,
 ) -> None:
-    """Persist sanitized rejected_rate_limit log entry when MQTT webhook exceeds rate cap."""
+    """Persist bounded, sanitized rejected_rate_limit log entry when MQTT webhook exceeds rate cap."""
+    if not allow_mqtt_log_write(
+        scope="mqtt_ratelimit_log",
+        client_ip=client_ip,
+        limit=5,
+        window_seconds=60,
+    ):
+        return
     now = datetime.now(UTC)
+    secrets_to_scrub = _collect_mqtt_secrets_to_scrub(raw_body=raw_body, settings=settings)
     topic, client_id, broker_source = _best_effort_envelope_hints(
-        raw_body, header_topic=header_topic
+        raw_body,
+        header_topic=header_topic,
+        header_broker_source=header_broker_source,
     )
     farm_id: uuid.UUID | None = None
     device_code: str | None = None
@@ -1632,6 +1705,7 @@ def record_mqtt_rate_limit_rejection(
         error_detail=error_detail,
         payload_bytes=len(raw_body),
         received_at=now,
+        secrets_to_scrub=secrets_to_scrub,
     )
     db.commit()
 
@@ -1644,15 +1718,24 @@ def process_mqtt_webhook(
     header_webhook_secret: str | None = None,
     header_signature: str | None = None,
     header_timestamp: str | None = None,
+    header_broker_source: str | None = None,
     header_mqtt_topic: str | None = None,
     header_device_secret: str | None = None,
+    client_ip: str | None = None,
     now_utc: datetime | None = None,
 ) -> tuple[MqttWebhookResponse, dict[str, Any] | None]:
-    """Authenticate, normalize, throttle, and ingest an MQTT hardware webhook call."""
+    """Authenticate, normalize, row-lock throttle, and ingest an MQTT hardware webhook call."""
     now = _ensure_utc(now_utc or datetime.now(UTC))
     payload_bytes = len(raw_body)
+    secrets_to_scrub = _collect_mqtt_secrets_to_scrub(
+        raw_body=raw_body,
+        settings=settings,
+        extra_secrets=(header_webhook_secret, header_signature, header_device_secret),
+    )
     hint_topic, hint_client_id, hint_broker = _best_effort_envelope_hints(
-        raw_body, header_topic=header_mqtt_topic
+        raw_body,
+        header_topic=header_mqtt_topic,
+        header_broker_source=header_broker_source,
     )
 
     # 1. Broker webhook auth (fail-closed if unconfigured; constant-time HMAC or static secret)
@@ -1676,37 +1759,44 @@ def process_mqtt_webhook(
                 details={"reason": exc.error_code},
             ) from exc
 
-        hint_farm_id: uuid.UUID | None = None
-        hint_code: str | None = None
-        if hint_topic:
-            try:
-                parsed_hint = parse_canonical_mqtt_topic(hint_topic)
-                if db.get(Farm, parsed_hint.farm_id) is not None:
-                    hint_farm_id = parsed_hint.farm_id
-                hint_code = parsed_hint.device_code
-            except MqttWebhookError:
-                pass
-        _record_mqtt_ingest_log(
-            db,
-            farm_id=hint_farm_id,
-            device_id=None,
-            broker_source=hint_broker,
-            mqtt_topic=hint_topic,
-            mqtt_client_id=hint_client_id,
-            device_code_claimed=hint_code,
-            status=MqttIngestStatus.REJECTED_AUTH,
-            readings_received=0,
-            readings_ingested=0,
-            error_code=exc.error_code,
-            error_detail=exc.message,
-            payload_bytes=payload_bytes,
-            received_at=now,
-        )
-        db.commit()
+        if allow_mqtt_log_write(
+            scope="mqtt_unauth_log",
+            client_ip=client_ip,
+            limit=10,
+            window_seconds=60,
+        ):
+            hint_farm_id: uuid.UUID | None = None
+            hint_code: str | None = None
+            if hint_topic:
+                try:
+                    parsed_hint = parse_canonical_mqtt_topic(hint_topic)
+                    if db.get(Farm, parsed_hint.farm_id) is not None:
+                        hint_farm_id = parsed_hint.farm_id
+                    hint_code = parsed_hint.device_code
+                except MqttWebhookError:
+                    pass
+            _record_mqtt_ingest_log(
+                db,
+                farm_id=hint_farm_id,
+                device_id=None,
+                broker_source=hint_broker,
+                mqtt_topic=hint_topic,
+                mqtt_client_id=hint_client_id,
+                device_code_claimed=hint_code,
+                status=MqttIngestStatus.REJECTED_AUTH,
+                readings_received=0,
+                readings_ingested=0,
+                error_code=exc.error_code,
+                error_detail=exc.message,
+                payload_bytes=payload_bytes,
+                received_at=now,
+                secrets_to_scrub=secrets_to_scrub,
+            )
+            db.commit()
         raise AppError(
             status_code=401,
             code="unauthenticated",
-            message=exc.message,
+            message=redact_mqtt_error_detail(exc.message, secrets_to_scrub=secrets_to_scrub),
             details={"reason": exc.error_code},
         ) from exc
 
@@ -1715,6 +1805,7 @@ def process_mqtt_webhook(
         envelope = extract_mqtt_envelope(
             raw_body,
             header_topic=header_mqtt_topic,
+            header_broker_source=header_broker_source,
             now_utc=now,
         )
         parsed_topic = parse_canonical_mqtt_topic(envelope.topic)
@@ -1734,12 +1825,13 @@ def process_mqtt_webhook(
             error_detail=exc.message,
             payload_bytes=payload_bytes,
             received_at=now,
+            secrets_to_scrub=secrets_to_scrub,
         )
         db.commit()
         raise AppError(
             status_code=422,
             code="invalid_input",
-            message=exc.message,
+            message=redact_mqtt_error_detail(exc.message, secrets_to_scrub=secrets_to_scrub),
             details={"reason": exc.error_code, **exc.details},
         ) from exc
 
@@ -1755,6 +1847,8 @@ def process_mqtt_webhook(
     ).scalar_one_or_none()
 
     submitted_secret = (envelope.device_secret or header_device_secret or "").strip()
+    if submitted_secret:
+        secrets_to_scrub = tuple(dict.fromkeys([*secrets_to_scrub, submitted_secret]))
     candidate_hash = hash_opaque_token(submitted_secret)
     stored_hash = (
         device.credential_hash
@@ -1780,6 +1874,7 @@ def process_mqtt_webhook(
             error_detail="Virtual simulator nodes cannot ingest via MQTT gateway.",
             payload_bytes=payload_bytes,
             received_at=now,
+            secrets_to_scrub=secrets_to_scrub,
         )
         db.commit()
         raise AppError(
@@ -1796,23 +1891,30 @@ def process_mqtt_webhook(
             or device.credential_hash is None
             or not secret_matches
         ):
-            _record_mqtt_ingest_log(
-                db,
-                farm_id=logged_farm_id,
-                device_id=device.id if device is not None else None,
-                broker_source=envelope.broker_source,
-                mqtt_topic=parsed_topic.raw_topic,
-                mqtt_client_id=envelope.client_id,
-                device_code_claimed=parsed_topic.device_code,
-                status=MqttIngestStatus.REJECTED_AUTH,
-                readings_received=0,
-                readings_ingested=0,
-                error_code="invalid_device_secret",
-                error_detail="Device secret verification failed.",
-                payload_bytes=payload_bytes,
-                received_at=now,
-            )
-            db.commit()
+            if allow_mqtt_log_write(
+                scope="mqtt_unauth_log",
+                client_ip=client_ip,
+                limit=10,
+                window_seconds=60,
+            ):
+                _record_mqtt_ingest_log(
+                    db,
+                    farm_id=logged_farm_id,
+                    device_id=device.id if device is not None else None,
+                    broker_source=envelope.broker_source,
+                    mqtt_topic=parsed_topic.raw_topic,
+                    mqtt_client_id=envelope.client_id,
+                    device_code_claimed=parsed_topic.device_code,
+                    status=MqttIngestStatus.REJECTED_AUTH,
+                    readings_received=0,
+                    readings_ingested=0,
+                    error_code="invalid_device_secret",
+                    error_detail="Device secret verification failed.",
+                    payload_bytes=payload_bytes,
+                    received_at=now,
+                    secrets_to_scrub=secrets_to_scrub,
+                )
+                db.commit()
             raise AppError(
                 status_code=401,
                 code="unauthenticated",
@@ -1820,23 +1922,30 @@ def process_mqtt_webhook(
                 details={"reason": "invalid_device_secret"},
             )
     elif device is None:
-        _record_mqtt_ingest_log(
-            db,
-            farm_id=logged_farm_id,
-            device_id=None,
-            broker_source=envelope.broker_source,
-            mqtt_topic=parsed_topic.raw_topic,
-            mqtt_client_id=envelope.client_id,
-            device_code_claimed=parsed_topic.device_code,
-            status=MqttIngestStatus.REJECTED_AUTH,
-            readings_received=0,
-            readings_ingested=0,
-            error_code="device_not_found",
-            error_detail="No active hardware device matched the MQTT topic.",
-            payload_bytes=payload_bytes,
-            received_at=now,
-        )
-        db.commit()
+        if allow_mqtt_log_write(
+            scope="mqtt_unauth_log",
+            client_ip=client_ip,
+            limit=10,
+            window_seconds=60,
+        ):
+            _record_mqtt_ingest_log(
+                db,
+                farm_id=logged_farm_id,
+                device_id=None,
+                broker_source=envelope.broker_source,
+                mqtt_topic=parsed_topic.raw_topic,
+                mqtt_client_id=envelope.client_id,
+                device_code_claimed=parsed_topic.device_code,
+                status=MqttIngestStatus.REJECTED_AUTH,
+                readings_received=0,
+                readings_ingested=0,
+                error_code="device_not_found",
+                error_detail="No active hardware device matched the MQTT topic.",
+                payload_bytes=payload_bytes,
+                received_at=now,
+                secrets_to_scrub=secrets_to_scrub,
+            )
+            db.commit()
         raise AppError(
             status_code=401,
             code="unauthenticated",
@@ -1845,6 +1954,22 @@ def process_mqtt_webhook(
         )
 
     assert device is not None
+    # 3b. Acquire row-level lock (SELECT ... FOR UPDATE) BEFORE evaluating cadence or ingesting
+    locked_device = db.execute(
+        select(Device)
+        .where(Device.id == device.id, Device.archived_at.is_(None))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if locked_device is None:
+        raise AppError(
+            status_code=401,
+            code="unauthenticated",
+            message="Invalid device credentials.",
+            details={"reason": "device_not_found"},
+        )
+    device = locked_device
+
     if (
         not device.mqtt_enabled
         or device.status != DeviceStatus.ACTIVE
@@ -1867,6 +1992,7 @@ def process_mqtt_webhook(
             error_detail="Device MQTT ingestion is disabled or inactive.",
             payload_bytes=payload_bytes,
             received_at=now,
+            secrets_to_scrub=secrets_to_scrub,
         )
         db.commit()
         raise AppError(
@@ -1899,6 +2025,7 @@ def process_mqtt_webhook(
                 ),
                 payload_bytes=payload_bytes,
                 received_at=now,
+                secrets_to_scrub=secrets_to_scrub,
             )
             db.commit()
             return (
@@ -1943,6 +2070,7 @@ def process_mqtt_webhook(
         )
     except MqttWebhookError as exc:
         db.rollback()
+        safe_msg = redact_mqtt_error_detail(exc.message, secrets_to_scrub=secrets_to_scrub)
         _record_mqtt_ingest_log(
             db,
             farm_id=device.farm_id,
@@ -1955,20 +2083,22 @@ def process_mqtt_webhook(
             readings_received=readings_received,
             readings_ingested=0,
             error_code=exc.error_code,
-            error_detail=exc.message,
+            error_detail=safe_msg,
             payload_bytes=payload_bytes,
             received_at=now,
+            secrets_to_scrub=secrets_to_scrub,
         )
         db.commit()
         raise AppError(
             status_code=422,
             code="invalid_input",
-            message=exc.message,
+            message=safe_msg,
             details={"reason": exc.error_code, **exc.details},
         ) from exc
     except AppError as exc:
         db.rollback()
         err_reason = str(exc.details.get("reason") or exc.code)
+        safe_msg = redact_mqtt_error_detail(exc.message, secrets_to_scrub=secrets_to_scrub)
         _record_mqtt_ingest_log(
             db,
             farm_id=device.farm_id,
@@ -1981,12 +2111,19 @@ def process_mqtt_webhook(
             readings_received=readings_received,
             readings_ingested=0,
             error_code=err_reason,
-            error_detail=exc.message,
+            error_detail=safe_msg,
             payload_bytes=payload_bytes,
             received_at=now,
+            secrets_to_scrub=secrets_to_scrub,
         )
         db.commit()
-        raise
+        raise AppError(
+            status_code=exc.status_code,
+            code=exc.code,
+            message=safe_msg,
+            details=exc.details,
+            headers=exc.headers,
+        ) from exc
 
     device.last_mqtt_ingest_at = now
     _record_mqtt_ingest_log(
@@ -2004,6 +2141,7 @@ def process_mqtt_webhook(
         error_detail=None,
         payload_bytes=payload_bytes,
         received_at=now,
+        secrets_to_scrub=secrets_to_scrub,
     )
     db.commit()
     return (

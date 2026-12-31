@@ -650,3 +650,211 @@ def test_mqtt_bola_matrix_pruner_and_methodology_sync(
     assert mqtt_formula is not None
     assert mqtt_formula["method_version"] == "mqtt-webhook-v1.0"
     assert mqtt_formula["data_kind"] == "observed"
+
+
+def test_mqtt_qos1_duplicate_idempotency_secret_redaction_and_unauth_log_cap(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    client, session_factory, _, settings = test_context
+    settings.MQTT_WEBHOOK_SECRET = SecretStr("emqx-qos1-secret")
+    settings.MQTT_HMAC_SECRET = SecretStr("hmac-qos1-secret")
+
+    admin_token, farm_id, _, hw_created, _ = _setup_farm_parcel_devices(
+        client, session_factory, settings, email="mqtt-qos1@example.org"
+    )
+    hw_id = str(hw_created["device"]["id"])  # type: ignore[index]
+    hw_secret = str(hw_created["ingest_secret"])
+    topic = canonical_device_mqtt_topic(farm_id, "PROBE-MQTT-01")
+
+    enable_resp = client.patch(
+        f"/api/v1/devices/{hw_id}/mqtt",
+        headers=_headers(admin_token),
+        json={
+            "mqtt_enabled": True,
+            "mqtt_payload_profile": "loamgrid_v1",
+            "min_ingest_interval_seconds": 60,
+        },
+    )
+    assert enable_resp.status_code == 200
+
+    obs_ts = (datetime.now(UTC) - timedelta(seconds=10)).isoformat()
+    payload_bytes = json.dumps(
+        {
+            "topic": topic,
+            "payload": {
+                "device_secret": hw_secret,
+                "readings": [
+                    {
+                        "metric_code": "soil_moisture_pct",
+                        "value": 30.5,
+                        "unit": "%",
+                        "observed_at": obs_ts,
+                    }
+                ],
+            },
+        }
+    ).encode("utf-8")
+
+    # 1. First QoS 1 delivery via X-LoamGrid-Broker-Source: cf_relay -> accepted (1 row)
+    ts1 = int(datetime.now(UTC).timestamp())
+    sig1 = compute_hmac_signature(
+        hmac_secret="hmac-qos1-secret", timestamp_seconds=ts1, raw_body=payload_bytes
+    )
+    r1 = client.post(
+        "/api/v1/telemetry/mqtt-webhook",
+        content=payload_bytes,
+        headers={
+            "Content-Type": "application/json",
+            "X-LoamGrid-Signature": sig1,
+            "X-LoamGrid-Timestamp": str(ts1),
+            "X-LoamGrid-Broker-Source": "cf_relay",
+        },
+    )
+    assert r1.status_code == 200
+    assert r1.json()["status"] == "accepted"
+    assert r1.json()["ingested_count"] == 1
+
+    # 2. Rapid duplicate within 60s cadence window -> HTTP 200 throttled_interval
+    r_rapid = client.post(
+        "/api/v1/telemetry/mqtt-webhook",
+        content=payload_bytes,
+        headers={
+            "Content-Type": "application/json",
+            "X-LoamGrid-Signature": sig1,
+            "X-LoamGrid-Timestamp": str(ts1),
+            "X-LoamGrid-Broker-Source": "cf_relay",
+        },
+    )
+    assert r_rapid.status_code == 200
+    assert r_rapid.json()["status"] == "throttled_interval"
+    assert r_rapid.json()["ingested_count"] == 0
+
+    # 3. QoS 1 redelivery AFTER interval with identical (device_id, metric_code, observed_at) -> zero 500s, count=1
+    with session_factory() as db:
+        dev = db.get(Device, uuid.UUID(hw_id))
+        assert dev is not None
+        dev.last_mqtt_ingest_at = datetime.now(UTC) - timedelta(seconds=120)
+        db.commit()
+
+    r_dup_after = client.post(
+        "/api/v1/telemetry/mqtt-webhook",
+        content=payload_bytes,
+        headers={
+            "Content-Type": "application/json",
+            "X-LoamGrid-Signature": sig1,
+            "X-LoamGrid-Timestamp": str(ts1),
+            "X-LoamGrid-Broker-Source": "cf_relay",
+        },
+    )
+    assert r_dup_after.status_code == 200
+    assert r_dup_after.json()["status"] == "accepted"
+    assert r_dup_after.json()["ingested_count"] == 1
+
+    with session_factory() as db:
+        rows = (
+            db.execute(select(SensorReading).where(SensorReading.device_id == uuid.UUID(hw_id)))
+            .scalars()
+            .all()
+        )
+        assert len(rows) == 1
+        cf_logs = (
+            db.execute(
+                select(MqttIngestLog).where(
+                    MqttIngestLog.device_id == uuid.UUID(hw_id),
+                    MqttIngestLog.broker_source == "cf_relay",
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(cf_logs) >= 2
+
+    # 4. Secret redaction probe in malformed JSON AND out-of-range payload
+    probe_secret = "lgd_super_secret_probe_999"
+    malformed_raw = (
+        f'{{"topic":"{topic}","payload":{{"device_secret":"{probe_secret}","bad":'
+    ).encode()
+    malformed_resp = client.post(
+        "/api/v1/telemetry/mqtt-webhook",
+        content=malformed_raw,
+        headers={
+            "Content-Type": "application/json",
+            "X-LoamGrid-Webhook-Secret": "emqx-qos1-secret",
+        },
+    )
+    assert malformed_resp.status_code == 422
+    assert probe_secret not in malformed_resp.text
+
+    with session_factory() as db:
+        dev = db.get(Device, uuid.UUID(hw_id))
+        assert dev is not None
+        dev.last_mqtt_ingest_at = datetime.now(UTC) - timedelta(seconds=120)
+        db.commit()
+
+    oob_payload = json.dumps(
+        {
+            "topic": topic,
+            "payload": {
+                "device_secret": hw_secret,
+                "readings": [
+                    {
+                        "metric_code": "soil_moisture_pct",
+                        "value": 999.0,
+                        "unit": "%",
+                        "observed_at": datetime.now(UTC).isoformat(),
+                        "metadata_json": {"leaked": probe_secret},
+                    }
+                ],
+            },
+        }
+    ).encode("utf-8")
+    oob_resp = client.post(
+        "/api/v1/telemetry/mqtt-webhook",
+        content=oob_payload,
+        headers={
+            "Content-Type": "application/json",
+            "X-LoamGrid-Webhook-Secret": "emqx-qos1-secret",
+        },
+    )
+    assert oob_resp.status_code == 422
+    assert probe_secret not in oob_resp.text
+    assert hw_secret not in oob_resp.text
+
+    with session_factory() as db:
+        all_logs = db.execute(select(MqttIngestLog)).scalars().all()
+        for entry in all_logs:
+            serialized = json.dumps(
+                {
+                    "topic": entry.mqtt_topic,
+                    "client_id": entry.mqtt_client_id,
+                    "device_code": entry.device_code_claimed,
+                    "error_code": entry.error_code,
+                    "error_detail": entry.error_detail,
+                }
+            )
+            assert probe_secret not in serialized
+            assert hw_secret not in serialized
+
+    # 5. Unauthenticated log-flood cap: 15 bad-auth attempts -> all 401, max 10 rejected_auth rows persisted
+    for idx in range(15):
+        flood_resp = client.post(
+            "/api/v1/telemetry/mqtt-webhook",
+            content=json.dumps({"topic": topic, "attempt": idx}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "X-LoamGrid-Webhook-Secret": "wrong-flood-secret",
+            },
+        )
+        assert flood_resp.status_code == 401
+
+    with session_factory() as db:
+        auth_rejects = (
+            db.execute(
+                select(MqttIngestLog).where(
+                    MqttIngestLog.status == MqttIngestStatus.REJECTED_AUTH
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(auth_rejects) <= 10

@@ -31364,6 +31364,22 @@
           },
           {
             "in": "header",
+            "name": "X-LoamGrid-Broker-Source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Loamgrid-Broker-Source"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-MQTT-Topic",
             "required": false,
             "schema": {

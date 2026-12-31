@@ -1257,6 +1257,7 @@
     },
     "intervalLabel": "Minimum ingest interval",
     "intervals": {
+      "60": "1 min — Testing only (60 s)",
       "300": "5 min (300 s)",
       "900": "15 min — Recommended for Render Free (900 s)",
       "1800": "30 min (1800 s)",

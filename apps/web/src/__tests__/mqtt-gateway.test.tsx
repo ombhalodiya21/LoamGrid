@@ -248,6 +248,17 @@ describe("Phase 18 MQTT Hardware Gateway UI & Methodology Parity", () => {
     );
     expect(screen.getByTestId("mqtt-sample-payload")).toHaveTextContent("<YOUR_DEVICE_SECRET>");
 
+    // Mobile 390px overflow safety: copyable <pre> blocks stay constrained inside overflow-x-auto containers
+    for (const tid of [
+      "mqtt-canonical-topic",
+      "mqtt-emqx-sql",
+      "mqtt-sample-payload",
+      "mqtt-mosquitto-cmd",
+    ]) {
+      const pre = screen.getByTestId(tid);
+      expect(pre).toHaveClass("min-w-0", "max-w-full", "overflow-x-auto");
+    }
+
     await user.selectOptions(screen.getByLabelText(/Hardware payload profile/i), "flat_kv_json");
     await user.selectOptions(screen.getByLabelText(/Minimum ingest interval/i), "1800");
     await user.click(screen.getByRole("button", { name: "Save MQTT settings" }));

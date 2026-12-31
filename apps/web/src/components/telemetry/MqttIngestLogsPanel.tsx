@@ -169,8 +169,8 @@ export function MqttIngestLogsPanel({ farmId, deviceId }: MqttIngestLogsPanelPro
   const panelStatus = loading ? "loading" : errorMsg && !data ? "error" : "ready";
 
   return (
-    <div className="rounded-[12px] border border-(--lg-border) bg-(--lg-surface) text-xs">
-      <div className="space-y-3 p-3.5">
+    <div className="min-w-0 max-w-full rounded-[12px] border border-(--lg-border) bg-(--lg-surface) text-xs">
+      <div className="min-w-0 space-y-3 p-3.5">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h3 className="font-display text-sm font-semibold text-(--lg-ink-primary)">
@@ -262,7 +262,7 @@ export function MqttIngestLogsPanel({ farmId, deviceId }: MqttIngestLogsPanelPro
               <p className="mt-1 leading-relaxed text-(--lg-ink-secondary)">{tl("emptyBody")}</p>
             </div>
           ) : data ? (
-            <div className="max-w-full overflow-x-auto rounded-[8px] border border-(--lg-border)">
+            <div className="min-w-0 max-w-full overflow-x-auto rounded-[8px] border border-(--lg-border)">
               <table className="w-full border-collapse text-left text-[11px]">
                 <thead>
                   <tr className="border-b border-(--lg-border) bg-(--lg-canvas) text-(--lg-ink-secondary)">

@@ -9,8 +9,10 @@ from loamgrid_core.telemetry.mqtt_webhook import (
     canonical_device_mqtt_topic,
     compute_hmac_signature,
     extract_mqtt_envelope,
+    extract_probe_secrets_from_raw_body,
     normalize_mqtt_payload,
     parse_canonical_mqtt_topic,
+    redact_mqtt_error_detail,
     verify_broker_webhook_auth,
 )
 from loamgrid_core.telemetry.simulator import (
@@ -56,9 +58,11 @@ __all__ = [
     "canonical_device_mqtt_topic",
     "compute_hmac_signature",
     "extract_mqtt_envelope",
+    "extract_probe_secrets_from_raw_body",
     "generate_virtual_scenario",
     "normalize_mqtt_payload",
     "parse_canonical_mqtt_topic",
+    "redact_mqtt_error_detail",
     "validate_batch_limits",
     "validate_reading_input",
     "verify_broker_webhook_auth",

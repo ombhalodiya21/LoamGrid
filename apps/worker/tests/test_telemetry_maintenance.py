@@ -19,11 +19,16 @@ from loamgrid_core.models.telemetry import (
     Device,
     DeviceStatus,
     DeviceType,
+    MqttIngestLog,
+    MqttIngestStatus,
     SensorDataKind,
     SensorMetricCode,
     SensorReading,
 )
-from loamgrid_core.providers.maintenance import prune_old_simulated_readings
+from loamgrid_core.providers.maintenance import (
+    prune_old_mqtt_ingest_logs,
+    prune_old_simulated_readings,
+)
 from loamgrid_core.security import hash_password
 
 
@@ -51,6 +56,8 @@ def _compile_geometry_sqlite(_type: object, _compiler: object, **_kw: object) ->
 def _compile_textclause_sqlite(element: TextClause, compiler: object, **kw: object) -> str:
     if element.text == "'{}'::jsonb":
         return "'{}'"
+    if element.text == "'[]'::jsonb":
+        return "'[]'"
     return str(compiler.visit_textclause(element, **kw))  # type: ignore[attr-defined]
 
 
@@ -168,5 +175,69 @@ def test_prune_old_simulated_readings_preserves_observed_and_recent_simulated() 
             (SensorDataKind.SIMULATED, 24.1),
             (SensorDataKind.OBSERVED, 31.4),
         }
+
+    engine.dispose()
+
+
+def test_worker_cli_maintenance_prunes_old_mqtt_ingest_logs(monkeypatch: object) -> None:
+    from unittest.mock import MagicMock
+
+    from loamgrid_worker.cli import _run_maintenance_safely
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+
+    @event.listens_for(engine, "connect")
+    def _register_sqlite_funcs(dbapi_conn: object, _record: object) -> None:
+        dbapi_conn.create_function("gen_random_uuid", 0, lambda: uuid.uuid4().hex)  # type: ignore[attr-defined]
+        dbapi_conn.create_function("now", 0, lambda: datetime.now(UTC).isoformat())  # type: ignore[attr-defined]
+        dbapi_conn.create_function("RecoverGeometryColumn", 5, lambda *_a: 1)  # type: ignore[attr-defined]
+        dbapi_conn.create_function("DiscardGeometryColumn", 2, lambda *_a: 1)  # type: ignore[attr-defined]
+        dbapi_conn.create_function("CreateSpatialIndex", 2, lambda *_a: 1)  # type: ignore[attr-defined]
+        dbapi_conn.create_function("DisableSpatialIndex", 2, lambda *_a: 1)  # type: ignore[attr-defined]
+        dbapi_conn.create_function("GeomFromEWKT", 1, lambda val: val)  # type: ignore[attr-defined]
+        dbapi_conn.create_function("AsEWKB", 1, lambda val: val)  # type: ignore[attr-defined]
+
+    for table in (User.__table__, Farm.__table__, Device.__table__, MqttIngestLog.__table__):
+        table.create(engine)
+
+    session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    now = datetime.now(UTC)
+
+    with session_factory() as db:
+        old_row = MqttIngestLog(
+            broker_source="emqx_serverless",
+            status=MqttIngestStatus.ACCEPTED,
+            readings_received=1,
+            readings_ingested=1,
+            payload_bytes=64,
+            received_at=now - timedelta(days=10),
+        )
+        recent_row = MqttIngestLog(
+            broker_source="cf_relay",
+            status=MqttIngestStatus.ACCEPTED,
+            readings_received=1,
+            readings_ingested=1,
+            payload_bytes=64,
+            received_at=now - timedelta(days=2),
+        )
+        db.add_all([old_row, recent_row])
+        db.commit()
+        old_id = old_row.id
+        recent_id = recent_row.id
+
+    fake_runner = MagicMock()
+    fake_runner.prune_mqtt_ingest_logs.side_effect = lambda: (
+        prune_old_mqtt_ingest_logs(session_factory(), retention_days=7, now=now, commit=True)
+    )
+    _run_maintenance_safely(fake_runner, include_digests=False)
+    fake_runner.prune_mqtt_ingest_logs.assert_called_once()
+
+    with session_factory() as db:
+        assert db.get(MqttIngestLog, old_id) is None
+        assert db.get(MqttIngestLog, recent_id) is not None
 
     engine.dispose()
