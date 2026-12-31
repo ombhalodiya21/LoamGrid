@@ -393,6 +393,7 @@ async def mqtt_webhook_ingest(
     x_loamgrid_webhook_secret: str | None = Header(default=None, alias="X-LoamGrid-Webhook-Secret"),
     x_loamgrid_signature: str | None = Header(default=None, alias="X-LoamGrid-Signature"),
     x_loamgrid_timestamp: str | None = Header(default=None, alias="X-LoamGrid-Timestamp"),
+    x_loamgrid_broker_source: str | None = Header(default=None, alias="X-LoamGrid-Broker-Source"),
     x_mqtt_topic: str | None = Header(default=None, alias="X-MQTT-Topic"),
     x_device_secret: str | None = Header(default=None, alias="X-Device-Secret"),
     x_device_code: str | None = Header(default=None, alias="X-Device-Code"),
@@ -423,6 +424,7 @@ async def mqtt_webhook_ingest(
             details={"max_bytes": max_bytes, "received_bytes": len(raw_body)},
         )
 
+    client_ip = get_client_ip(request, settings=settings)
     rate_identity = x_device_code or x_mqtt_topic
     try:
         enforce_rate_limit(
@@ -438,7 +440,10 @@ async def mqtt_webhook_ingest(
             session,
             raw_body=raw_body,
             header_topic=x_mqtt_topic,
+            header_broker_source=x_loamgrid_broker_source,
             error_detail=exc.message,
+            client_ip=client_ip,
+            settings=settings,
         )
         raise
 
@@ -449,8 +454,10 @@ async def mqtt_webhook_ingest(
         header_webhook_secret=x_loamgrid_webhook_secret,
         header_signature=x_loamgrid_signature,
         header_timestamp=x_loamgrid_timestamp,
+        header_broker_source=x_loamgrid_broker_source,
         header_mqtt_topic=x_mqtt_topic,
         header_device_secret=x_device_secret,
+        client_ip=client_ip,
     )
     if ws_event is not None:
         broker = get_ws_broker(request)

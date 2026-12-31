@@ -97,7 +97,7 @@ export function ParcelSensorsTab({
       : "ready";
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -127,7 +127,7 @@ export function ParcelSensorsTab({
       <div
         role="tablist"
         aria-label={tt("title")}
-        className="inline-flex max-w-full items-center gap-1 rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-1"
+        className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-1"
       >
         <button
           type="button"

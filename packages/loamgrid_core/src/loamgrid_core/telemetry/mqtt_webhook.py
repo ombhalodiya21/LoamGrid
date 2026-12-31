@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import re
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -23,6 +25,76 @@ _CANONICAL_TOPIC_RE = re.compile(
 )
 _BROKER_SOURCE_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 _SECRET_KEYS = frozenset({"device_secret", "secret", "x_device_secret"})
+_LGD_SECRET_RE = re.compile(r"lgd_[A-Za-z0-9_-]+")
+_SHA256_SIG_RE = re.compile(r"sha256=[0-9a-fA-F]{16,}")
+_BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
+_HEADER_OR_KEY_SECRET_RE = re.compile(
+    r"""(?i)\b(device_secret|authorization|x-device-secret|x-loamgrid-[a-z0-9-]+)\b(\s*[:=]\s*)(["']?)([^\s"',;}{]+)\3"""
+)
+_HEX_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])[0-9a-fA-F]{32,}(?![A-Za-z0-9_])")
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+_LONG_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_/-])[A-Za-z0-9+/=_-]{36,}(?![A-Za-z0-9_/-])")
+_RAW_BODY_SECRET_PROBE_RE = re.compile(
+    r"""(?i)["']?(?:device_secret|x_device_secret|x-device-secret)["']?\s*[:=]\s*["']([^"'\s,}]{4,128})["']"""
+)
+
+
+def _sha256_digest(value: str) -> bytes:
+    return hashlib.sha256(value.encode("utf-8")).digest()
+
+
+def _reject_nonfinite_json_constant(constant: str) -> Any:
+    raise MqttWebhookError(
+        status_code=422,
+        error_code="invalid_reading_value",
+        message=f"Non-finite JSON numeric constant ({constant}) is not allowed.",
+    )
+
+
+def extract_probe_secrets_from_raw_body(raw_body: bytes) -> tuple[str, ...]:
+    """Best-effort extraction of submitted secret tokens from raw/malformed payloads for scrubbing."""
+    try:
+        text = raw_body.decode("utf-8", errors="ignore")
+    except Exception:  # noqa: BLE001
+        return ()
+    found = [m.group(1).strip() for m in _RAW_BODY_SECRET_PROBE_RE.finditer(text) if m.group(1).strip()]
+    found.extend(m.group(0) for m in _LGD_SECRET_RE.finditer(text))
+    return tuple(dict.fromkeys(found))
+
+
+def redact_mqtt_error_detail(
+    message: str,
+    secrets_to_scrub: Iterable[str] = (),
+) -> str:
+    """Scrub secrets, auth headers, and token-like substrings and cap detail to 240 chars."""
+    if not message:
+        return ""
+    scrubbed = str(message)
+
+    candidates = sorted(
+        {str(s).strip() for s in secrets_to_scrub if s is not None and len(str(s).strip()) >= 4},
+        key=len,
+        reverse=True,
+    )
+    for secret in candidates:
+        if secret in scrubbed:
+            scrubbed = scrubbed.replace(secret, "[redacted]")
+
+    scrubbed = _BEARER_RE.sub("Bearer [redacted]", scrubbed)
+    scrubbed = _HEADER_OR_KEY_SECRET_RE.sub(r"\1\2[redacted]", scrubbed)
+    scrubbed = _LGD_SECRET_RE.sub("[redacted]", scrubbed)
+    scrubbed = _SHA256_SIG_RE.sub("sha256=[redacted]", scrubbed)
+    scrubbed = _HEX_TOKEN_RE.sub("[redacted]", scrubbed)
+
+    def _scrub_long_token(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if _UUID_RE.match(token):
+            return token
+        return "[redacted]"
+
+    scrubbed = _LONG_TOKEN_RE.sub(_scrub_long_token, scrubbed)
+    scrubbed = " ".join(scrubbed.split()).strip()
+    return scrubbed[:240]
 
 
 class MqttWebhookError(ValueError):
@@ -167,7 +239,9 @@ def verify_broker_webhook_auth(
     ts_clean = (header_timestamp or "").strip()
     static_clean = (header_webhook_secret or "").strip()
 
-    if sig_clean or ts_clean:
+    # Strict mode precedence: if X-LoamGrid-Signature or X-LoamGrid-Timestamp is present
+    # (even empty), validate HMAC strictly and never fall back to static secret.
+    if header_signature is not None or header_timestamp is not None:
         if not sig_clean or not ts_clean:
             raise MqttWebhookError(
                 status_code=401,
@@ -206,7 +280,7 @@ def verify_broker_webhook_auth(
             timestamp_seconds=ts_int,
             raw_body=raw_body,
         )
-        if not hmac.compare_digest(expected, sig_clean):
+        if not hmac.compare_digest(_sha256_digest(expected), _sha256_digest(sig_clean)):
             raise MqttWebhookError(
                 status_code=401,
                 error_code="invalid_signature",
@@ -221,7 +295,7 @@ def verify_broker_webhook_auth(
                 error_code="invalid_webhook_auth",
                 message="Static webhook secret authentication is not enabled.",
             )
-        if not hmac.compare_digest(resolved_static, static_clean):
+        if not hmac.compare_digest(_sha256_digest(resolved_static), _sha256_digest(static_clean)):
             raise MqttWebhookError(
                 status_code=401,
                 error_code="invalid_webhook_auth",
@@ -247,6 +321,12 @@ def _parse_timestamp_value(raw_ts: Any, *, fallback: datetime) -> datetime:
         )
     if isinstance(raw_ts, (int, float)):
         numeric = float(raw_ts)
+        if not math.isfinite(numeric):
+            raise MqttWebhookError(
+                status_code=422,
+                error_code="invalid_timestamp",
+                message="Numeric Unix timestamp must be finite.",
+            )
         if abs(numeric) >= 1e11:
             numeric /= 1000.0
         try:
@@ -307,6 +387,7 @@ def extract_mqtt_envelope(
     raw_body: bytes,
     *,
     header_topic: str | None = None,
+    header_broker_source: str | None = None,
     now_utc: datetime | None = None,
 ) -> ParsedMqttEnvelope:
     """Decode EMQX wrapper JSON or direct hardware JSON and isolate any device_secret."""
@@ -315,8 +396,17 @@ def extract_mqtt_envelope(
         resolved_now = resolved_now.replace(tzinfo=UTC)
 
     try:
-        decoded = json.loads(raw_body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        body_text = raw_body.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise MqttWebhookError(
+            status_code=422,
+            error_code="invalid_utf8_payload",
+            message="Webhook body must be valid UTF-8.",
+        ) from exc
+
+    try:
+        decoded = json.loads(body_text, parse_constant=_reject_nonfinite_json_constant)
+    except json.JSONDecodeError as exc:
         raise MqttWebhookError(
             status_code=422,
             error_code="invalid_json",
@@ -331,7 +421,10 @@ def extract_mqtt_envelope(
         )
 
     outer_cleaned, outer_secret = _strip_secret_fields(decoded)
-    raw_broker_source = _sanitize_short_token(outer_cleaned.get("broker_source"), max_len=32)
+    raw_broker_source = _sanitize_short_token(
+        header_broker_source or outer_cleaned.get("broker_source"),
+        max_len=32,
+    )
     broker_source = (
         raw_broker_source
         if raw_broker_source and _BROKER_SOURCE_RE.match(raw_broker_source)
@@ -355,7 +448,7 @@ def extract_mqtt_envelope(
         raw_inner = outer_cleaned["payload"]
         if isinstance(raw_inner, str):
             try:
-                raw_inner = json.loads(raw_inner)
+                raw_inner = json.loads(raw_inner, parse_constant=_reject_nonfinite_json_constant)
             except json.JSONDecodeError as exc:
                 raise MqttWebhookError(
                     status_code=422,
@@ -392,7 +485,14 @@ def _normalize_scalar_value(metric_code: SensorMetricCode, raw_val: Any) -> floa
             error_code="invalid_reading_value",
             message=f"Reading value for {metric_code.value} must be a finite number.",
         )
-    return float(raw_val)
+    numeric = float(raw_val)
+    if not math.isfinite(numeric):
+        raise MqttWebhookError(
+            status_code=422,
+            error_code="invalid_reading_value",
+            message=f"Reading value for {metric_code.value} must be a finite number.",
+        )
+    return numeric
 
 
 def normalize_mqtt_payload(
@@ -432,7 +532,7 @@ def normalize_mqtt_payload(
         if not isinstance(raw_readings, list) or len(raw_readings) < 1:
             raise MqttWebhookError(
                 status_code=422,
-                error_code="empty_batch",
+                error_code="no_recognized_metrics",
                 message="loamgrid_v1 payload must contain a non-empty 'readings' array.",
             )
         if len(raw_readings) > max_batch_size:
@@ -500,7 +600,7 @@ def normalize_mqtt_payload(
         if not normalized:
             raise MqttWebhookError(
                 status_code=422,
-                error_code="empty_batch",
+                error_code="no_recognized_metrics",
                 message="flat_kv_json payload contained no recognized LoamGrid metric keys.",
             )
         return normalized
@@ -510,15 +610,15 @@ def normalize_mqtt_payload(
     if not isinstance(uplink, dict):
         raise MqttWebhookError(
             status_code=422,
-            error_code="invalid_payload",
+            error_code="empty_or_invalid_payload",
             message="ttn_lorawan_uplink payload must contain an 'uplink_message' object.",
         )
     decoded_payload = uplink.get("decoded_payload")
-    if not isinstance(decoded_payload, dict):
+    if not isinstance(decoded_payload, dict) or len(decoded_payload) == 0:
         raise MqttWebhookError(
             status_code=422,
-            error_code="invalid_payload",
-            message="ttn_lorawan_uplink 'uplink_message' must contain a 'decoded_payload' object.",
+            error_code="empty_or_invalid_payload",
+            message="ttn_lorawan_uplink 'uplink_message' must contain a non-empty 'decoded_payload' object.",
         )
     raw_received_at = uplink.get("received_at")
     if raw_received_at is None:
@@ -541,7 +641,7 @@ def normalize_mqtt_payload(
     if not normalized:
         raise MqttWebhookError(
             status_code=422,
-            error_code="empty_batch",
+            error_code="no_recognized_metrics",
             message="TTN decoded_payload contained no recognized LoamGrid metric keys.",
         )
     return normalized

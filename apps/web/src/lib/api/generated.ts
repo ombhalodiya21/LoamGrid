@@ -17010,6 +17010,7 @@ export interface operations {
                 "X-LoamGrid-Webhook-Secret"?: string | null;
                 "X-LoamGrid-Signature"?: string | null;
                 "X-LoamGrid-Timestamp"?: string | null;
+                "X-LoamGrid-Broker-Source"?: string | null;
                 "X-MQTT-Topic"?: string | null;
                 "X-Device-Secret"?: string | null;
                 "X-Device-Code"?: string | null;

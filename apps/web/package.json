@@ -21,6 +21,7 @@
     "test:e2e:soil": "playwright test e2e/soil-flow.spec.ts",
     "test:e2e:satellite": "playwright test e2e/satellite-flow.spec.ts",
     "test:e2e:telemetry": "playwright test e2e/telemetry-flow.spec.ts",
+    "test:e2e:mqtt": "playwright test e2e/mqtt-gateway-flow.spec.ts",
     "test:e2e:research": "playwright test e2e/research-export-flow.spec.ts",
     "test:e2e:release2": "playwright test e2e/release2-calibration-research-flow.spec.ts",
     "test:e2e:scouting": "playwright test e2e/scouting-offline-flow.spec.ts",

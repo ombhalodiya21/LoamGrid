@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -17,6 +18,7 @@ from loamgrid_core.telemetry.mqtt_webhook import (
     extract_mqtt_envelope,
     normalize_mqtt_payload,
     parse_canonical_mqtt_topic,
+    redact_mqtt_error_detail,
     verify_broker_webhook_auth,
 )
 
@@ -82,6 +84,58 @@ def test_verify_broker_webhook_auth_hmac_replay_and_tamper() -> None:
         )
     assert exc_replay.value.status_code == 401
     assert exc_replay.value.error_code == "timestamp_expired"
+
+    # Future timestamp +600s fails symmetric replay window check
+    future_ts = int((now + timedelta(seconds=600)).timestamp())
+    future_sig = compute_hmac_signature(
+        hmac_secret=secret, timestamp_seconds=future_ts, raw_body=body
+    )
+    with pytest.raises(MqttWebhookError) as exc_future:
+        verify_broker_webhook_auth(
+            raw_body=body,
+            webhook_secret=None,
+            hmac_secret=secret,
+            header_signature=future_sig,
+            header_timestamp=str(future_ts),
+            replay_window_seconds=300,
+            now_utc=now,
+        )
+    assert exc_future.value.status_code == 401
+    assert exc_future.value.error_code == "timestamp_expired"
+
+
+def test_verify_broker_webhook_auth_dual_header_strict_precedence() -> None:
+    now = datetime(2026, 12, 31, 9, 0, 0, tzinfo=UTC)
+    ts = int(now.timestamp())
+    body = b'{"topic":"loamgrid/11111111-1111-4111-8111-111111111111/SENS-01/telemetry"}'
+
+    # When X-LoamGrid-Signature is present and invalid, NEVER fall back to valid static secret
+    with pytest.raises(MqttWebhookError) as exc_dual:
+        verify_broker_webhook_auth(
+            raw_body=body,
+            webhook_secret="valid-static-secret",
+            hmac_secret="valid-hmac-secret",
+            header_webhook_secret="valid-static-secret",
+            header_signature="sha256=0000000000000000000000000000000000000000000000000000000000000000",
+            header_timestamp=str(ts),
+            now_utc=now,
+        )
+    assert exc_dual.value.status_code == 401
+    assert exc_dual.value.error_code == "invalid_signature"
+
+    # Empty X-LoamGrid-Signature header with valid static secret still rejects strictly
+    with pytest.raises(MqttWebhookError) as exc_empty_sig:
+        verify_broker_webhook_auth(
+            raw_body=body,
+            webhook_secret="valid-static-secret",
+            hmac_secret="valid-hmac-secret",
+            header_webhook_secret="valid-static-secret",
+            header_signature="",
+            header_timestamp=str(ts),
+            now_utc=now,
+        )
+    assert exc_empty_sig.value.status_code == 401
+    assert exc_empty_sig.value.error_code == "invalid_webhook_auth"
 
 
 def test_verify_broker_webhook_auth_static_secret() -> None:
@@ -235,3 +289,105 @@ def test_extract_envelope_and_normalize_three_profiles_strips_secrets() -> None:
     assert len(rows_ttn) == 2
     assert rows_ttn[0].observed_at == datetime(2026, 12, 31, 8, 58, 0, tzinfo=UTC)
     assert all("device_secret" not in r.metadata_json for r in rows_ttn)
+
+
+def test_extract_envelope_invalid_utf8_and_broker_source_header() -> None:
+    with pytest.raises(MqttWebhookError) as exc_utf8:
+        extract_mqtt_envelope(b"\xff\xfe\xfd\x00")
+    assert exc_utf8.value.status_code == 422
+    assert exc_utf8.value.error_code == "invalid_utf8_payload"
+
+    env = extract_mqtt_envelope(
+        b'{"topic":"loamgrid/11111111-1111-4111-8111-111111111111/SENS-01/telemetry","soil_moisture_pct":25}',
+        header_broker_source="cf_relay",
+    )
+    assert env.broker_source == "cf_relay"
+
+
+def test_normalize_payload_rejects_booleans_nan_empty_and_missing_ttn_fields() -> None:
+    now = datetime(2026, 12, 31, 9, 0, 0, tzinfo=UTC)
+
+    # Boolean rejection
+    with pytest.raises(MqttWebhookError) as exc_bool:
+        normalize_mqtt_payload(
+            {"soil_moisture_pct": True},
+            profile=MqttPayloadProfile.FLAT_KV_JSON,
+            now_utc=now,
+        )
+    assert exc_bool.value.status_code == 422
+    assert exc_bool.value.error_code == "invalid_reading_value"
+
+    # NaN / Inf rejection
+    for bad_num in (math.nan, math.inf, -math.inf):
+        with pytest.raises(MqttWebhookError) as exc_nan:
+            normalize_mqtt_payload(
+                {"soil_moisture_pct": bad_num},
+                profile=MqttPayloadProfile.FLAT_KV_JSON,
+                now_utc=now,
+            )
+        assert exc_nan.value.status_code == 422
+        assert exc_nan.value.error_code == "invalid_reading_value"
+
+    # Raw JSON NaN rejected cleanly at envelope parse
+    with pytest.raises(MqttWebhookError) as exc_json_nan:
+        extract_mqtt_envelope(b'{"soil_moisture_pct": NaN}')
+    assert exc_json_nan.value.status_code == 422
+    assert exc_json_nan.value.error_code == "invalid_reading_value"
+
+    # Missing TTN uplink_message or decoded_payload -> 422 empty_or_invalid_payload
+    for bad_ttn in ({}, {"uplink_message": {}}, {"uplink_message": {"decoded_payload": {}}}):
+        with pytest.raises(MqttWebhookError) as exc_ttn:
+            normalize_mqtt_payload(
+                bad_ttn,
+                profile=MqttPayloadProfile.TTN_LORAWAN_UPLINK,
+                now_utc=now,
+            )
+        assert exc_ttn.value.status_code == 422
+        assert exc_ttn.value.error_code == "empty_or_invalid_payload"
+
+    # Empty reading lists -> 422 no_recognized_metrics
+    with pytest.raises(MqttWebhookError) as exc_empty_v1:
+        normalize_mqtt_payload(
+            {"readings": []},
+            profile=MqttPayloadProfile.LOAMGRID_V1,
+            now_utc=now,
+        )
+    assert exc_empty_v1.value.status_code == 422
+    assert exc_empty_v1.value.error_code == "no_recognized_metrics"
+
+    with pytest.raises(MqttWebhookError) as exc_no_metrics:
+        normalize_mqtt_payload(
+            {"unknown_key": 12.3},
+            profile=MqttPayloadProfile.FLAT_KV_JSON,
+            now_utc=now,
+        )
+    assert exc_no_metrics.value.status_code == 422
+    assert exc_no_metrics.value.error_code == "no_recognized_metrics"
+
+    # Epoch seconds (< 1e11) vs milliseconds (>= 1e11)
+    sec_rows = normalize_mqtt_payload(
+        {"ts": 1_798_707_600, "soil_moisture_pct": 21.0},
+        profile=MqttPayloadProfile.FLAT_KV_JSON,
+        now_utc=now,
+    )
+    ms_rows = normalize_mqtt_payload(
+        {"ts": 1_798_707_600_000, "soil_moisture_pct": 21.0},
+        profile=MqttPayloadProfile.FLAT_KV_JSON,
+        now_utc=now,
+    )
+    assert sec_rows[0].observed_at == ms_rows[0].observed_at
+
+
+def test_redact_mqtt_error_detail_scrubs_secrets_and_caps_length() -> None:
+    raw = (
+        'Failed with device_secret="custom_probe_token" '
+        "Authorization: Bearer topsecretjwt12345 "
+        "x-loamgrid-signature=sha256=abcdef1234567890abcdef1234567890 "
+        "lgd_super_secret_probe_999 " + ("x" * 300)
+    )
+    redacted = redact_mqtt_error_detail(raw, secrets_to_scrub=("custom_probe_token",))
+    assert "custom_probe_token" not in redacted
+    assert "topsecretjwt12345" not in redacted
+    assert "abcdef1234567890" not in redacted
+    assert "lgd_super_secret_probe_999" not in redacted
+    assert len(redacted) <= 240

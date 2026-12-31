@@ -38,6 +38,7 @@ BANNED_WORKER_DEPS: frozenset[str] = frozenset(
         "geopandas",
         "pandas",
         "lxml",
+        "paho-mqtt",
     }
 )
 
@@ -158,7 +159,7 @@ def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
         )
     )
 
-    # 1b. Worker dependency isolation (pure-NumPy zoning, zero sklearn/scipy/shapely/geopandas/pandas)
+    # 1b. Worker dependency isolation (pure-NumPy zoning, zero sklearn/scipy/shapely/geopandas/pandas/paho-mqtt)
     worker_pyproject = repo_root / "apps" / "worker" / "pyproject.toml"
     worker_banned: list[str] = []
     if worker_pyproject.is_file():
@@ -173,7 +174,7 @@ def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
                 name="worker_featherweight_deps",
                 passed=len(worker_banned) == 0,
                 detail=(
-                    "Zero banned ML/GIS bloat packages (scikit-learn/scipy/shapely/geopandas/pandas) in worker."
+                    "Zero banned ML/GIS/MQTT bloat packages (scikit-learn/scipy/shapely/geopandas/pandas/paho-mqtt) in worker."
                     if not worker_banned
                     else f"Banned worker packages detected: {', '.join(worker_banned)}"
                 ),
@@ -187,6 +188,30 @@ def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
                 detail="apps/worker/pyproject.toml not found.",
             )
         )
+
+    # 1c. Explicit paho-mqtt isolation (allowed ONLY in infra/mqtt-bridge/)
+    paho_offenders: list[str] = []
+    for pyproj in (
+        repo_root / "packages" / "loamgrid_core" / "pyproject.toml",
+        repo_root / "apps" / "api" / "pyproject.toml",
+        repo_root / "apps" / "worker" / "pyproject.toml",
+    ):
+        if pyproj.is_file():
+            pdata = tomllib.loads(pyproj.read_text(encoding="utf-8"))
+            pdeps = [_extract_pkg_name(str(d)) for d in pdata.get("project", {}).get("dependencies", [])]
+            if "paho-mqtt" in pdeps:
+                paho_offenders.append(pyproj.relative_to(repo_root).as_posix())
+    checks.append(
+        PreflightCheck(
+            name="paho_mqtt_bridge_isolation",
+            passed=len(paho_offenders) == 0,
+            detail=(
+                "paho-mqtt strictly isolated to infra/mqtt-bridge/ (absent from core, api, and worker)."
+                if not paho_offenders
+                else f"paho-mqtt forbidden outside infra/mqtt-bridge/: {', '.join(paho_offenders)}"
+            ),
+        )
+    )
 
     # 2. Frontend daylight-only, Tailwind v4 syntax & zero-emoji check
     web_src = repo_root / "apps" / "web" / "src"

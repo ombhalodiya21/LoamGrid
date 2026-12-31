@@ -12,6 +12,7 @@ const isLiveStackFlow = process.argv.some(
     arg.includes("soil-flow") ||
     arg.includes("satellite-flow") ||
     arg.includes("telemetry-flow") ||
+    arg.includes("mqtt-gateway-flow") ||
     arg.includes("research-export-flow") ||
     arg.includes("scouting-offline-flow") ||
     arg.includes("operations-economics-flow") ||

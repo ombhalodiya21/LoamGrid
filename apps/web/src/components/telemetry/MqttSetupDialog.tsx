@@ -29,7 +29,7 @@ const PAYLOAD_PROFILES: readonly MqttPayloadProfile[] = [
   "ttn_lorawan_uplink",
 ];
 
-const INTERVAL_OPTIONS = [300, 900, 1800, 3600] as const;
+const INTERVAL_OPTIONS = [60, 300, 900, 1800, 3600] as const;
 
 function CopyableCodeBlock({
   label,
@@ -57,13 +57,15 @@ function CopyableCodeBlock({
   }
 
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold text-(--lg-ink-primary)">{label}</span>
+    <div className="min-w-0 max-w-full space-y-1">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-[11px] font-semibold text-(--lg-ink-primary)">
+          {label}
+        </span>
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="inline-flex items-center gap-1 rounded-[6px] border border-(--lg-border) bg-(--lg-surface) px-2 py-0.5 text-[11px] font-medium text-(--lg-ink-secondary) hover:bg-(--lg-surface-muted) hover:text-(--lg-ink-primary)"
+          className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-(--lg-border) bg-(--lg-surface) px-2 py-0.5 text-[11px] font-medium text-(--lg-ink-secondary) hover:bg-(--lg-surface-muted) hover:text-(--lg-ink-primary)"
         >
           {copied ? (
             <>
@@ -80,9 +82,9 @@ function CopyableCodeBlock({
       </div>
       <pre
         data-testid={testId}
-        className="tabular-data max-w-full overflow-x-auto rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) px-3 py-2 text-[11px] text-(--lg-ink-primary)"
+        className="tabular-data min-w-0 w-full max-w-full overflow-x-auto rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) px-3 py-2 text-[11px] text-(--lg-ink-primary)"
       >
-        <code>{value}</code>
+        <code className="block min-w-0">{value}</code>
       </pre>
     </div>
   );
@@ -206,7 +208,7 @@ function MqttSetupDialogInner({
         <DialogPrimitive.Content
           onEscapeKeyDown={(e) => saving && e.preventDefault()}
           onPointerDownOutside={(e) => saving && e.preventDefault()}
-          className="fixed top-1/2 left-1/2 z-[55] max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-6 text-(--lg-ink-primary) shadow-(--lg-overlay-shadow) outline-none"
+          className="fixed top-1/2 left-1/2 z-[55] max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-x-hidden overflow-y-auto rounded-[12px] border border-(--lg-border) bg-(--lg-surface) p-4 text-(--lg-ink-primary) shadow-(--lg-overlay-shadow) outline-none sm:p-6"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -304,7 +306,7 @@ function MqttSetupDialogInner({
           </form>
 
           {config ? (
-            <div className="mt-5 space-y-3 border-t border-(--lg-border) pt-4">
+            <div className="mt-5 min-w-0 max-w-full space-y-3 border-t border-(--lg-border) pt-4">
               <InlineAlert variant="info">{tm("secretPlaceholderNote")}</InlineAlert>
 
               <CopyableCodeBlock

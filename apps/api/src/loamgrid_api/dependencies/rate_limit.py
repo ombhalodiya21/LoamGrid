@@ -170,3 +170,15 @@ def enforce_rate_limit(
             details={"retry_after_seconds": retry_after, "scope": scope},
             headers={"Retry-After": str(retry_after)},
         )
+
+
+def allow_mqtt_log_write(
+    *,
+    scope: str,
+    client_ip: str | None,
+    limit: int = 10,
+    window_seconds: int = 60,
+) -> bool:
+    """Return True if an unauthenticated/rate-limited MQTT log insert is within per-IP cap."""
+    ip_key = (client_ip or "unknown").strip()[:64] or "unknown"
+    return _rate_limiter.check(f"{scope}:{ip_key}", limit=limit, window_seconds=window_seconds) is None
