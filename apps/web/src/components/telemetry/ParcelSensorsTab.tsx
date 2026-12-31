@@ -16,6 +16,7 @@ import { DataPanel } from "@/components/epistemic/DataPanel";
 import { Button } from "@/components/ui/button";
 import { AddReadingDialog } from "./AddReadingDialog";
 import { DeviceListCard } from "./DeviceListCard";
+import { MqttIngestLogsPanel } from "./MqttIngestLogsPanel";
 import { TelemetryChartCard } from "./TelemetryChartCard";
 import { VirtualSimulatorPanel } from "./VirtualSimulatorPanel";
 
@@ -77,6 +78,7 @@ export function ParcelSensorsTab({
 
   const [readingDevice, setReadingDevice] = React.useState<DeviceItem | null>(null);
   const [refreshing, setRefreshing] = React.useState(false);
+  const [activeSubTab, setActiveSubTab] = React.useState<"telemetry" | "mqtt_logs">("telemetry");
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -122,46 +124,85 @@ export function ParcelSensorsTab({
         </Button>
       </div>
 
-      <DataPanel
-        status={panelStatus}
-        errorMessage={error}
-        requestId={requestId}
-        onRetry={() => void reload()}
-        loadingSkeletonCount={3}
+      <div
+        role="tablist"
+        aria-label={tt("title")}
+        className="inline-flex max-w-full items-center gap-1 rounded-[8px] border border-(--lg-border) bg-(--lg-canvas) p-1"
       >
-        {sensors ? (
-          <div className="space-y-3">
-            <DeviceListCard
-              parcel={parcel}
-              devices={devices}
-              canWriteParcels={canWriteParcels}
-              canWriteOperations={canWriteOperations}
-              onDevicesChanged={() => {
-                void reload();
-                onDevicesChanged?.();
-              }}
-              onOpenLogReading={(dev) => setReadingDevice(dev)}
-            />
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === "telemetry"}
+          onClick={() => setActiveSubTab("telemetry")}
+          className={cn(
+            "rounded-[6px] px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+            activeSubTab === "telemetry"
+              ? "bg-(--lg-surface) text-(--lg-pine) shadow-xs"
+              : "text-(--lg-ink-secondary) hover:text-(--lg-ink-primary)",
+          )}
+        >
+          {tt("subTabLiveTelemetry")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === "mqtt_logs"}
+          onClick={() => setActiveSubTab("mqtt_logs")}
+          className={cn(
+            "rounded-[6px] px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+            activeSubTab === "mqtt_logs"
+              ? "bg-(--lg-surface) text-(--lg-pine) shadow-xs"
+              : "text-(--lg-ink-secondary) hover:text-(--lg-ink-primary)",
+          )}
+        >
+          {tt("subTabGatewayLogs")}
+        </button>
+      </div>
 
-            <VirtualSimulatorPanel
-              parcel={parcel}
-              devices={devices}
-              canWriteParcels={canWriteParcels}
-              canWriteOperations={canWriteOperations}
-              onSimulated={() => void reload()}
-              onDevicesChanged={() => {
-                void reload();
-                onDevicesChanged?.();
-              }}
-            />
+      {activeSubTab === "mqtt_logs" ? (
+        <MqttIngestLogsPanel farmId={parcel.farm_id} />
+      ) : (
+        <DataPanel
+          status={panelStatus}
+          errorMessage={error}
+          requestId={requestId}
+          onRetry={() => void reload()}
+          loadingSkeletonCount={3}
+        >
+          {sensors ? (
+            <div className="space-y-3">
+              <DeviceListCard
+                parcel={parcel}
+                devices={devices}
+                canWriteParcels={canWriteParcels}
+                canWriteOperations={canWriteOperations}
+                onDevicesChanged={() => {
+                  void reload();
+                  onDevicesChanged?.();
+                }}
+                onOpenLogReading={(dev) => setReadingDevice(dev)}
+              />
 
-            <TelemetryChartCard
-              sensors={sensors}
-              preferredUnits={preferredUnits}
-            />
-          </div>
-        ) : null}
-      </DataPanel>
+              <VirtualSimulatorPanel
+                parcel={parcel}
+                devices={devices}
+                canWriteParcels={canWriteParcels}
+                canWriteOperations={canWriteOperations}
+                onSimulated={() => void reload()}
+                onDevicesChanged={() => {
+                  void reload();
+                  onDevicesChanged?.();
+                }}
+              />
+
+              <TelemetryChartCard
+                sensors={sensors}
+                preferredUnits={preferredUnits}
+              />
+            </div>
+          ) : null}
+        </DataPanel>
+      )}
 
       <AddReadingDialog
         device={readingDevice}

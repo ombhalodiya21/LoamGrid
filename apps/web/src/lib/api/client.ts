@@ -296,6 +296,14 @@ export type VraPrescriptionExportData = components["schemas"]["VraPrescriptionEx
 export type VraPrescriptionExportResponse = components["schemas"]["ProvenancedResponse_VraPrescriptionExportData_"];
 export type VraPrescriptionDownloadResponse = components["schemas"]["VraPrescriptionDownloadResponse"];
 export type ArchiveVraPrescriptionResponse = components["schemas"]["ArchiveVraPrescriptionResponse"];
+export type MqttPayloadProfile = components["schemas"]["MqttPayloadProfile"];
+export type MqttIngestStatus = components["schemas"]["MqttIngestStatus"];
+export type UpdateDeviceMqttRequest = components["schemas"]["UpdateDeviceMqttRequest"];
+export type DeviceMqttConfigResponse = components["schemas"]["DeviceMqttConfigResponse"];
+export type MqttWebhookResponse = components["schemas"]["MqttWebhookResponse"];
+export type MqttIngestLogItem = components["schemas"]["MqttIngestLogItem"];
+export type MqttIngestLogSummary24h = components["schemas"]["MqttIngestLogSummary24h"];
+export type FarmMqttLogsResponse = components["schemas"]["FarmMqttLogsResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

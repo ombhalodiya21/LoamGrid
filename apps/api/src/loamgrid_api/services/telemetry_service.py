@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import hmac
+import json
 import math
 import re
 import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from geoalchemy2 import WKTElement
-from sqlalchemy import bindparam, delete, func, select, text
+from sqlalchemy import bindparam, case, delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -23,8 +24,13 @@ from loamgrid_api.schemas.telemetry import (
     DeviceCreatedResponse,
     DeviceItem,
     DeviceListResponse,
+    DeviceMqttConfigResponse,
+    FarmMqttLogsResponse,
     IngestReadingsData,
     IngestReadingsResponse,
+    MqttIngestLogItem,
+    MqttIngestLogSummary24h,
+    MqttWebhookResponse,
     ObservedSeriesBlock,
     ParcelSensorsResponse,
     ReadingInputItem,
@@ -35,17 +41,23 @@ from loamgrid_api.schemas.telemetry import (
     SimulateDeviceResponse,
     SimulatedSeriesBlock,
     TelemetrySeriesData,
+    UpdateDeviceMqttRequest,
     UpdateDeviceRequest,
 )
 from loamgrid_api.services.audit import record_audit_event
 from loamgrid_api.services.farm_service import parse_point_element
 from loamgrid_api.services.geometry_service import decode_geometry_element
+from loamgrid_api.services.ws_broker import _run_coro_from_sync
+from loamgrid_core.config import Settings
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.parcels import Parcel
 from loamgrid_core.models.telemetry import (
     Device,
     DeviceStatus,
+    MqttIngestLog,
+    MqttIngestStatus,
+    MqttPayloadProfile,
     SensorDataKind,
     SensorMetricCode,
     SensorReading,
@@ -62,12 +74,21 @@ from loamgrid_core.telemetry import (
     MAX_BATCH_SIZE,
     TELEMETRY_INGEST_METHOD_VERSION,
     VIRTUAL_SIM_METHOD_VERSION,
+    MqttWebhookError,
     TelemetryValidationError,
     ValidatedReading,
+    canonical_device_mqtt_topic,
+    extract_mqtt_envelope,
     generate_virtual_scenario,
+    normalize_mqtt_payload,
+    parse_canonical_mqtt_topic,
     validate_batch_limits,
     validate_reading_input,
+    verify_broker_webhook_auth,
 )
+
+if TYPE_CHECKING:
+    from loamgrid_api.services.ws_broker import WebSocketBroker
 
 DEVICE_PROXIMITY_METERS = 50.0
 _DEVICE_CODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$")
@@ -209,6 +230,13 @@ def _serialize_device(device: Device) -> DeviceItem:
         status=device.status,
         credential_prefix=device.credential_prefix,
         last_seen_at=_ensure_utc(device.last_seen_at) if device.last_seen_at else None,
+        mqtt_enabled=bool(device.mqtt_enabled),
+        mqtt_topic_prefix=device.mqtt_topic_prefix,
+        mqtt_payload_profile=device.mqtt_payload_profile,
+        min_ingest_interval_seconds=int(device.min_ingest_interval_seconds),
+        last_mqtt_ingest_at=(
+            _ensure_utc(device.last_mqtt_ingest_at) if device.last_mqtt_ingest_at else None
+        ),
         notes=device.notes,
         created_at=_ensure_utc(device.created_at),
         updated_at=_ensure_utc(device.updated_at),
@@ -797,12 +825,18 @@ class TelemetryIngestionService:
         device: Device,
         readings: list[RawTelemetryPoint] | list[ReadingInputItem],
         source_tag: str,
-        expected_data_kind: SensorDataKind,
+        expected_data_kind: SensorDataKind | str,
         max_batch_size: int = MAX_BATCH_SIZE,
         now_utc: datetime | None = None,
         commit: bool = True,
+        broker: WebSocketBroker | None = None,
     ) -> tuple[list[SensorReadingItem], dict[str, Any]]:
         """Validate, deduplicate, upsert, and build a WebSocket broadcast payload."""
+        resolved_expected_kind = (
+            expected_data_kind
+            if isinstance(expected_data_kind, SensorDataKind)
+            else SensorDataKind(str(expected_data_kind))
+        )
         if device.archived_at is not None:
             raise AppError(status_code=404, code="not_found", message="Device not found.")
         farm = db.get(Farm, device.farm_id)
@@ -816,14 +850,14 @@ class TelemetryIngestionService:
                 details={"reason": "device_inactive"},
             )
 
-        if expected_data_kind == SensorDataKind.OBSERVED and device.is_virtual:
+        if resolved_expected_kind == SensorDataKind.OBSERVED and device.is_virtual:
             raise AppError(
                 status_code=422,
                 code="invalid_input",
                 message="Virtual simulator nodes cannot ingest observed physical readings.",
                 details={"reason": "virtual_device_cannot_ingest_observed"},
             )
-        if expected_data_kind == SensorDataKind.SIMULATED and not device.is_virtual:
+        if resolved_expected_kind == SensorDataKind.SIMULATED and not device.is_virtual:
             raise AppError(
                 status_code=422,
                 code="invalid_input",
@@ -854,7 +888,7 @@ class TelemetryIngestionService:
                         unit=item.unit,
                         observed_at=item.observed_at,
                         now_utc=now,
-                        data_kind=expected_data_kind,
+                        data_kind=resolved_expected_kind,
                         scenario_name=scenario,
                         metadata_json=meta,
                     )
@@ -885,7 +919,7 @@ class TelemetryIngestionService:
         serialized = [_serialize_reading(r) for r in persisted]
         badge = (
             EpistemicBadge.SYNTHETIC
-            if expected_data_kind == SensorDataKind.SIMULATED
+            if resolved_expected_kind == SensorDataKind.SIMULATED
             else EpistemicBadge.MEASURED
         )
         primary_reading = serialized[-1].model_dump(mode="json") if serialized else None
@@ -895,12 +929,21 @@ class TelemetryIngestionService:
             "farm_id": str(device.farm_id),
             "device_id": str(device.id),
             "parcel_id": str(device.parcel_id) if device.parcel_id else None,
-            "data_kind": expected_data_kind.value,
+            "data_kind": resolved_expected_kind.value,
             "epistemic_badge": badge.value,
             "scenario_name": validated[0].scenario_name if validated else None,
             "reading": primary_reading,
             "readings": [r.model_dump(mode="json") for r in serialized],
         }
+        if broker is not None:
+            _run_coro_from_sync(
+                lambda: broker.publish_reading_event(
+                    farm_id=device.farm_id,
+                    device_id=device.id,
+                    parcel_id=device.parcel_id,
+                    event_payload=event_payload,
+                )
+            )
         return serialized, event_payload
 
 
@@ -1246,4 +1289,729 @@ def get_parcel_sensors(
                 scenario_name=sim_scenario,
             ),
         ),
+    )
+
+
+_SECRET_SCRUB_RE = re.compile(r"(lgd_[A-Za-z0-9_-]+|sha256=[0-9a-fA-F]{16,})")
+
+
+def _sanitize_mqtt_error_detail(detail: str | None) -> str | None:
+    if not detail:
+        return None
+    scrubbed = _SECRET_SCRUB_RE.sub("[redacted]", detail).strip()
+    return scrubbed[:240] or None
+
+
+def _sample_payload_for_profile(profile: MqttPayloadProfile) -> dict[str, Any]:
+    if profile == MqttPayloadProfile.FLAT_KV_JSON:
+        return {
+            "device_secret": "<YOUR_DEVICE_SECRET>",
+            "soil_moisture_pct": 31.4,
+            "soil_temp_c": 22.1,
+            "battery_pct": 95,
+        }
+    if profile == MqttPayloadProfile.TTN_LORAWAN_UPLINK:
+        return {
+            "device_secret": "<YOUR_DEVICE_SECRET>",
+            "uplink_message": {
+                "received_at": "2026-12-31T09:00:00Z",
+                "decoded_payload": {
+                    "soil_moisture_pct": 31.4,
+                    "soil_ec_ds_m": 1.25,
+                },
+            },
+        }
+    return {
+        "device_secret": "<YOUR_DEVICE_SECRET>",
+        "readings": [
+            {
+                "metric_code": "soil_moisture_pct",
+                "value": 31.4,
+                "unit": "%",
+            }
+        ],
+    }
+
+
+def _record_mqtt_ingest_log(
+    db: Session,
+    *,
+    farm_id: uuid.UUID | None,
+    device_id: uuid.UUID | None,
+    broker_source: str,
+    mqtt_topic: str | None,
+    mqtt_client_id: str | None,
+    device_code_claimed: str | None,
+    status: MqttIngestStatus,
+    readings_received: int,
+    readings_ingested: int,
+    error_code: str | None,
+    error_detail: str | None,
+    payload_bytes: int,
+    received_at: datetime,
+) -> None:
+    log_entry = MqttIngestLog(
+        farm_id=farm_id,
+        device_id=device_id,
+        broker_source=(broker_source or "emqx_serverless")[:32],
+        mqtt_topic=mqtt_topic[:240] if mqtt_topic else None,
+        mqtt_client_id=mqtt_client_id[:128] if mqtt_client_id else None,
+        device_code_claimed=device_code_claimed[:64] if device_code_claimed else None,
+        status=status,
+        readings_received=max(0, readings_received),
+        readings_ingested=max(0, readings_ingested),
+        error_code=error_code[:64] if error_code else None,
+        error_detail=_sanitize_mqtt_error_detail(error_detail),
+        payload_bytes=max(0, payload_bytes),
+        received_at=received_at,
+    )
+    db.add(log_entry)
+
+
+def _best_effort_envelope_hints(
+    raw_body: bytes,
+    *,
+    header_topic: str | None,
+) -> tuple[str | None, str | None, str]:
+    try:
+        decoded = json.loads(raw_body.decode("utf-8"))
+        if not isinstance(decoded, dict):
+            return header_topic[:240] if header_topic else None, None, "emqx_serverless"
+    except Exception:  # noqa: BLE001
+        return header_topic[:240] if header_topic else None, None, "emqx_serverless"
+
+    raw_topic = decoded.get("topic") or header_topic
+    topic = str(raw_topic).strip()[:240] if raw_topic else None
+    raw_cid = decoded.get("clientid") or decoded.get("client_id")
+    client_id = str(raw_cid).strip()[:128] if raw_cid else None
+    raw_broker = decoded.get("broker_source")
+    broker = (
+        str(raw_broker).strip()[:32]
+        if raw_broker and re.match(r"^[A-Za-z0-9._-]{1,32}$", str(raw_broker).strip())
+        else "emqx_serverless"
+    )
+    return topic, client_id, broker
+
+
+def update_device_mqtt_config(
+    db: Session,
+    *,
+    device: Device,
+    actor: User,
+    payload: UpdateDeviceMqttRequest,
+    request_id: str,
+    ip_address: str | None,
+) -> DeviceItem:
+    """Update MQTT hardware gateway configuration for a physical device."""
+    if device.is_virtual:
+        raise AppError(
+            status_code=422,
+            code="invalid_input",
+            message="Virtual simulator devices are strictly forbidden from using the MQTT hardware gateway.",
+            details={"reason": "virtual_device_cannot_use_mqtt"},
+        )
+
+    device.mqtt_enabled = payload.mqtt_enabled
+    device.mqtt_payload_profile = payload.mqtt_payload_profile
+    device.min_ingest_interval_seconds = payload.min_ingest_interval_seconds
+    if payload.mqtt_enabled:
+        device.mqtt_topic_prefix = canonical_device_mqtt_topic(device.farm_id, device.device_code)
+
+    record_audit_event(
+        db,
+        action="device.mqtt_config_update",
+        resource_type="device",
+        resource_id=str(device.id),
+        actor_user_id=actor.id,
+        farm_id=device.farm_id,
+        request_id=request_id,
+        ip_address=ip_address,
+        detail={
+            "mqtt_enabled": device.mqtt_enabled,
+            "mqtt_payload_profile": device.mqtt_payload_profile.value,
+            "min_ingest_interval_seconds": device.min_ingest_interval_seconds,
+        },
+    )
+    db.commit()
+    db.refresh(device)
+    return _serialize_device(device)
+
+
+def get_device_mqtt_config(
+    *,
+    device: Device,
+    webhook_url_hint: str,
+) -> DeviceMqttConfigResponse:
+    """Return copyable MQTT connection instructions without exposing raw secrets."""
+    if device.is_virtual:
+        raise AppError(
+            status_code=422,
+            code="invalid_input",
+            message="Virtual simulator devices are strictly forbidden from using the MQTT hardware gateway.",
+            details={"reason": "virtual_device_cannot_use_mqtt"},
+        )
+
+    canonical_topic = canonical_device_mqtt_topic(device.farm_id, device.device_code)
+    sample_payload = _sample_payload_for_profile(device.mqtt_payload_profile)
+    compact_sample = json.dumps(sample_payload, separators=(",", ":"))
+    mosquitto_cmd = (
+        f"mosquitto_pub -h localhost -p 1883 -t \"{canonical_topic}\" -m '{compact_sample}'"
+    )
+    return DeviceMqttConfigResponse(
+        device_id=device.id,
+        farm_id=device.farm_id,
+        device_code=device.device_code,
+        mqtt_enabled=bool(device.mqtt_enabled),
+        mqtt_payload_profile=device.mqtt_payload_profile,
+        min_ingest_interval_seconds=int(device.min_ingest_interval_seconds),
+        last_mqtt_ingest_at=(
+            _ensure_utc(device.last_mqtt_ingest_at) if device.last_mqtt_ingest_at else None
+        ),
+        canonical_topic=canonical_topic,
+        webhook_url_hint=webhook_url_hint,
+        credential_prefix=device.credential_prefix,
+        emqx_rule_sql=f'SELECT timestamp, clientid, topic, payload FROM "{canonical_topic}"',
+        sample_payload_json=sample_payload,
+        mosquitto_pub_example=mosquitto_cmd,
+    )
+
+
+def list_farm_mqtt_logs(
+    db: Session,
+    *,
+    farm: Farm,
+    settings: Settings,
+    limit: int = 25,
+    offset: int = 0,
+    device_id: uuid.UUID | None = None,
+    status_filter: MqttIngestStatus | None = None,
+) -> FarmMqttLogsResponse:
+    """List bounded 7-day MQTT ingest logs and 24-hour status counters for a farm."""
+    now = datetime.now(UTC)
+    retention_days = settings.MQTT_LOG_RETENTION_DAYS
+    retention_cutoff = now - timedelta(days=retention_days)
+    window_24h = now - timedelta(hours=24)
+
+    filters: list[Any] = [
+        MqttIngestLog.farm_id == farm.id,
+        MqttIngestLog.received_at >= retention_cutoff,
+    ]
+    if device_id is not None:
+        filters.append(MqttIngestLog.device_id == device_id)
+    if status_filter is not None:
+        filters.append(MqttIngestLog.status == status_filter)
+
+    total = int(db.execute(select(func.count(MqttIngestLog.id)).where(*filters)).scalar_one() or 0)
+    rows = (
+        db.execute(
+            select(MqttIngestLog)
+            .where(*filters)
+            .order_by(MqttIngestLog.received_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        .scalars()
+        .all()
+    )
+
+    summary_filters: list[Any] = [
+        MqttIngestLog.farm_id == farm.id,
+        MqttIngestLog.received_at >= window_24h,
+    ]
+    if device_id is not None:
+        summary_filters.append(MqttIngestLog.device_id == device_id)
+
+    summary_row = db.execute(
+        select(
+            func.coalesce(
+                func.sum(
+                    case((MqttIngestLog.status == MqttIngestStatus.ACCEPTED, 1), else_=0)
+                ),
+                0,
+            ),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (MqttIngestLog.status == MqttIngestStatus.REJECTED_INTERVAL, 1),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            MqttIngestLog.status.in_(
+                                (
+                                    MqttIngestStatus.REJECTED_AUTH,
+                                    MqttIngestStatus.REJECTED_VIRTUAL,
+                                    MqttIngestStatus.REJECTED_VALIDATION,
+                                    MqttIngestStatus.REJECTED_RATE_LIMIT,
+                                )
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+        ).where(*summary_filters)
+    ).one()
+
+    items = [
+        MqttIngestLogItem(
+            id=row.id,
+            farm_id=row.farm_id,
+            device_id=row.device_id,
+            broker_source=row.broker_source,
+            mqtt_topic=row.mqtt_topic,
+            mqtt_client_id=row.mqtt_client_id,
+            device_code_claimed=row.device_code_claimed,
+            status=row.status,
+            readings_received=row.readings_received,
+            readings_ingested=row.readings_ingested,
+            error_code=row.error_code,
+            error_detail=row.error_detail,
+            payload_bytes=row.payload_bytes,
+            received_at=_ensure_utc(row.received_at),
+        )
+        for row in rows
+    ]
+
+    return FarmMqttLogsResponse(
+        farm_id=farm.id,
+        items=items,
+        total=total,
+        limit=limit,
+        offset=offset,
+        summary_24h=MqttIngestLogSummary24h(
+            accepted_24h=int(summary_row[0] or 0),
+            throttled_24h=int(summary_row[1] or 0),
+            rejected_24h=int(summary_row[2] or 0),
+            retention_days=retention_days,
+        ),
+    )
+
+
+def record_mqtt_rate_limit_rejection(
+    db: Session,
+    *,
+    raw_body: bytes,
+    header_topic: str | None,
+    error_detail: str,
+) -> None:
+    """Persist sanitized rejected_rate_limit log entry when MQTT webhook exceeds rate cap."""
+    now = datetime.now(UTC)
+    topic, client_id, broker_source = _best_effort_envelope_hints(
+        raw_body, header_topic=header_topic
+    )
+    farm_id: uuid.UUID | None = None
+    device_code: str | None = None
+    if topic:
+        try:
+            parsed = parse_canonical_mqtt_topic(topic)
+            if db.get(Farm, parsed.farm_id) is not None:
+                farm_id = parsed.farm_id
+            device_code = parsed.device_code
+        except MqttWebhookError:
+            pass
+    _record_mqtt_ingest_log(
+        db,
+        farm_id=farm_id,
+        device_id=None,
+        broker_source=broker_source,
+        mqtt_topic=topic,
+        mqtt_client_id=client_id,
+        device_code_claimed=device_code,
+        status=MqttIngestStatus.REJECTED_RATE_LIMIT,
+        readings_received=0,
+        readings_ingested=0,
+        error_code="rate_limited",
+        error_detail=error_detail,
+        payload_bytes=len(raw_body),
+        received_at=now,
+    )
+    db.commit()
+
+
+def process_mqtt_webhook(
+    db: Session,
+    *,
+    raw_body: bytes,
+    settings: Settings,
+    header_webhook_secret: str | None = None,
+    header_signature: str | None = None,
+    header_timestamp: str | None = None,
+    header_mqtt_topic: str | None = None,
+    header_device_secret: str | None = None,
+    now_utc: datetime | None = None,
+) -> tuple[MqttWebhookResponse, dict[str, Any] | None]:
+    """Authenticate, normalize, throttle, and ingest an MQTT hardware webhook call."""
+    now = _ensure_utc(now_utc or datetime.now(UTC))
+    payload_bytes = len(raw_body)
+    hint_topic, hint_client_id, hint_broker = _best_effort_envelope_hints(
+        raw_body, header_topic=header_mqtt_topic
+    )
+
+    # 1. Broker webhook auth (fail-closed if unconfigured; constant-time HMAC or static secret)
+    try:
+        verify_broker_webhook_auth(
+            raw_body=raw_body,
+            webhook_secret=settings.MQTT_WEBHOOK_SECRET,
+            hmac_secret=settings.MQTT_HMAC_SECRET,
+            header_webhook_secret=header_webhook_secret,
+            header_signature=header_signature,
+            header_timestamp=header_timestamp,
+            replay_window_seconds=settings.MQTT_WEBHOOK_REPLAY_WINDOW_SECONDS,
+            now_utc=now,
+        )
+    except MqttWebhookError as exc:
+        if exc.status_code == 503:
+            raise AppError(
+                status_code=503,
+                code="service_unavailable",
+                message=exc.message,
+                details={"reason": exc.error_code},
+            ) from exc
+
+        hint_farm_id: uuid.UUID | None = None
+        hint_code: str | None = None
+        if hint_topic:
+            try:
+                parsed_hint = parse_canonical_mqtt_topic(hint_topic)
+                if db.get(Farm, parsed_hint.farm_id) is not None:
+                    hint_farm_id = parsed_hint.farm_id
+                hint_code = parsed_hint.device_code
+            except MqttWebhookError:
+                pass
+        _record_mqtt_ingest_log(
+            db,
+            farm_id=hint_farm_id,
+            device_id=None,
+            broker_source=hint_broker,
+            mqtt_topic=hint_topic,
+            mqtt_client_id=hint_client_id,
+            device_code_claimed=hint_code,
+            status=MqttIngestStatus.REJECTED_AUTH,
+            readings_received=0,
+            readings_ingested=0,
+            error_code=exc.error_code,
+            error_detail=exc.message,
+            payload_bytes=payload_bytes,
+            received_at=now,
+        )
+        db.commit()
+        raise AppError(
+            status_code=401,
+            code="unauthenticated",
+            message=exc.message,
+            details={"reason": exc.error_code},
+        ) from exc
+
+    # 2. Envelope decode + canonical topic validation
+    try:
+        envelope = extract_mqtt_envelope(
+            raw_body,
+            header_topic=header_mqtt_topic,
+            now_utc=now,
+        )
+        parsed_topic = parse_canonical_mqtt_topic(envelope.topic)
+    except MqttWebhookError as exc:
+        _record_mqtt_ingest_log(
+            db,
+            farm_id=None,
+            device_id=None,
+            broker_source=hint_broker,
+            mqtt_topic=hint_topic,
+            mqtt_client_id=hint_client_id,
+            device_code_claimed=None,
+            status=MqttIngestStatus.REJECTED_VALIDATION,
+            readings_received=0,
+            readings_ingested=0,
+            error_code=exc.error_code,
+            error_detail=exc.message,
+            payload_bytes=payload_bytes,
+            received_at=now,
+        )
+        db.commit()
+        raise AppError(
+            status_code=422,
+            code="invalid_input",
+            message=exc.message,
+            details={"reason": exc.error_code, **exc.details},
+        ) from exc
+
+    # 3. Resolve farm + device and perform constant-time device secret check
+    farm = db.get(Farm, parsed_topic.farm_id)
+    logged_farm_id = farm.id if farm is not None else None
+    device = db.execute(
+        select(Device).where(
+            Device.farm_id == parsed_topic.farm_id,
+            Device.device_code == parsed_topic.device_code,
+            Device.archived_at.is_(None),
+        )
+    ).scalar_one_or_none()
+
+    submitted_secret = (envelope.device_secret or header_device_secret or "").strip()
+    candidate_hash = hash_opaque_token(submitted_secret)
+    stored_hash = (
+        device.credential_hash
+        if (device is not None and device.credential_hash is not None)
+        else _DUMMY_CREDENTIAL_HASH
+    )
+    secret_matches = hmac.compare_digest(stored_hash, candidate_hash)
+
+    # Virtual devices are strictly forbidden from MQTT gateway even before auth errors
+    if device is not None and device.is_virtual:
+        _record_mqtt_ingest_log(
+            db,
+            farm_id=logged_farm_id,
+            device_id=device.id,
+            broker_source=envelope.broker_source,
+            mqtt_topic=parsed_topic.raw_topic,
+            mqtt_client_id=envelope.client_id,
+            device_code_claimed=parsed_topic.device_code,
+            status=MqttIngestStatus.REJECTED_VIRTUAL,
+            readings_received=0,
+            readings_ingested=0,
+            error_code="virtual_device_forbidden",
+            error_detail="Virtual simulator nodes cannot ingest via MQTT gateway.",
+            payload_bytes=payload_bytes,
+            received_at=now,
+        )
+        db.commit()
+        raise AppError(
+            status_code=403,
+            code="insufficient_scope",
+            message="Virtual simulator devices cannot ingest via the MQTT hardware gateway.",
+            details={"reason": "virtual_device_forbidden"},
+        )
+
+    if settings.MQTT_REQUIRE_DEVICE_SECRET:
+        if (
+            not submitted_secret
+            or device is None
+            or device.credential_hash is None
+            or not secret_matches
+        ):
+            _record_mqtt_ingest_log(
+                db,
+                farm_id=logged_farm_id,
+                device_id=device.id if device is not None else None,
+                broker_source=envelope.broker_source,
+                mqtt_topic=parsed_topic.raw_topic,
+                mqtt_client_id=envelope.client_id,
+                device_code_claimed=parsed_topic.device_code,
+                status=MqttIngestStatus.REJECTED_AUTH,
+                readings_received=0,
+                readings_ingested=0,
+                error_code="invalid_device_secret",
+                error_detail="Device secret verification failed.",
+                payload_bytes=payload_bytes,
+                received_at=now,
+            )
+            db.commit()
+            raise AppError(
+                status_code=401,
+                code="unauthenticated",
+                message="Invalid device credentials.",
+                details={"reason": "invalid_device_secret"},
+            )
+    elif device is None:
+        _record_mqtt_ingest_log(
+            db,
+            farm_id=logged_farm_id,
+            device_id=None,
+            broker_source=envelope.broker_source,
+            mqtt_topic=parsed_topic.raw_topic,
+            mqtt_client_id=envelope.client_id,
+            device_code_claimed=parsed_topic.device_code,
+            status=MqttIngestStatus.REJECTED_AUTH,
+            readings_received=0,
+            readings_ingested=0,
+            error_code="device_not_found",
+            error_detail="No active hardware device matched the MQTT topic.",
+            payload_bytes=payload_bytes,
+            received_at=now,
+        )
+        db.commit()
+        raise AppError(
+            status_code=401,
+            code="unauthenticated",
+            message="Invalid device credentials.",
+            details={"reason": "device_not_found"},
+        )
+
+    assert device is not None
+    if (
+        not device.mqtt_enabled
+        or device.status != DeviceStatus.ACTIVE
+        or device.archived_at is not None
+        or farm is None
+        or farm.archived_at is not None
+    ):
+        _record_mqtt_ingest_log(
+            db,
+            farm_id=logged_farm_id,
+            device_id=device.id,
+            broker_source=envelope.broker_source,
+            mqtt_topic=parsed_topic.raw_topic,
+            mqtt_client_id=envelope.client_id,
+            device_code_claimed=device.device_code,
+            status=MqttIngestStatus.REJECTED_AUTH,
+            readings_received=0,
+            readings_ingested=0,
+            error_code="device_mqtt_disabled",
+            error_detail="Device MQTT ingestion is disabled or inactive.",
+            payload_bytes=payload_bytes,
+            received_at=now,
+        )
+        db.commit()
+        raise AppError(
+            status_code=403,
+            code="insufficient_scope",
+            message="Device is not enabled for MQTT ingestion.",
+            details={"reason": "device_mqtt_disabled"},
+        )
+
+    # 4. Render sleep & cadence guard (returns HTTP 200 to prevent EMQX retry storms)
+    if device.last_mqtt_ingest_at is not None:
+        elapsed = (now - _ensure_utc(device.last_mqtt_ingest_at)).total_seconds()
+        if elapsed < float(device.min_ingest_interval_seconds):
+            next_allowed = max(1, math.ceil(float(device.min_ingest_interval_seconds) - elapsed))
+            _record_mqtt_ingest_log(
+                db,
+                farm_id=device.farm_id,
+                device_id=device.id,
+                broker_source=envelope.broker_source,
+                mqtt_topic=parsed_topic.raw_topic,
+                mqtt_client_id=envelope.client_id,
+                device_code_claimed=device.device_code,
+                status=MqttIngestStatus.REJECTED_INTERVAL,
+                readings_received=0,
+                readings_ingested=0,
+                error_code="min_interval_throttled",
+                error_detail=(
+                    f"Throttled under min_ingest_interval_seconds="
+                    f"{device.min_ingest_interval_seconds}s."
+                ),
+                payload_bytes=payload_bytes,
+                received_at=now,
+            )
+            db.commit()
+            return (
+                MqttWebhookResponse(
+                    status="throttled_interval",
+                    device_id=device.id,
+                    ingested_count=0,
+                    next_allowed_in_seconds=next_allowed,
+                ),
+                None,
+            )
+
+    # 5. Normalize payload profile and route strictly through TelemetryIngestionService
+    readings_received = 0
+    try:
+        normalized = normalize_mqtt_payload(
+            envelope.payload,
+            profile=device.mqtt_payload_profile,
+            default_observed_at=envelope.envelope_timestamp,
+            now_utc=now,
+        )
+        readings_received = len(normalized)
+        raw_points = [
+            RawTelemetryPoint(
+                metric_code=item.metric_code,
+                value=item.value,
+                unit=item.unit,
+                observed_at=item.observed_at,
+                scenario_name=None,
+                metadata_json=item.metadata_json,
+            )
+            for item in normalized
+        ]
+        items, ws_event = TelemetryIngestionService.ingest_batch(
+            db,
+            device=device,
+            readings=raw_points,
+            source_tag="mqtt_webhook",
+            expected_data_kind="observed",
+            now_utc=now,
+            commit=False,
+        )
+    except MqttWebhookError as exc:
+        db.rollback()
+        _record_mqtt_ingest_log(
+            db,
+            farm_id=device.farm_id,
+            device_id=device.id,
+            broker_source=envelope.broker_source,
+            mqtt_topic=parsed_topic.raw_topic,
+            mqtt_client_id=envelope.client_id,
+            device_code_claimed=device.device_code,
+            status=MqttIngestStatus.REJECTED_VALIDATION,
+            readings_received=readings_received,
+            readings_ingested=0,
+            error_code=exc.error_code,
+            error_detail=exc.message,
+            payload_bytes=payload_bytes,
+            received_at=now,
+        )
+        db.commit()
+        raise AppError(
+            status_code=422,
+            code="invalid_input",
+            message=exc.message,
+            details={"reason": exc.error_code, **exc.details},
+        ) from exc
+    except AppError as exc:
+        db.rollback()
+        err_reason = str(exc.details.get("reason") or exc.code)
+        _record_mqtt_ingest_log(
+            db,
+            farm_id=device.farm_id,
+            device_id=device.id,
+            broker_source=envelope.broker_source,
+            mqtt_topic=parsed_topic.raw_topic,
+            mqtt_client_id=envelope.client_id,
+            device_code_claimed=device.device_code,
+            status=MqttIngestStatus.REJECTED_VALIDATION,
+            readings_received=readings_received,
+            readings_ingested=0,
+            error_code=err_reason,
+            error_detail=exc.message,
+            payload_bytes=payload_bytes,
+            received_at=now,
+        )
+        db.commit()
+        raise
+
+    device.last_mqtt_ingest_at = now
+    _record_mqtt_ingest_log(
+        db,
+        farm_id=device.farm_id,
+        device_id=device.id,
+        broker_source=envelope.broker_source,
+        mqtt_topic=parsed_topic.raw_topic,
+        mqtt_client_id=envelope.client_id,
+        device_code_claimed=device.device_code,
+        status=MqttIngestStatus.ACCEPTED,
+        readings_received=readings_received,
+        readings_ingested=len(items),
+        error_code=None,
+        error_detail=None,
+        payload_bytes=payload_bytes,
+        received_at=now,
+    )
+    db.commit()
+    return (
+        MqttWebhookResponse(
+            status="accepted",
+            device_id=device.id,
+            ingested_count=len(items),
+            next_allowed_in_seconds=0,
+        ),
+        ws_event,
     )

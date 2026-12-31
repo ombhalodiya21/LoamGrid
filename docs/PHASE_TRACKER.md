@@ -203,7 +203,17 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] Deterministic `pytest` (Decimal totals, inventory sanity, ISOXML DDI `0006`/`0001`/`000B` & holes, PyShp CW/CCW readback, post-export immutability, BOLA), Alembic `0016` live round-trip (`218 passed, 4 skipped`), Vitest (`151 passed` across 22 files), 4-viewport Playwright layout smoke (`40 passed`), `preflight_release1.py --mode repo-audit` (`9/9`), and `./scripts/check.ps1` pass cleanly with `pyshp` strictly isolated to `apps/worker`.
 
-### Phase 18: GDPR / DPDP Data Portability & Account Erasure
+### Phase 18: Live Hardware MQTT Gateway (EMQX Cloud Serverless Webhook, Local Docker Mosquitto Bridge, Bounded Ingest Logs & Render Sleep Protection)
+- **Deliverables:**
+  - [x] `devices` MQTT columns (`mqtt_enabled`, `mqtt_topic_prefix`, `mqtt_payload_profile`, `min_ingest_interval_seconds`, `last_mqtt_ingest_at`) + bounded `mqtt_ingest_logs` table + Alembic migration `0017_mqtt_hardware_gateway` (`packages/loamgrid_core`, `apps/api`)
+  - [x] Pure-Python stdlib broker auth (`verify_broker_webhook_auth` HMAC-SHA256 replay window + constant-time static secret), canonical topic parser, and 3 payload normalizers (`loamgrid_v1`, `flat_kv_json`, `ttn_lorawan_uplink`) in `packages/loamgrid_core/src/loamgrid_core/telemetry/mqtt_webhook.py` — zero `paho-mqtt` in `loamgrid_core`, `apps/api`, or `apps/worker`
+  - [x] Signed `POST /api/v1/telemetry/mqtt-webhook` routing through `TelemetryIngestionService.ingest_batch(..., source_tag="mqtt_webhook", expected_data_kind="observed")` with Render sleep-safe cadence throttling (HTTP `200`), virtual-device firewall, live WebSocket broadcast, BOLA config/log APIs, `prune_old_mqtt_ingest_logs` (7d) in `maintenance.py` + `worker.cli`, `GET /api/v1/methodology` (`mqtt-webhook-v1.0`) sync, and OpenAPI/TS zero-drift contracts
+  - [x] Opt-in Docker Compose `--profile mqtt` (`mosquitto` + `infra/mqtt-bridge/` with `paho-mqtt` isolated solely inside `infra/mqtt-bridge/Dockerfile`) and standalone zero-dependency Cloudflare Worker cold-wake relay (`infra/cf-mqtt-relay/`)
+  - [x] Daylight `MqttSetupDialog` (physical devices only) in `DeviceListCard`, `MqttIngestLogsPanel` sub-tab inside `ParcelSensorsTab` (preserving 5-tab mobile `AppLeftRail`), and `/methodology` fallback sync (`apps/web`)
+- **Exit Gate (Verified):**
+  - [x] Deterministic `pytest` (HMAC/replay auth, 3 payload profiles, live WS broadcast, virtual reject, cadence throttle, 7-day pruner, BOLA, offline Alembic `0017` SQL round-trip; `235 passed, 4 skipped`), Vitest (`156 passed` across 23 files), 4-viewport Playwright layout smoke (`40 passed`), `preflight_release1.py --mode repo-audit` (`9/9`), `docker compose -f infra/docker-compose.yml --profile mqtt config --quiet`, and `./scripts/check.ps1` pass cleanly.
+
+### Phase 18B: GDPR / DPDP Data Portability & Account Erasure
 - **Deliverables:**
   - [ ] Self-service full account export (`account_erasure_json` / ZIP) and irreversible account deletion (`DELETE /api/v1/me`)
   - [ ] Retention expiry cleanup job for expired `exports`, `provider_cache`, and unconsumed `email_tokens`

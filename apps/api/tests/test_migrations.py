@@ -29,6 +29,7 @@ def test_migrations_0001_to_0015_offline_upgrade_and_downgrade_sql() -> None:
     revisions = list(script.walk_revisions("base", "head"))
     revision_ids = [rev.revision for rev in revisions]
     assert revision_ids == [
+        "0017_mqtt_hardware_gateway",
         "0016_vra_prescriptions",
         "0015_management_zones",
         "0014_calibrations_experiments",
@@ -95,6 +96,7 @@ def test_migrations_0001_to_0015_offline_upgrade_and_downgrade_sql() -> None:
         "management_zones",
         "vra_prescriptions",
         "vra_zone_rates",
+        "mqtt_ingest_logs",
     ):
         assert f"CREATE TABLE {expected_table}" in upgrade_sql
 
@@ -180,6 +182,11 @@ def test_migrations_0001_to_0015_offline_upgrade_and_downgrade_sql() -> None:
     assert "uq_vra_zone_rates_rx_rank" in upgrade_sql
     assert "ix_vra_prescriptions_parcel_created_archived" in upgrade_sql
     assert "ix_vra_prescriptions_farm_status_expires" in upgrade_sql
+    assert "CREATE TYPE mqtt_payload_profile" in upgrade_sql
+    assert "CREATE TYPE mqtt_ingest_status" in upgrade_sql
+    assert "ck_devices_min_ingest_interval_range" in upgrade_sql
+    assert "ix_mqtt_ingest_logs_farm_received_desc" in upgrade_sql
+    assert "ix_mqtt_ingest_logs_device_received_desc" in upgrade_sql
 
     downgrade_0005_buf = io.StringIO()
     with contextlib.redirect_stdout(downgrade_0005_buf):
@@ -375,8 +382,22 @@ def test_migrations_0001_to_0015_offline_upgrade_and_downgrade_sql() -> None:
     assert "DROP TYPE vra_rate_unit" in downgrade_0016_sql
     assert "DROP TYPE vra_operation_type" in downgrade_0016_sql
 
+    downgrade_0017_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_0017_buf):
+        command.downgrade(
+            _alembic_config(),
+            "0017_mqtt_hardware_gateway:0016_vra_prescriptions",
+            sql=True,
+        )
+    downgrade_0017_sql = downgrade_0017_buf.getvalue()
 
-def test_migration_0016_live_round_trip_when_integration_enabled() -> None:
+    assert "DROP TABLE mqtt_ingest_logs" in downgrade_0017_sql
+    assert "DROP COLUMN mqtt_enabled" in downgrade_0017_sql
+    assert "DROP TYPE mqtt_ingest_status" in downgrade_0017_sql
+    assert "DROP TYPE mqtt_payload_profile" in downgrade_0017_sql
+
+
+def test_migration_0017_live_round_trip_when_integration_enabled() -> None:
     if os.environ.get("LOAMGRID_RUN_INTEGRATION") != "1":
         pytest.skip("Set LOAMGRID_RUN_INTEGRATION=1 with live PostGIS to run live Alembic round-trip.")
 
@@ -391,19 +412,19 @@ def test_migration_0016_live_round_trip_when_integration_enabled() -> None:
     engine = create_db_engine(db_url)
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0016_vra_prescriptions"
+        assert rev == "0017_mqtt_hardware_gateway"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
 
-    command.downgrade(cfg, "0015_management_zones")
+    command.downgrade(cfg, "0016_vra_prescriptions")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0015_management_zones"
+        assert rev == "0016_vra_prescriptions"
 
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0016_vra_prescriptions"
+        assert rev == "0017_mqtt_hardware_gateway"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
     engine.dispose()

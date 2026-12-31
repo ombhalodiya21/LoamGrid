@@ -96,6 +96,13 @@ class Settings(BaseSettings):
     ATTACHMENT_PRESIGN_PUT_TTL_SECONDS: int = Field(default=300, ge=30, le=3600)
     ATTACHMENT_STAGING_TTL_HOURS: int = Field(default=24, ge=1, le=168)
 
+    MQTT_WEBHOOK_SECRET: SecretStr | None = None
+    MQTT_HMAC_SECRET: SecretStr | None = None
+    MQTT_REQUIRE_DEVICE_SECRET: bool = True
+    MQTT_WEBHOOK_MAX_BYTES: int = Field(default=65_536, ge=1024, le=1_048_576)
+    MQTT_WEBHOOK_REPLAY_WINDOW_SECONDS: int = Field(default=300, ge=30, le=3600)
+    MQTT_LOG_RETENTION_DAYS: int = Field(default=7, ge=1, le=90)
+
     CORS_ALLOW_ORIGINS: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     @field_validator("DATABASE_URL", "DATABASE_DIRECT_URL")
@@ -121,6 +128,16 @@ class Settings(BaseSettings):
             return None
         stripped = str(value).strip()
         return stripped or None
+
+    @field_validator("MQTT_WEBHOOK_SECRET", "MQTT_HMAC_SECRET", mode="before")
+    @classmethod
+    def _normalize_optional_mqtt_secret(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
 
     @field_validator("CORS_ALLOW_ORIGINS", mode="before")
     @classmethod

@@ -91,6 +91,13 @@ def _run_maintenance_safely(runner: JobRunner, *, include_digests: bool = True) 
         logger.warning("Simulated reading pruning skipped due to %s", type(exc).__name__)
 
     try:
+        mqtt_logs_deleted = runner.prune_mqtt_ingest_logs()
+        if mqtt_logs_deleted > 0:
+            logger.info("Pruned expired MQTT ingest logs (deleted=%s)", mqtt_logs_deleted)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("MQTT ingest log pruning skipped due to %s", type(exc).__name__)
+
+    try:
         exp_pruned = runner.prune_expired_exports()
         if exp_pruned.expired_count > 0:
             logger.info(
