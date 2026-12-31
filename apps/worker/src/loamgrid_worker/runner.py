@@ -11,12 +11,17 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import case, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from loamgrid_core.adapters.email import EmailAdapter
 from loamgrid_core.adapters.storage import StorageAdapter
+from loamgrid_core.benchmarks.aggregator import (
+    RecomputeBenchmarksResult,
+    recompute_cooperative_benchmarks,
+)
 from loamgrid_core.config import Settings
+from loamgrid_core.models.benchmarks import BenchmarkOptIn, CooperativeBenchmark
 from loamgrid_core.models.infra import Job, JobStatus
 from loamgrid_core.notifications.digest_service import enqueue_due_scheduled_digests
 from loamgrid_core.providers.errors import (
@@ -42,6 +47,7 @@ from loamgrid_core.providers.maintenance import (
 )
 from loamgrid_worker.handlers.advisories_eval import handle_advisories_evaluate_farm
 from loamgrid_worker.handlers.attachment_exif import handle_attachment_sanitize_exif
+from loamgrid_worker.handlers.benchmarks_rollup import handle_benchmarks_recompute_cohorts
 from loamgrid_worker.handlers.digest_sender import handle_notifications_send_digest
 from loamgrid_worker.handlers.registry import validate_job_payload
 from loamgrid_worker.handlers.research_export import handle_export_research_bundle
@@ -131,6 +137,7 @@ class JobRunner:
             "notifications.send_digest": handle_notifications_send_digest,
             "zones.generate_map": handle_zones_generate_map,
             "export.vra_prescription": handle_export_vra_prescription,
+            "benchmarks.recompute_cohorts": handle_benchmarks_recompute_cohorts,
         }
 
     def reclaim_stale_jobs(self, *, now: datetime | None = None) -> int:
@@ -501,6 +508,43 @@ class JobRunner:
             )
             session.commit()
             return count
+
+    def refresh_cooperative_benchmarks_if_stale(
+        self,
+        *,
+        max_age_hours: int = 24,
+        now: datetime | None = None,
+    ) -> RecomputeBenchmarksResult | None:
+        """Recompute cooperative benchmarks if opt-ins changed or cohorts are > max_age_hours old."""
+        resolved_now = now or datetime.now(UTC)
+        with self.session_factory() as session:
+            latest_opt_in = session.execute(
+                select(func.max(BenchmarkOptIn.updated_at))
+            ).scalar_one_or_none()
+            if latest_opt_in is None:
+                return None
+
+            latest_computed = session.execute(
+                select(func.max(CooperativeBenchmark.computed_at))
+            ).scalar_one_or_none()
+
+            if latest_opt_in.tzinfo is None:
+                latest_opt_in = latest_opt_in.replace(tzinfo=UTC)
+            if latest_computed is not None and latest_computed.tzinfo is None:
+                latest_computed = latest_computed.replace(tzinfo=UTC)
+
+            stale_cutoff = resolved_now - timedelta(hours=max_age_hours)
+            should_refresh = (
+                latest_computed is None
+                or latest_opt_in > latest_computed
+                or latest_computed <= stale_cutoff
+            )
+            if not should_refresh:
+                return None
+
+            result = recompute_cooperative_benchmarks(session)
+            session.commit()
+            return result
 
     def drain(
         self,

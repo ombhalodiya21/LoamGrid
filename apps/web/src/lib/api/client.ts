@@ -304,6 +304,17 @@ export type MqttWebhookResponse = components["schemas"]["MqttWebhookResponse"];
 export type MqttIngestLogItem = components["schemas"]["MqttIngestLogItem"];
 export type MqttIngestLogSummary24h = components["schemas"]["MqttIngestLogSummary24h"];
 export type FarmMqttLogsResponse = components["schemas"]["FarmMqttLogsResponse"];
+export type BenchmarkMetricCode = components["schemas"]["BenchmarkMetricCode"];
+export type BenchmarkOptInResponse = components["schemas"]["BenchmarkOptInResponse"];
+export type UpdateBenchmarkOptInRequest = components["schemas"]["UpdateBenchmarkOptInRequest"];
+export type BenchmarkOptInMutationResponse = components["schemas"]["BenchmarkOptInMutationResponse"];
+export type RevokeBenchmarkOptInResponse = components["schemas"]["RevokeBenchmarkOptInResponse"];
+export type BenchmarkCohortOptionItem = components["schemas"]["BenchmarkCohortOptionItem"];
+export type BenchmarkCohortsListResponse = components["schemas"]["BenchmarkCohortsListResponse"];
+export type BenchmarkMetricComparisonItem = components["schemas"]["BenchmarkMetricComparisonItem"];
+export type BenchmarkCompareData = components["schemas"]["BenchmarkCompareData"];
+export type BenchmarkCompareResponse = components["schemas"]["ProvenancedResponse_BenchmarkCompareData_"];
+export type RefreshBenchmarksResponse = components["schemas"]["RefreshBenchmarksResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

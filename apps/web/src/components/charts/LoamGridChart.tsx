@@ -4,7 +4,7 @@
 
 import * as React from "react";
 import * as echarts from "echarts/core";
-import { BarChart, LineChart } from "echarts/charts";
+import { BarChart, CustomChart, LineChart, ScatterChart } from "echarts/charts";
 import {
   GridComponent,
   LegendComponent,
@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 echarts.use([
   LineChart,
   BarChart,
+  ScatterChart,
+  CustomChart,
   GridComponent,
   TooltipComponent,
   LegendComponent,

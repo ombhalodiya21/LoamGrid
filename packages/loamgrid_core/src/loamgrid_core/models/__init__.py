@@ -26,6 +26,11 @@ from loamgrid_core.models.base import (
     TimestampMixin,
     UUIDPrimaryKeyMixin,
 )
+from loamgrid_core.models.benchmarks import (
+    BenchmarkMetricCode,
+    BenchmarkOptIn,
+    CooperativeBenchmark,
+)
 from loamgrid_core.models.exports import (
     ExportFormat,
     ExportStatus,
@@ -143,8 +148,11 @@ __all__ = [
     "Attachment",
     "AttachmentStatus",
     "Base",
+    "BenchmarkMetricCode",
+    "BenchmarkOptIn",
     "CalibrationSource",
     "CircuitState",
+    "CooperativeBenchmark",
     "CostCategory",
     "CostEntry",
     "CropPreset",

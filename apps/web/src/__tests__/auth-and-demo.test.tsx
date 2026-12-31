@@ -41,7 +41,12 @@ vi.mock("echarts/core", () => ({
     dispose: vi.fn(),
   })),
 }));
-vi.mock("echarts/charts", () => ({ BarChart: {}, LineChart: {} }));
+vi.mock("echarts/charts", () => ({
+  BarChart: {},
+  CustomChart: {},
+  LineChart: {},
+  ScatterChart: {},
+}));
 vi.mock("echarts/components", () => ({
   GridComponent: {},
   LegendComponent: {},

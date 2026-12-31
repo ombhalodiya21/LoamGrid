@@ -29,6 +29,7 @@ from loamgrid_core.models.advisories import (
     NotificationPreference,
 )
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
+from loamgrid_core.models.benchmarks import BenchmarkOptIn, CooperativeBenchmark
 from loamgrid_core.models.exports import ResearchExport
 from loamgrid_core.models.farms import (
     Farm,
@@ -144,6 +145,8 @@ for _model_cls in (
     ManagementZone,
     VraPrescription,
     VraZoneRate,
+    BenchmarkOptIn,
+    CooperativeBenchmark,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -443,6 +446,8 @@ def test_context() -> Generator[
         ManagementZone.__table__,
         VraPrescription.__table__,
         VraZoneRate.__table__,
+        BenchmarkOptIn.__table__,
+        CooperativeBenchmark.__table__,
     ):
         table.create(engine)
 

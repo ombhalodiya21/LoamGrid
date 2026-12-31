@@ -1,7 +1,12 @@
 // Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
 
 import type { ComposeOption } from "echarts/core";
-import type { BarSeriesOption, LineSeriesOption } from "echarts/charts";
+import type {
+  BarSeriesOption,
+  CustomSeriesOption,
+  LineSeriesOption,
+  ScatterSeriesOption,
+} from "echarts/charts";
 import type {
   GridComponentOption,
   LegendComponentOption,
@@ -11,6 +16,8 @@ import type {
 export type LoamGridChartOption = ComposeOption<
   | LineSeriesOption
   | BarSeriesOption
+  | ScatterSeriesOption
+  | CustomSeriesOption
   | GridComponentOption
   | TooltipComponentOption
   | LegendComponentOption

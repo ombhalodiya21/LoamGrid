@@ -4,6 +4,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { FlaskConical, HardDrive } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -16,6 +17,7 @@ import { useAuth } from "@/lib/auth/auth-context";
 import { useFarmExports } from "@/lib/exports/use-farm-exports";
 import { useFarms } from "@/lib/workspace/farm-context";
 import { useFarmPermissions } from "@/lib/workspace/permissions";
+import { CooperativeBenchmarksPanel } from "@/components/research/CooperativeBenchmarksPanel";
 import { ExportBuilderCard } from "@/components/research/ExportBuilderCard";
 import { ExportHistoryTable } from "@/components/research/ExportHistoryTable";
 import {
@@ -56,9 +58,18 @@ async function fetchFarmContextMeta(farmId: string): Promise<FarmContextMeta | n
 }
 
 export default function ResearchWorkspacePage() {
+  return (
+    <React.Suspense fallback={null}>
+      <ResearchWorkspaceInner />
+    </React.Suspense>
+  );
+}
+
+function ResearchWorkspaceInner() {
   const tr = useTranslations("research");
   const tf = useTranslations("farms");
   const te = useTranslations("exports");
+  const searchParams = useSearchParams();
 
   const { user } = useAuth();
   const {
@@ -71,7 +82,15 @@ export default function ResearchWorkspacePage() {
   } = useFarms();
   const permissions = useFarmPermissions();
 
-  const [activeTab, setActiveTab] = React.useState<"exports" | "comparisons">("exports");
+  const initialTab =
+    searchParams?.get("tab") === "benchmarks"
+      ? "benchmarks"
+      : searchParams?.get("tab") === "comparisons"
+        ? "comparisons"
+        : "exports";
+  const [activeTab, setActiveTab] = React.useState<"exports" | "comparisons" | "benchmarks">(
+    initialTab,
+  );
   const [metaState, setMetaState] = React.useState<FarmContextMeta | null>(null);
   const [expRefreshToken, setExpRefreshToken] = React.useState<number>(0);
   const [loadedExperiment, setLoadedExperiment] =
@@ -201,11 +220,14 @@ export default function ResearchWorkspacePage() {
         ) : (
           <Tabs
             value={activeTab}
-            onValueChange={(val) => setActiveTab(val as "exports" | "comparisons")}
+            onValueChange={(val) =>
+              setActiveTab(val as "exports" | "comparisons" | "benchmarks")
+            }
           >
             <TabsList className="max-w-full overflow-x-auto">
               <TabsTrigger value="exports">{tr("tabExports")}</TabsTrigger>
               <TabsTrigger value="comparisons">{tr("tabComparisons")}</TabsTrigger>
+              <TabsTrigger value="benchmarks">{tr("tabBenchmarks")}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="exports" className="space-y-6">
@@ -263,6 +285,14 @@ export default function ResearchWorkspacePage() {
                 onLoadExperiment={(exp) => {
                   setLoadedExperiment({ experiment: exp, nonce: Date.now() });
                 }}
+              />
+            </TabsContent>
+
+            <TabsContent value="benchmarks" className="space-y-6">
+              <CooperativeBenchmarksPanel
+                farmId={activeFarm.id}
+                canManageFarm={permissions.canManageFarm}
+                userRole={activeFarm.my_role}
               />
             </TabsContent>
           </Tabs>

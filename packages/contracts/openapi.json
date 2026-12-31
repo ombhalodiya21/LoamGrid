@@ -1382,6 +1382,649 @@
         "title": "AuthTokenResponse",
         "type": "object"
       },
+      "BenchmarkCohortOptionItem": {
+        "additionalProperties": false,
+        "description": "Selectable crop-season benchmark cohort option without exposing individual farms.",
+        "properties": {
+          "crop_label": {
+            "title": "Crop Label",
+            "type": "string"
+          },
+          "crop_slug": {
+            "title": "Crop Slug",
+            "type": "string"
+          },
+          "currency_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Currency Codes",
+            "type": "array"
+          },
+          "national_cohort_available": {
+            "title": "National Cohort Available",
+            "type": "boolean"
+          },
+          "national_cohort_size_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "National Cohort Size Band"
+          },
+          "region_code": {
+            "title": "Region Code",
+            "type": "string"
+          },
+          "regional_cohort_available": {
+            "title": "Regional Cohort Available",
+            "type": "boolean"
+          },
+          "regional_cohort_size_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regional Cohort Size Band"
+          },
+          "season_year": {
+            "title": "Season Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "crop_slug",
+          "crop_label",
+          "season_year",
+          "region_code",
+          "regional_cohort_available",
+          "national_cohort_available"
+        ],
+        "title": "BenchmarkCohortOptionItem",
+        "type": "object"
+      },
+      "BenchmarkCohortsListResponse": {
+        "additionalProperties": false,
+        "description": "Available crop-season benchmark options for an authorized farm.",
+        "properties": {
+          "country_code": {
+            "title": "Country Code",
+            "type": "string"
+          },
+          "default_region_code": {
+            "title": "Default Region Code",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "is_opted_in": {
+            "title": "Is Opted In",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkCohortOptionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "share_economics": {
+            "title": "Share Economics",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "farm_id",
+          "country_code",
+          "default_region_code",
+          "is_opted_in",
+          "share_economics"
+        ],
+        "title": "BenchmarkCohortsListResponse",
+        "type": "object"
+      },
+      "BenchmarkCompareData": {
+        "additionalProperties": false,
+        "description": "Cooperative quartile comparison payload gated by reciprocal opt-in.",
+        "properties": {
+          "available_currency_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Available Currency Codes",
+            "type": "array"
+          },
+          "country_code": {
+            "title": "Country Code",
+            "type": "string"
+          },
+          "crop_slug": {
+            "title": "Crop Slug",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "is_opted_in": {
+            "title": "Is Opted In",
+            "type": "boolean"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkMetricComparisonItem"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "resolved_region_code": {
+            "title": "Resolved Region Code",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "regional",
+              "national"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "season_year": {
+            "title": "Season Year",
+            "type": "integer"
+          },
+          "selected_currency_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Currency Code"
+          },
+          "share_economics": {
+            "title": "Share Economics",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "opt_in_required"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "farm_id",
+          "status",
+          "country_code",
+          "scope",
+          "resolved_region_code",
+          "crop_slug",
+          "season_year",
+          "is_opted_in",
+          "share_economics"
+        ],
+        "title": "BenchmarkCompareData",
+        "type": "object"
+      },
+      "BenchmarkMetricCode": {
+        "description": "Canonical physical and currency-isolated economic benchmark metrics.",
+        "enum": [
+          "yield_t_ha",
+          "water_use_efficiency_kg_m3",
+          "irrigation_mm_season",
+          "applied_n_kg_ha",
+          "applied_p2o5_kg_ha",
+          "applied_k2o_kg_ha",
+          "cost_per_ha",
+          "gross_revenue_per_ha",
+          "net_margin_per_ha"
+        ],
+        "title": "BenchmarkMetricCode",
+        "type": "string"
+      },
+      "BenchmarkMetricComparisonItem": {
+        "additionalProperties": false,
+        "description": "Privacy-preserving quartile comparison for a single agronomic or economic metric.",
+        "properties": {
+          "calibrated_farm_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibrated Farm Fraction"
+          },
+          "category": {
+            "enum": [
+              "yield",
+              "water_efficiency",
+              "nutrients",
+              "economics"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "cohort_size_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort Size Band"
+          },
+          "computed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "data_kind": {
+            "$ref": "#/components/schemas/DataKind"
+          },
+          "epistemic_badge": {
+            "$ref": "#/components/schemas/EpistemicBadge"
+          },
+          "farm_quartile_band": {
+            "anyOf": [
+              {
+                "enum": [
+                  "below_p25",
+                  "p25_to_p50",
+                  "p50_to_p75",
+                  "above_p75"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farm Quartile Band"
+          },
+          "farm_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farm Value"
+          },
+          "iqr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iqr"
+          },
+          "is_monetary": {
+            "title": "Is Monetary",
+            "type": "boolean"
+          },
+          "metric_code": {
+            "$ref": "#/components/schemas/BenchmarkMetricCode"
+          },
+          "metric_label": {
+            "title": "Metric Label",
+            "type": "string"
+          },
+          "national_fallback_available": {
+            "default": false,
+            "title": "National Fallback Available",
+            "type": "boolean"
+          },
+          "p25": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P25"
+          },
+          "p50": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50"
+          },
+          "p75": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P75"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cohort_too_small",
+                  "economics_opt_in_required"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "insufficient_inputs",
+              "economics_opt_in_required"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric_code",
+          "metric_label",
+          "category",
+          "is_monetary",
+          "status",
+          "epistemic_badge",
+          "data_kind",
+          "unit",
+          "currency_code"
+        ],
+        "title": "BenchmarkMetricComparisonItem",
+        "type": "object"
+      },
+      "BenchmarkOptInMutationResponse": {
+        "additionalProperties": false,
+        "description": "Response after updating cooperative benchmarking consent.",
+        "properties": {
+          "cohorts_pruned_under_k5": {
+            "default": 0,
+            "title": "Cohorts Pruned Under K5",
+            "type": "integer"
+          },
+          "cohorts_recomputed": {
+            "default": 0,
+            "title": "Cohorts Recomputed",
+            "type": "integer"
+          },
+          "consent_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Consent Terms",
+            "type": "array"
+          },
+          "consent_version": {
+            "title": "Consent Version",
+            "type": "string"
+          },
+          "country_code": {
+            "title": "Country Code",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "is_opted_in": {
+            "title": "Is Opted In",
+            "type": "boolean"
+          },
+          "opted_in_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opted In At"
+          },
+          "opted_in_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opted In By User Id"
+          },
+          "recomputed_synchronously": {
+            "default": false,
+            "title": "Recomputed Synchronously",
+            "type": "boolean"
+          },
+          "region_code": {
+            "title": "Region Code",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By User Id"
+          },
+          "share_economics": {
+            "title": "Share Economics",
+            "type": "boolean"
+          },
+          "share_nutrients": {
+            "title": "Share Nutrients",
+            "type": "boolean"
+          },
+          "share_water_efficiency": {
+            "title": "Share Water Efficiency",
+            "type": "boolean"
+          },
+          "share_yield": {
+            "title": "Share Yield",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "farm_id",
+          "country_code",
+          "is_opted_in",
+          "region_code",
+          "share_yield",
+          "share_water_efficiency",
+          "share_nutrients",
+          "share_economics",
+          "consent_version"
+        ],
+        "title": "BenchmarkOptInMutationResponse",
+        "type": "object"
+      },
+      "BenchmarkOptInResponse": {
+        "additionalProperties": false,
+        "description": "Current farm cooperative benchmarking consent status and privacy guarantees.",
+        "properties": {
+          "consent_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Consent Terms",
+            "type": "array"
+          },
+          "consent_version": {
+            "title": "Consent Version",
+            "type": "string"
+          },
+          "country_code": {
+            "title": "Country Code",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "is_opted_in": {
+            "title": "Is Opted In",
+            "type": "boolean"
+          },
+          "opted_in_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opted In At"
+          },
+          "opted_in_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opted In By User Id"
+          },
+          "region_code": {
+            "title": "Region Code",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By User Id"
+          },
+          "share_economics": {
+            "title": "Share Economics",
+            "type": "boolean"
+          },
+          "share_nutrients": {
+            "title": "Share Nutrients",
+            "type": "boolean"
+          },
+          "share_water_efficiency": {
+            "title": "Share Water Efficiency",
+            "type": "boolean"
+          },
+          "share_yield": {
+            "title": "Share Yield",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "farm_id",
+          "country_code",
+          "is_opted_in",
+          "region_code",
+          "share_yield",
+          "share_water_efficiency",
+          "share_nutrients",
+          "share_economics",
+          "consent_version"
+        ],
+        "title": "BenchmarkOptInResponse",
+        "type": "object"
+      },
       "CalibrationSource": {
         "description": "Evidence origin for a local parcel FAO-56 calibration override.",
         "enum": [
@@ -11446,6 +12089,23 @@
         "title": "ProvenancedResponse[AppliedNutrientsData]",
         "type": "object"
       },
+      "ProvenancedResponse_BenchmarkCompareData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BenchmarkCompareData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[BenchmarkCompareData]",
+        "type": "object"
+      },
       "ProvenancedResponse_DemoAdvisoryData_": {
         "additionalProperties": false,
         "properties": {
@@ -12336,6 +12996,36 @@
         "title": "ReadingInputItem",
         "type": "object"
       },
+      "RefreshBenchmarksResponse": {
+        "additionalProperties": false,
+        "description": "Response after enqueuing a deduplicated cohort recomputation worker job.",
+        "properties": {
+          "deduplicated": {
+            "title": "Deduplicated",
+            "type": "boolean"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "job_type": {
+            "title": "Job Type",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          }
+        },
+        "required": [
+          "job_id",
+          "job_type",
+          "status",
+          "deduplicated"
+        ],
+        "title": "RefreshBenchmarksResponse",
+        "type": "object"
+      },
       "RegisterRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12949,6 +13639,54 @@
           "new_password"
         ],
         "title": "ResetPasswordRequest",
+        "type": "object"
+      },
+      "RevokeBenchmarkOptInResponse": {
+        "additionalProperties": false,
+        "description": "Immediate revocation confirmation after stripping farm data from cohorts.",
+        "properties": {
+          "cohorts_pruned_under_k5": {
+            "title": "Cohorts Pruned Under K5",
+            "type": "integer"
+          },
+          "cohorts_recomputed": {
+            "title": "Cohorts Recomputed",
+            "type": "integer"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "is_opted_in": {
+            "title": "Is Opted In",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "title": "Revoked At",
+            "type": "string"
+          },
+          "revoked_by_user_id": {
+            "format": "uuid",
+            "title": "Revoked By User Id",
+            "type": "string"
+          },
+          "share_economics": {
+            "title": "Share Economics",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "farm_id",
+          "is_opted_in",
+          "share_economics",
+          "revoked_at",
+          "revoked_by_user_id",
+          "cohorts_recomputed",
+          "cohorts_pruned_under_k5"
+        ],
+        "title": "RevokeBenchmarkOptInResponse",
         "type": "object"
       },
       "RevokeInvitationResponse": {
@@ -15123,6 +15861,48 @@
           "action"
         ],
         "title": "UpdateAdvisoryRequest",
+        "type": "object"
+      },
+      "UpdateBenchmarkOptInRequest": {
+        "additionalProperties": false,
+        "description": "Request payload to configure or update farm cooperative benchmarking consent.",
+        "properties": {
+          "is_opted_in": {
+            "title": "Is Opted In",
+            "type": "boolean"
+          },
+          "region_code": {
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Region Code",
+            "type": "string"
+          },
+          "share_economics": {
+            "default": false,
+            "title": "Share Economics",
+            "type": "boolean"
+          },
+          "share_nutrients": {
+            "default": true,
+            "title": "Share Nutrients",
+            "type": "boolean"
+          },
+          "share_water_efficiency": {
+            "default": true,
+            "title": "Share Water Efficiency",
+            "type": "boolean"
+          },
+          "share_yield": {
+            "default": true,
+            "title": "Share Yield",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_opted_in",
+          "region_code"
+        ],
+        "title": "UpdateBenchmarkOptInRequest",
         "type": "object"
       },
       "UpdateCostEntryRequest": {
@@ -22031,6 +22811,546 @@
         "summary": "List application logs across a farm",
         "tags": [
           "operations"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/benchmark-opt-in": {
+      "get": {
+        "operationId": "get_benchmark_opt_in_api_v1_farms__farm_id__benchmark_opt_in_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkOptInResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Inspect farm cooperative benchmarking opt-in consent and privacy terms",
+        "tags": [
+          "benchmarks"
+        ]
+      },
+      "put": {
+        "operationId": "update_benchmark_opt_in_api_v1_farms__farm_id__benchmark_opt_in_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBenchmarkOptInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkOptInMutationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update cooperative benchmarking opt-in consent and recompute cohorts immediately",
+        "tags": [
+          "benchmarks"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/benchmark-opt-in/revoke": {
+      "post": {
+        "operationId": "revoke_benchmark_opt_in_api_v1_farms__farm_id__benchmark_opt_in_revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeBenchmarkOptInResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Immediately revoke cooperative benchmarking opt-in and purge sub-5-farm cohorts",
+        "tags": [
+          "benchmarks"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/benchmarks/cohorts": {
+      "get": {
+        "operationId": "list_benchmark_cohorts_api_v1_farms__farm_id__benchmarks_cohorts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkCohortsListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List available crop-season cooperative benchmark options for a farm",
+        "tags": [
+          "benchmarks"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/benchmarks/compare": {
+      "get": {
+        "operationId": "compare_farm_benchmarks_api_v1_farms__farm_id__benchmarks_compare_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "crop_slug",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "minLength": 1,
+              "title": "Crop Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "season_year",
+            "required": true,
+            "schema": {
+              "maximum": 2100,
+              "minimum": 1990,
+              "title": "Season Year",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "regional",
+              "enum": [
+                "regional",
+                "national"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 3,
+                  "minLength": 3,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_BenchmarkCompareData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Compare farm metrics against anonymous k >= 5 cohort quartiles",
+        "tags": [
+          "benchmarks"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/benchmarks/refresh": {
+      "post": {
+        "operationId": "refresh_farm_benchmarks_api_v1_farms__farm_id__benchmarks_refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshBenchmarksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Enqueue a rate-limited background cohort recomputation job",
+        "tags": [
+          "benchmarks"
         ]
       }
     },

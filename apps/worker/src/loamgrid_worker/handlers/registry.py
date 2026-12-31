@@ -97,6 +97,16 @@ class ExportVraPrescriptionPayload(BaseModel):
     prescription_id: uuid.UUID
 
 
+class RecomputeBenchmarksPayload(BaseModel):
+    """Strict payload schema for benchmarks.recompute_cohorts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    crop_slug: str | None = Field(default=None, min_length=1, max_length=80)
+    season_year: int | None = Field(default=None, ge=1990, le=2100)
+
+
 JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "system.noop_health": NoopHealthPayload,
     "enrichment.weather_sync": WeatherSyncPayload,
@@ -108,6 +118,7 @@ JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "notifications.send_digest": SendFarmDigestPayload,
     "zones.generate_map": GenerateZoneMapPayload,
     "export.vra_prescription": ExportVraPrescriptionPayload,
+    "benchmarks.recompute_cohorts": RecomputeBenchmarksPayload,
 }
 
 
