@@ -572,6 +572,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/farms/{farm_id}/benchmark-opt-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect farm cooperative benchmarking opt-in consent and privacy terms */
+        get: operations["get_benchmark_opt_in_api_v1_farms__farm_id__benchmark_opt_in_get"];
+        /** Update cooperative benchmarking opt-in consent and recompute cohorts immediately */
+        put: operations["update_benchmark_opt_in_api_v1_farms__farm_id__benchmark_opt_in_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/benchmark-opt-in/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Immediately revoke cooperative benchmarking opt-in and purge sub-5-farm cohorts */
+        post: operations["revoke_benchmark_opt_in_api_v1_farms__farm_id__benchmark_opt_in_revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/benchmarks/cohorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List available crop-season cooperative benchmark options for a farm */
+        get: operations["list_benchmark_cohorts_api_v1_farms__farm_id__benchmarks_cohorts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/benchmarks/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare farm metrics against anonymous k >= 5 cohort quartiles */
+        get: operations["compare_farm_benchmarks_api_v1_farms__farm_id__benchmarks_compare_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/benchmarks/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueue a rate-limited background cohort recomputation job */
+        post: operations["refresh_farm_benchmarks_api_v1_farms__farm_id__benchmarks_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms/{farm_id}/catalog": {
         parameters: {
             query?: never;
@@ -2572,6 +2658,237 @@ export interface components {
              */
             token_type: "bearer";
             user: components["schemas"]["UserSummary"];
+        };
+        /**
+         * BenchmarkCohortOptionItem
+         * @description Selectable crop-season benchmark cohort option without exposing individual farms.
+         */
+        BenchmarkCohortOptionItem: {
+            /** Crop Label */
+            crop_label: string;
+            /** Crop Slug */
+            crop_slug: string;
+            /** Currency Codes */
+            currency_codes?: string[];
+            /** National Cohort Available */
+            national_cohort_available: boolean;
+            /** National Cohort Size Band */
+            national_cohort_size_band?: string | null;
+            /** Region Code */
+            region_code: string;
+            /** Regional Cohort Available */
+            regional_cohort_available: boolean;
+            /** Regional Cohort Size Band */
+            regional_cohort_size_band?: string | null;
+            /** Season Year */
+            season_year: number;
+        };
+        /**
+         * BenchmarkCohortsListResponse
+         * @description Available crop-season benchmark options for an authorized farm.
+         */
+        BenchmarkCohortsListResponse: {
+            /** Country Code */
+            country_code: string;
+            /** Default Region Code */
+            default_region_code: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Is Opted In */
+            is_opted_in: boolean;
+            /** Items */
+            items?: components["schemas"]["BenchmarkCohortOptionItem"][];
+            /** Share Economics */
+            share_economics: boolean;
+        };
+        /**
+         * BenchmarkCompareData
+         * @description Cooperative quartile comparison payload gated by reciprocal opt-in.
+         */
+        BenchmarkCompareData: {
+            /** Available Currency Codes */
+            available_currency_codes?: string[];
+            /** Country Code */
+            country_code: string;
+            /** Crop Slug */
+            crop_slug: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Is Opted In */
+            is_opted_in: boolean;
+            /** Metrics */
+            metrics?: components["schemas"]["BenchmarkMetricComparisonItem"][];
+            /** Resolved Region Code */
+            resolved_region_code: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "regional" | "national";
+            /** Season Year */
+            season_year: number;
+            /** Selected Currency Code */
+            selected_currency_code?: string | null;
+            /** Share Economics */
+            share_economics: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "opt_in_required";
+        };
+        /**
+         * BenchmarkMetricCode
+         * @description Canonical physical and currency-isolated economic benchmark metrics.
+         * @enum {string}
+         */
+        BenchmarkMetricCode: "yield_t_ha" | "water_use_efficiency_kg_m3" | "irrigation_mm_season" | "applied_n_kg_ha" | "applied_p2o5_kg_ha" | "applied_k2o_kg_ha" | "cost_per_ha" | "gross_revenue_per_ha" | "net_margin_per_ha";
+        /**
+         * BenchmarkMetricComparisonItem
+         * @description Privacy-preserving quartile comparison for a single agronomic or economic metric.
+         */
+        BenchmarkMetricComparisonItem: {
+            /** Calibrated Farm Fraction */
+            calibrated_farm_fraction?: number | null;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "yield" | "water_efficiency" | "nutrients" | "economics";
+            /** Cohort Size Band */
+            cohort_size_band?: string | null;
+            /** Computed At */
+            computed_at?: string | null;
+            /** Currency Code */
+            currency_code: string;
+            data_kind: components["schemas"]["DataKind"];
+            epistemic_badge: components["schemas"]["EpistemicBadge"];
+            /** Farm Quartile Band */
+            farm_quartile_band?: ("below_p25" | "p25_to_p50" | "p50_to_p75" | "above_p75") | null;
+            /** Farm Value */
+            farm_value?: string | null;
+            /** Iqr */
+            iqr?: string | null;
+            /** Is Monetary */
+            is_monetary: boolean;
+            metric_code: components["schemas"]["BenchmarkMetricCode"];
+            /** Metric Label */
+            metric_label: string;
+            /**
+             * National Fallback Available
+             * @default false
+             */
+            national_fallback_available: boolean;
+            /** P25 */
+            p25?: string | null;
+            /** P50 */
+            p50?: string | null;
+            /** P75 */
+            p75?: string | null;
+            /** Reason */
+            reason?: ("cohort_too_small" | "economics_opt_in_required") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "insufficient_inputs" | "economics_opt_in_required";
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * BenchmarkOptInMutationResponse
+         * @description Response after updating cooperative benchmarking consent.
+         */
+        BenchmarkOptInMutationResponse: {
+            /**
+             * Cohorts Pruned Under K5
+             * @default 0
+             */
+            cohorts_pruned_under_k5: number;
+            /**
+             * Cohorts Recomputed
+             * @default 0
+             */
+            cohorts_recomputed: number;
+            /** Consent Terms */
+            consent_terms?: string[];
+            /** Consent Version */
+            consent_version: string;
+            /** Country Code */
+            country_code: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Is Opted In */
+            is_opted_in: boolean;
+            /** Opted In At */
+            opted_in_at?: string | null;
+            /** Opted In By User Id */
+            opted_in_by_user_id?: string | null;
+            /**
+             * Recomputed Synchronously
+             * @default false
+             */
+            recomputed_synchronously: boolean;
+            /** Region Code */
+            region_code: string;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /** Revoked By User Id */
+            revoked_by_user_id?: string | null;
+            /** Share Economics */
+            share_economics: boolean;
+            /** Share Nutrients */
+            share_nutrients: boolean;
+            /** Share Water Efficiency */
+            share_water_efficiency: boolean;
+            /** Share Yield */
+            share_yield: boolean;
+        };
+        /**
+         * BenchmarkOptInResponse
+         * @description Current farm cooperative benchmarking consent status and privacy guarantees.
+         */
+        BenchmarkOptInResponse: {
+            /** Consent Terms */
+            consent_terms?: string[];
+            /** Consent Version */
+            consent_version: string;
+            /** Country Code */
+            country_code: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Is Opted In */
+            is_opted_in: boolean;
+            /** Opted In At */
+            opted_in_at?: string | null;
+            /** Opted In By User Id */
+            opted_in_by_user_id?: string | null;
+            /** Region Code */
+            region_code: string;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /** Revoked By User Id */
+            revoked_by_user_id?: string | null;
+            /** Share Economics */
+            share_economics: boolean;
+            /** Share Nutrients */
+            share_nutrients: boolean;
+            /** Share Water Efficiency */
+            share_water_efficiency: boolean;
+            /** Share Yield */
+            share_yield: boolean;
         };
         /**
          * CalibrationSource
@@ -6156,6 +6473,11 @@ export interface components {
             data: components["schemas"]["AppliedNutrientsData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
+        /** ProvenancedResponse[BenchmarkCompareData] */
+        ProvenancedResponse_BenchmarkCompareData_: {
+            data: components["schemas"]["BenchmarkCompareData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
         /** ProvenancedResponse[DemoAdvisoryData] */
         ProvenancedResponse_DemoAdvisoryData_: {
             data: components["schemas"]["DemoAdvisoryData"];
@@ -6427,6 +6749,22 @@ export interface components {
             /** Value */
             value: number;
         };
+        /**
+         * RefreshBenchmarksResponse
+         * @description Response after enqueuing a deduplicated cohort recomputation worker job.
+         */
+        RefreshBenchmarksResponse: {
+            /** Deduplicated */
+            deduplicated: boolean;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Job Type */
+            job_type: string;
+            status: components["schemas"]["JobStatus"];
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /** Display Name */
@@ -6675,6 +7013,35 @@ export interface components {
             new_password: string;
             /** Token */
             token: string;
+        };
+        /**
+         * RevokeBenchmarkOptInResponse
+         * @description Immediate revocation confirmation after stripping farm data from cohorts.
+         */
+        RevokeBenchmarkOptInResponse: {
+            /** Cohorts Pruned Under K5 */
+            cohorts_pruned_under_k5: number;
+            /** Cohorts Recomputed */
+            cohorts_recomputed: number;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Is Opted In */
+            is_opted_in: boolean;
+            /**
+             * Revoked At
+             * Format: date-time
+             */
+            revoked_at: string;
+            /**
+             * Revoked By User Id
+             * Format: uuid
+             */
+            revoked_by_user_id: string;
+            /** Share Economics */
+            share_economics: boolean;
         };
         /**
          * RevokeInvitationResponse
@@ -7536,6 +7903,36 @@ export interface components {
             dismissed_reason?: string | null;
             /** Snooze Days */
             snooze_days?: number | null;
+        };
+        /**
+         * UpdateBenchmarkOptInRequest
+         * @description Request payload to configure or update farm cooperative benchmarking consent.
+         */
+        UpdateBenchmarkOptInRequest: {
+            /** Is Opted In */
+            is_opted_in: boolean;
+            /** Region Code */
+            region_code: string;
+            /**
+             * Share Economics
+             * @default false
+             */
+            share_economics: boolean;
+            /**
+             * Share Nutrients
+             * @default true
+             */
+            share_nutrients: boolean;
+            /**
+             * Share Water Efficiency
+             * @default true
+             */
+            share_water_efficiency: boolean;
+            /**
+             * Share Yield
+             * @default true
+             */
+            share_yield: boolean;
         };
         /** UpdateCostEntryRequest */
         UpdateCostEntryRequest: {
@@ -10873,6 +11270,372 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_benchmark_opt_in_api_v1_farms__farm_id__benchmark_opt_in_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkOptInResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_benchmark_opt_in_api_v1_farms__farm_id__benchmark_opt_in_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBenchmarkOptInRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkOptInMutationResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    revoke_benchmark_opt_in_api_v1_farms__farm_id__benchmark_opt_in_revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeBenchmarkOptInResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_benchmark_cohorts_api_v1_farms__farm_id__benchmarks_cohorts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkCohortsListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_farm_benchmarks_api_v1_farms__farm_id__benchmarks_compare_get: {
+        parameters: {
+            query: {
+                crop_slug: string;
+                season_year: number;
+                scope?: "regional" | "national";
+                currency_code?: string | null;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_BenchmarkCompareData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    refresh_farm_benchmarks_api_v1_farms__farm_id__benchmarks_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshBenchmarksResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };

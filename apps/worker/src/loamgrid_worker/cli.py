@@ -158,6 +158,19 @@ def _run_maintenance_safely(runner: JobRunner, *, include_digests: bool = True) 
     except Exception as exc:  # noqa: BLE001
         logger.warning("Abandoned attachment staging sweep skipped due to %s", type(exc).__name__)
 
+    try:
+        bench_res = runner.refresh_cooperative_benchmarks_if_stale()
+        if bench_res is not None:
+            logger.info(
+                "Refreshed cooperative benchmarks "
+                "(published=%s, suppressed_under_k5=%s, pruned=%s)",
+                bench_res.cohorts_published,
+                bench_res.cohorts_suppressed_under_k5,
+                bench_res.cohorts_pruned,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Cooperative benchmark refresh skipped due to %s", type(exc).__name__)
+
     if include_digests:
         _enqueue_due_digests_safely(runner)
 

@@ -396,6 +396,27 @@ export const FALLBACK_METHODOLOGY_DATA: MethodologyResponse = {
         "Point telemetry reflects local probe calibration; gateway diagnostics never replace physical probe checks.",
       ],
     },
+    {
+      id: "cooperative_benchmarks",
+      name: "Privacy-Preserving Cooperative Benchmarking (k >= 5 Quartiles)",
+      category: "research_exports",
+      formula:
+        "PERCENTILE_CONT(0.25, 0.50, 0.75) over distinct opted-in farms (k >= 5; IQR = P75 - P25; zero min/max)",
+      method_version: "cooperative-benchmark-v1.0",
+      data_kind: "observed",
+      native_resolution_m: null,
+      resampling_note:
+        "Aggregates parcel metrics to one area-weighted observation per farm, crop, and season; exposes bucketed cohort_size_band only.",
+      assumptions: [
+        "Requires >= 5 distinct opted-in farms per cohort; multi-parcel farms count once.",
+        "Monetary metrics (cost/ha, revenue/ha, net margin/ha) are isolated strictly by ISO-4217 currency_code.",
+        "Never stores or exposes min, max, individual farm IDs, SYNTHETIC telemetry, or archived records.",
+        "Instant opt-in revocation recomputes affected cohorts synchronously and deletes any falling below 5 farms.",
+      ],
+      limitations: [
+        "Peer quartiles contextualize agronomic and financial outcomes across opted-in farms and do not adjust for local microclimate, soil class, or market timing.",
+      ],
+    },
   ],
   attributions: [
     {

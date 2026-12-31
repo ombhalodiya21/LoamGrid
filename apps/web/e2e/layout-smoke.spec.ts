@@ -1926,6 +1926,123 @@ for (const vp of VIEWPORTS) {
       await assertZeroHorizontalOverflow(page, `/app/research comparisons @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/research comparisons @ ${vp.name}`);
 
+      await page.route(`**/api/v1/farms/${smokeFarmId}/benchmark-opt-in`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            farm_id: smokeFarmId,
+            country_code: "IN",
+            is_opted_in: true,
+            region_code: "IN-GJ",
+            share_yield: true,
+            share_water_efficiency: true,
+            share_nutrients: true,
+            share_economics: true,
+            consent_version: "benchmark-consent-v1.0",
+            opted_in_by_user_id: null,
+            opted_in_at: "2026-12-31T08:00:00Z",
+            revoked_by_user_id: null,
+            revoked_at: null,
+            consent_terms: [],
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/benchmarks/cohorts`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            farm_id: smokeFarmId,
+            country_code: "IN",
+            default_region_code: "IN-GJ",
+            is_opted_in: true,
+            share_economics: true,
+            items: [
+              {
+                crop_slug: "winter_wheat",
+                crop_label: "Winter Wheat",
+                season_year: 2026,
+                region_code: "IN-GJ",
+                regional_cohort_available: true,
+                regional_cohort_size_band: "5-9 farms",
+                national_cohort_available: true,
+                national_cohort_size_band: "10-24 farms",
+                currency_codes: ["INR"],
+              },
+            ],
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/benchmarks/compare*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              farm_id: smokeFarmId,
+              status: "ready",
+              country_code: "IN",
+              scope: "regional",
+              resolved_region_code: "IN-GJ",
+              crop_slug: "winter_wheat",
+              season_year: 2026,
+              selected_currency_code: "INR",
+              available_currency_codes: ["INR"],
+              is_opted_in: true,
+              share_economics: true,
+              metrics: [
+                {
+                  metric_code: "yield_t_ha",
+                  metric_label: "Harvest Yield",
+                  category: "yield",
+                  is_monetary: false,
+                  status: "ready",
+                  reason: null,
+                  epistemic_badge: "MEASURED",
+                  data_kind: "observed",
+                  unit: "t/ha",
+                  currency_code: "N/A",
+                  farm_value: "5.2000",
+                  p25: "4.0000",
+                  p50: "5.0000",
+                  p75: "6.0000",
+                  iqr: "2.0000",
+                  cohort_size_band: "5-9 farms",
+                  farm_quartile_band: "p50_to_p75",
+                  calibrated_farm_fraction: 0.4,
+                  national_fallback_available: false,
+                  computed_at: "2026-12-31T08:00:00Z",
+                },
+              ],
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              data_kind: "observed",
+              epistemic_badge: "ESTIMATED",
+              method_version: "cooperative-benchmark-v1.0",
+            },
+          }),
+        });
+      });
+
+      await page.getByRole("tab", { name: "Cooperative Benchmarks" }).click();
+      await expect(
+        page.getByText("Cooperative Benchmarking Consent & Anonymity").filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(
+        page.getByText("Metric Quartile Breakdown").filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      if (vp.width < 1024) {
+        const mobileNavCount = await page
+          .locator('nav[aria-label="Workspace sections"] a')
+          .filter({ visible: true })
+          .count();
+        expect(mobileNavCount).toBe(5);
+      }
+      await assertZeroHorizontalOverflow(page, `/app/research benchmarks @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/research benchmarks @ ${vp.name}`);
+
       await page.goto(`/app/parcels/${smokeParcelId}/scouting`, { waitUntil: "load" });
       await expect(
         page.getByRole("heading", { name: /Smoke North Block · Field Scouting/i }).filter({ visible: true }).first(),

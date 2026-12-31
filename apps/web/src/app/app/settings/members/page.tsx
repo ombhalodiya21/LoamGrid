@@ -3,12 +3,14 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { MailPlus, Plus, ShieldAlert, Trash2, UserCheck, UserMinus } from "lucide-react";
+import { MailPlus, Plus, ShieldAlert, ShieldCheck, Trash2, UserCheck, UserMinus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   apiClient,
   extractErrorMessage,
+  type BenchmarkOptInResponse,
   type ErrorEnvelope,
   type FarmInvitationSummary,
   type FarmMemberSummary,
@@ -50,6 +52,7 @@ interface MembersSnapshot {
   members: FarmMemberSummary[];
   invitations: FarmInvitationSummary[];
   quotas: FarmQuotaStatusResponse | null;
+  benchmarkOptIn: BenchmarkOptInResponse | null;
   error: string | null;
   requestId: string | null;
 }
@@ -59,7 +62,7 @@ async function fetchMembersSnapshot(
   fallbackError: string,
 ): Promise<MembersSnapshot> {
   try {
-    const [farmRes, membersRes, quotaRes] = await Promise.all([
+    const [farmRes, membersRes, quotaRes, optInRes] = await Promise.all([
       apiClient.GET("/api/v1/farms/{farm_id}", {
         params: { path: { farm_id: targetFarmId } },
       }),
@@ -69,6 +72,11 @@ async function fetchMembersSnapshot(
       apiClient.GET("/api/v1/farms/{farm_id}/quotas", {
         params: { path: { farm_id: targetFarmId } },
       }),
+      apiClient
+        .GET("/api/v1/farms/{farm_id}/benchmark-opt-in", {
+          params: { path: { farm_id: targetFarmId } },
+        })
+        .catch(() => ({ data: undefined })),
     ]);
 
     if (!farmRes.data || !membersRes.data || !quotaRes.data) {
@@ -80,6 +88,7 @@ async function fetchMembersSnapshot(
         members: [],
         invitations: [],
         quotas: null,
+        benchmarkOptIn: null,
         error: extractErrorMessage(errPayload, fallbackError),
         requestId: errObj?.error?.request_id ?? null,
       };
@@ -99,6 +108,7 @@ async function fetchMembersSnapshot(
       members: membersRes.data.items,
       invitations,
       quotas: quotaRes.data,
+      benchmarkOptIn: optInRes.data ?? null,
       error: null,
       requestId: null,
     };
@@ -109,6 +119,7 @@ async function fetchMembersSnapshot(
       members: [],
       invitations: [],
       quotas: null,
+      benchmarkOptIn: null,
       error: extractErrorMessage(err, fallbackError),
       requestId: null,
     };
@@ -118,6 +129,7 @@ async function fetchMembersSnapshot(
 function MembersSettingsInner() {
   const tm = useTranslations("members");
   const tf = useTranslations("farms");
+  const tb = useTranslations("benchmarks");
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
@@ -147,6 +159,7 @@ function MembersSettingsInner() {
   const [members, setMembers] = React.useState<FarmMemberSummary[]>([]);
   const [invitations, setInvitations] = React.useState<FarmInvitationSummary[]>([]);
   const [quotas, setQuotas] = React.useState<FarmQuotaStatusResponse | null>(null);
+  const [benchmarkOptIn, setBenchmarkOptIn] = React.useState<BenchmarkOptInResponse | null>(null);
 
   const [inviteEmail, setInviteEmail] = React.useState("");
   const [inviteRole, setInviteRole] = React.useState<FarmRole>("agronomist");
@@ -174,6 +187,7 @@ function MembersSettingsInner() {
     setMembers(snapshot.members);
     setInvitations(snapshot.invitations);
     setQuotas(snapshot.quotas);
+    setBenchmarkOptIn(snapshot.benchmarkOptIn);
     if (snapshot.farm) {
       setEditName(snapshot.farm.name);
       setEditCountry(snapshot.farm.country_code);
@@ -729,8 +743,45 @@ function MembersSettingsInner() {
               ) : null}
 
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                <div className="lg:col-span-5">
+                <div className="space-y-5 lg:col-span-5">
                   <QuotaUsageCard quotas={quotas} />
+
+                  <Card>
+                    <CardHeader>
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck
+                          className="h-4 w-4 text-(--lg-pine)"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        <CardTitle>{tb("membersCardTitle")}</CardTitle>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={benchmarkOptIn?.is_opted_in ? "pine" : "neutral"}>
+                          {benchmarkOptIn?.is_opted_in
+                            ? tb("membersCardOptedIn", { region: benchmarkOptIn.region_code })
+                            : tb("membersCardOptedOut")}
+                        </Badge>
+                        {benchmarkOptIn?.is_opted_in ? (
+                          <Badge variant="neutral">
+                            {benchmarkOptIn.share_economics
+                              ? tb("membersCardEconShared")
+                              : tb("membersCardEconWithheld")}
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <div>
+                        <Link
+                          href="/app/research?tab=benchmarks"
+                          className="inline-flex h-8 items-center rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3 text-xs font-medium text-(--lg-ink-primary) transition-colors duration-150 hover:bg-(--lg-surface-muted)"
+                        >
+                          {tb("membersCardLink")}
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
                 </div>
 
                 <Card className="lg:col-span-7">

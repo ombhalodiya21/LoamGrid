@@ -220,6 +220,16 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate:**
   - [ ] Account deletion removes/anonymizes PII and storage objects while keeping relational audit integrity intact.
 
+### Phase 19 (Benchmarks): Privacy-Preserving Cooperative Benchmarking (`benchmark_opt_ins`, `cooperative_benchmarks`, Strict `k >= 5` Anonymity & Instant Revocation)
+- **Deliverables:**
+  - [x] `benchmark_opt_ins` and `cooperative_benchmarks` models (`CheckConstraint("cohort_farm_count >= 5", name="ck_coop_benchmarks_min_k5")`) + Alembic migration `0018_cooperative_benchmarks` (`packages/loamgrid_core`, `apps/api`)
+  - [x] Pure-Python stdlib `Decimal` continuous quartile engine (`p25`, `p50`, `p75`, `iqr` matching PostgreSQL `PERCENTILE_CONT`) and shared area-weighted farm-level cohort aggregator (`packages/loamgrid_core/src/loamgrid_core/benchmarks/`)
+  - [x] Worker `benchmarks.recompute_cohorts` handler (`handlers/benchmarks_rollup.py`) + stale-cohort maintenance refresh hook in `runner.py` & `cli.py` (`apps/worker`)
+  - [x] BOLA-scoped consent, cohorts, reciprocal compare, rate-limited refresh, and synchronous instant revocation APIs (`apps/api/src/loamgrid_api/routers/benchmarks.py`), `GET /api/v1/methodology` (`cooperative-benchmark-v1.0`) sync, and OpenAPI/TS zero-drift contracts
+  - [x] Daylight `BenchmarkConsentCard` (`ConfirmDialog` revocation), `BenchmarkQuartileChart` (IQR band + median + farm marker, zero min/max whiskers), `CooperativeBenchmarksPanel` inside `/app/research`, read-only privacy status link in `/app/settings/members` (preserving 5-tab mobile `AppLeftRail`), and `/methodology` fallback sync (`apps/web`)
+- **Exit Gate (Verified):**
+  - [x] Deterministic `pytest` (Decimal quartiles, 5-parcels-on-2-farms suppression, DB `k >= 5` `CheckConstraint`, worker drain, instant `5 -> 4` cohort wipe & `6 -> 5` recompute, USD vs. INR non-blending, reciprocal opt-in gate, zero `min`/`max`/farm-ID leakage, 4-role BOLA, offline Alembic `0018` SQL round-trip; `251 passed, 4 skipped`), Vitest (`168 passed` across 25 files), 4-viewport Playwright layout smoke (`40 passed`), `preflight_release1.py --mode repo-audit` (`10/10`), and `./scripts/check.ps1` pass cleanly.
+
 ### Phase 19: Performance, Accessibility (WCAG AA) & Offline Field Testing
 - **Deliverables:**
   - [ ] Bundle size audit, PostGIS query `EXPLAIN ANALYZE` verification, WCAG AA daylight contrast audit across all routes
