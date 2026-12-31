@@ -49,7 +49,7 @@ from loamgrid_core.models.research import ParcelCalibration, ResearchExperiment
 from loamgrid_core.models.satellite import IndexSummary, RasterAsset, SatelliteScene
 from loamgrid_core.models.scouting import Attachment, FieldEvent
 from loamgrid_core.models.soil import SoilEstimate, SoilLabResult, SoilSample
-from loamgrid_core.models.telemetry import Device, SensorReading
+from loamgrid_core.models.telemetry import Device, MqttIngestLog, SensorReading
 from loamgrid_core.models.vra import VraPrescription, VraZoneRate
 from loamgrid_core.models.weather import WaterBalance, WeatherRecord
 from loamgrid_core.models.zones import ManagementZone, ZoneMap
@@ -125,6 +125,7 @@ for _model_cls in (
     IndexSummary,
     Device,
     SensorReading,
+    MqttIngestLog,
     ResearchExport,
     FieldEvent,
     Attachment,
@@ -423,6 +424,7 @@ def test_context() -> Generator[
         IndexSummary.__table__,
         Device.__table__,
         SensorReading.__table__,
+        MqttIngestLog.__table__,
         ResearchExport.__table__,
         FieldEvent.__table__,
         Attachment.__table__,

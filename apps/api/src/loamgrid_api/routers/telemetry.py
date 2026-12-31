@@ -31,17 +31,21 @@ from loamgrid_api.schemas.telemetry import (
     DeviceIngestRequest,
     DeviceItem,
     DeviceListResponse,
+    DeviceMqttConfigResponse,
+    FarmMqttLogsResponse,
     IngestReadingsResponse,
     LogManualReadingsRequest,
+    MqttWebhookResponse,
     ParcelSensorsResponse,
     RotateCredentialResponse,
     SimulateDeviceRequest,
     SimulateDeviceResponse,
+    UpdateDeviceMqttRequest,
     UpdateDeviceRequest,
 )
 from loamgrid_api.services import telemetry_service
 from loamgrid_core.config import Settings
-from loamgrid_core.models.telemetry import SensorMetricCode
+from loamgrid_core.models.telemetry import MqttIngestStatus, SensorMetricCode
 from loamgrid_core.provenance import ErrorEnvelope
 
 router = APIRouter(prefix="/api/v1", tags=["telemetry"])
@@ -368,3 +372,172 @@ async def ingest_device_telemetry(
         event_payload=ws_event,
     )
     return response
+
+
+@router.post(
+    "/telemetry/mqtt-webhook",
+    status_code=status.HTTP_200_OK,
+    response_model=MqttWebhookResponse,
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        413: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
+    summary="Signed EMQX Serverless / Mosquitto bridge webhook for physical hardware telemetry",
+)
+async def mqtt_webhook_ingest(
+    request: Request,
+    x_loamgrid_webhook_secret: str | None = Header(default=None, alias="X-LoamGrid-Webhook-Secret"),
+    x_loamgrid_signature: str | None = Header(default=None, alias="X-LoamGrid-Signature"),
+    x_loamgrid_timestamp: str | None = Header(default=None, alias="X-LoamGrid-Timestamp"),
+    x_mqtt_topic: str | None = Header(default=None, alias="X-MQTT-Topic"),
+    x_device_secret: str | None = Header(default=None, alias="X-Device-Secret"),
+    x_device_code: str | None = Header(default=None, alias="X-Device-Code"),
+    session: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> MqttWebhookResponse:
+    max_bytes = settings.MQTT_WEBHOOK_MAX_BYTES
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            declared_bytes = int(content_length)
+        except ValueError:
+            declared_bytes = -1
+        if declared_bytes > max_bytes:
+            raise AppError(
+                status_code=413,
+                code="invalid_input",
+                message=f"MQTT webhook payload exceeds {max_bytes} byte limit.",
+                details={"max_bytes": max_bytes, "received_bytes": declared_bytes},
+            )
+
+    raw_body = await request.body()
+    if len(raw_body) > max_bytes:
+        raise AppError(
+            status_code=413,
+            code="invalid_input",
+            message=f"MQTT webhook payload exceeds {max_bytes} byte limit.",
+            details={"max_bytes": max_bytes, "received_bytes": len(raw_body)},
+        )
+
+    rate_identity = x_device_code or x_mqtt_topic
+    try:
+        enforce_rate_limit(
+            request=request,
+            scope="mqtt_webhook",
+            limit=120,
+            window_seconds=60,
+            email=rate_identity,
+            settings=settings,
+        )
+    except AppError as exc:
+        telemetry_service.record_mqtt_rate_limit_rejection(
+            session,
+            raw_body=raw_body,
+            header_topic=x_mqtt_topic,
+            error_detail=exc.message,
+        )
+        raise
+
+    response, ws_event = telemetry_service.process_mqtt_webhook(
+        session,
+        raw_body=raw_body,
+        settings=settings,
+        header_webhook_secret=x_loamgrid_webhook_secret,
+        header_signature=x_loamgrid_signature,
+        header_timestamp=x_loamgrid_timestamp,
+        header_mqtt_topic=x_mqtt_topic,
+        header_device_secret=x_device_secret,
+    )
+    if ws_event is not None:
+        broker = get_ws_broker(request)
+        await broker.publish_reading_event(
+            farm_id=uuid.UUID(str(ws_event["farm_id"])),
+            device_id=uuid.UUID(str(ws_event["device_id"])),
+            parcel_id=uuid.UUID(str(ws_event["parcel_id"])) if ws_event.get("parcel_id") else None,
+            event_payload=ws_event,
+        )
+    return response
+
+
+@router.patch(
+    "/devices/{device_id}/mqtt",
+    response_model=DeviceItem,
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+    },
+    summary="Configure MQTT hardware gateway ingestion on a physical sensor device",
+)
+def update_device_mqtt(
+    payload: UpdateDeviceMqttRequest,
+    request: Request,
+    ctx: AuthorizedDeviceContext = Depends(require_device_permission(FarmPermission.PARCEL_WRITE)),
+    session: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> DeviceItem:
+    return telemetry_service.update_device_mqtt_config(
+        session,
+        device=ctx.device,
+        actor=ctx.user,
+        payload=payload,
+        request_id=_request_id(request),
+        ip_address=get_client_ip(request, settings=settings),
+    )
+
+
+@router.get(
+    "/devices/{device_id}/mqtt-config",
+    response_model=DeviceMqttConfigResponse,
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+    },
+    summary="Retrieve canonical MQTT topic, EMQX SQL rule, and sample payload for a physical device",
+)
+def get_device_mqtt_config(
+    request: Request,
+    ctx: AuthorizedDeviceContext = Depends(require_device_permission(FarmPermission.PARCEL_WRITE)),
+) -> DeviceMqttConfigResponse:
+    webhook_url = f"{str(request.base_url).rstrip('/')}/api/v1/telemetry/mqtt-webhook"
+    return telemetry_service.get_device_mqtt_config(
+        device=ctx.device,
+        webhook_url_hint=webhook_url,
+    )
+
+
+@router.get(
+    "/farms/{farm_id}/mqtt-logs",
+    response_model=FarmMqttLogsResponse,
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        404: {"model": ErrorEnvelope},
+    },
+    summary="List bounded 7-day MQTT gateway ingest diagnostics and 24h status counters",
+)
+def list_farm_mqtt_logs(
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    device_id: uuid.UUID | None = Query(default=None),
+    status_filter: MqttIngestStatus | None = Query(default=None, alias="status"),
+    ctx: AuthorizedFarmContext = Depends(require_farm_permission(FarmPermission.FARM_READ)),
+    session: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> FarmMqttLogsResponse:
+    return telemetry_service.list_farm_mqtt_logs(
+        session,
+        farm=ctx.farm,
+        settings=settings,
+        limit=limit,
+        offset=offset,
+        device_id=device_id,
+        status_filter=status_filter,
+    )

@@ -375,6 +375,27 @@ export const FALLBACK_METHODOLOGY_DATA: MethodologyResponse = {
         "Operator must verify all rates against physical product labels, equipment calibration, and local agricultural regulations before loading onto field machinery.",
       ],
     },
+    {
+      id: "mqtt_hardware_gateway",
+      name: "Live Hardware MQTT Gateway (EMQX Serverless / Mosquitto Bridge)",
+      category: "telemetry_iot",
+      formula:
+        "Auth(HMAC-SHA256 replay<=300s || X-LoamGrid-Webhook-Secret) + Device(SHA-256) + Cadence(60..86400s) -> observed(MEASURED)",
+      method_version: "mqtt-webhook-v1.0",
+      data_kind: "observed",
+      native_resolution_m: null,
+      resampling_note:
+        "Point hardware sensor readings normalized to canonical SI units without spatial interpolation.",
+      assumptions: [
+        "Enforces constant-time broker webhook auth (HMAC-SHA256 or static secret) and per-device SHA-256 credential checks.",
+        "Virtual simulator nodes (is_virtual=true) are strictly blocked from MQTT configuration and webhook ingestion.",
+        "Throttles bursts below min_ingest_interval_seconds with HTTP 200 to protect Render Free sleep budgets.",
+        "Retains sanitized mqtt_ingest_logs for 7 days and purges older rows automatically without storing secrets.",
+      ],
+      limitations: [
+        "Point telemetry reflects local probe calibration; gateway diagnostics never replace physical probe checks.",
+      ],
+    },
   ],
   attributions: [
     {

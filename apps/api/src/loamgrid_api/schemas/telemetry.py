@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from loamgrid_core.models.telemetry import (
     DeviceStatus,
     DeviceType,
+    MqttIngestStatus,
+    MqttPayloadProfile,
     SensorDataKind,
     SensorMetricCode,
 )
@@ -76,6 +78,11 @@ class DeviceItem(BaseModel):
     status: DeviceStatus
     credential_prefix: str | None = None
     last_seen_at: datetime | None = None
+    mqtt_enabled: bool = False
+    mqtt_topic_prefix: str | None = None
+    mqtt_payload_profile: MqttPayloadProfile = MqttPayloadProfile.LOAMGRID_V1
+    min_ingest_interval_seconds: int = 300
+    last_mqtt_ingest_at: datetime | None = None
     notes: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -209,3 +216,79 @@ class ParcelSensorsResponse(BaseModel):
     devices: list[DeviceItem] = Field(default_factory=list)
     observed_series: ObservedSeriesBlock
     simulated_series: SimulatedSeriesBlock
+
+
+class UpdateDeviceMqttRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mqtt_enabled: bool
+    mqtt_payload_profile: MqttPayloadProfile = MqttPayloadProfile.LOAMGRID_V1
+    min_ingest_interval_seconds: int = Field(default=300, ge=60, le=86400)
+
+
+class DeviceMqttConfigResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    device_id: uuid.UUID
+    farm_id: uuid.UUID
+    device_code: str
+    mqtt_enabled: bool
+    mqtt_payload_profile: MqttPayloadProfile
+    min_ingest_interval_seconds: int
+    last_mqtt_ingest_at: datetime | None = None
+    canonical_topic: str
+    webhook_url_hint: str
+    credential_prefix: str | None = None
+    emqx_rule_sql: str
+    sample_payload_json: dict[str, Any]
+    mosquitto_pub_example: str
+
+
+class MqttWebhookResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["accepted", "throttled_interval"]
+    device_id: uuid.UUID
+    ingested_count: int
+    next_allowed_in_seconds: int = 0
+    data_kind: Literal["observed"] = "observed"
+    epistemic_badge: Literal["MEASURED"] = "MEASURED"
+
+
+class MqttIngestLogItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    farm_id: uuid.UUID | None = None
+    device_id: uuid.UUID | None = None
+    broker_source: str
+    mqtt_topic: str | None = None
+    mqtt_client_id: str | None = None
+    device_code_claimed: str | None = None
+    status: MqttIngestStatus
+    readings_received: int
+    readings_ingested: int
+    error_code: str | None = None
+    error_detail: str | None = None
+    payload_bytes: int
+    received_at: datetime
+
+
+class MqttIngestLogSummary24h(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    accepted_24h: int
+    throttled_24h: int
+    rejected_24h: int
+    retention_days: int = 7
+
+
+class FarmMqttLogsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    farm_id: uuid.UUID
+    items: list[MqttIngestLogItem] = Field(default_factory=list)
+    total: int
+    limit: int
+    offset: int
+    summary_24h: MqttIngestLogSummary24h

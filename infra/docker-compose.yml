@@ -82,6 +82,9 @@ services:
       SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
       EMAIL_FROM: ${EMAIL_FROM:-noreply@loamgrid.local}
       CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-["http://localhost:3000"]}
+      MQTT_WEBHOOK_SECRET: ${MQTT_WEBHOOK_SECRET:-}
+      MQTT_HMAC_SECRET: ${MQTT_HMAC_SECRET:-loamgrid-local-dev-mqtt-hmac-secret}
+      MQTT_REQUIRE_DEVICE_SECRET: ${MQTT_REQUIRE_DEVICE_SECRET:-true}
     ports:
       - "8000:8000"
     healthcheck:
@@ -145,6 +148,34 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    profiles: ["mqtt"]
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  mqtt-bridge:
+    build:
+      context: ./mqtt-bridge
+      dockerfile: Dockerfile
+    profiles: ["mqtt"]
+    restart: unless-stopped
+    depends_on:
+      mosquitto:
+        condition: service_started
+      api:
+        condition: service_healthy
+    environment:
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      MQTT_TOPIC_FILTER: loamgrid/+/+/telemetry
+      LOAMGRID_WEBHOOK_URL: http://api:8000/api/v1/telemetry/mqtt-webhook
+      MQTT_HMAC_SECRET: ${MQTT_HMAC_SECRET:-loamgrid-local-dev-mqtt-hmac-secret}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
 
 volumes:
   postgis_data:

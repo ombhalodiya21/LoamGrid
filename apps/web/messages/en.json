@@ -1163,7 +1163,9 @@
     "submitReadingButton": "Save observed reading",
     "submittingReadingButton": "Saving...",
     "readingErrorFallback": "Unable to save observed reading.",
-    "invalidValueError": "Enter a finite numeric value within the physical bounds."
+    "invalidValueError": "Enter a finite numeric value within the physical bounds.",
+    "subTabLiveTelemetry": "Live Telemetry",
+    "subTabGatewayLogs": "Hardware Gateway Logs (7d)"
   },
   "devices": {
     "title": "Registered Sensors & Nodes",
@@ -1178,6 +1180,8 @@
     "lastSeenLabel": "Last seen",
     "neverSeen": "No readings yet",
     "logReadingButton": "Log reading",
+    "mqttSetupButton": "MQTT setup",
+    "mqttActiveBadge": "MQTT active",
     "rotateSecretButton": "Rotate secret",
     "archiveButton": "Archive",
     "secretOnceTitle": "One-time hardware ingest secret",
@@ -1229,6 +1233,75 @@
       "drought": "Drought stress",
       "rain": "Storm rain event",
       "irrigation": "Controlled irrigation"
+    }
+  },
+  "mqtt": {
+    "gatewayNote": "MQTT hardware gateway telemetry is recorded strictly as MEASURED (observed) and diagnostic logs are retained for {days} days.",
+    "methodTitle": "Live Hardware MQTT Gateway",
+    "sourceName": "LoamGrid MQTT Hardware Gateway (EMQX / Mosquitto)",
+    "sourceCitation": "Farm-registered physical telemetry sensors authenticated via SHA-256 device secrets and broker webhook HMAC/secret headers.",
+    "assumptionMeasuredOnly": "Ingests strictly as data_kind=observed (MEASURED); virtual simulator devices are blocked.",
+    "assumptionRetention": "Gateway diagnostic logs are sanitized (zero secrets) and purged automatically after 7 days.",
+    "advisoryBoundary": "Point hardware sensor observations reflect local probe installation; inspect gateway diagnostics and field calibration before scheduling operations."
+  },
+  "mqttSetup": {
+    "dialogTitle": "Configure Hardware MQTT Gateway",
+    "dialogSubtitle": "Connect physical sensor {name} ({code}) via EMQX Cloud Serverless or local Docker Mosquitto.",
+    "enableLabel": "Enable MQTT Webhook Ingestion",
+    "enableHint": "Allow signed webhook deliveries on this device's canonical topic as MEASURED (observed) readings.",
+    "profileLabel": "Hardware payload profile",
+    "profiles": {
+      "loamgrid_v1": "LoamGrid v1 JSON",
+      "flat_kv_json": "Flat Key-Value JSON",
+      "ttn_lorawan_uplink": "TTN LoRaWAN Uplink"
+    },
+    "intervalLabel": "Minimum ingest interval",
+    "intervals": {
+      "300": "5 min (300 s)",
+      "900": "15 min — Recommended for Render Free (900 s)",
+      "1800": "30 min (1800 s)",
+      "3600": "60 min (3600 s)"
+    },
+    "intervalHelper": "15–60 min publish intervals protect free hosting sleep budgets by throttling bursts with HTTP 200 instead of broker retry storms.",
+    "saveButton": "Save MQTT settings",
+    "savingButton": "Saving...",
+    "savedBanner": "MQTT gateway settings saved.",
+    "loadErrorFallback": "Unable to load MQTT configuration.",
+    "saveErrorFallback": "Unable to update MQTT configuration.",
+    "copyButton": "Copy",
+    "copiedButton": "Copied",
+    "canonicalTopicLabel": "Canonical MQTT Topic",
+    "emqxSqlLabel": "EMQX Cloud Serverless Rule SQL",
+    "samplePayloadLabel": "Sample JSON Payload",
+    "mosquittoCmdLabel": "Local mosquitto_pub Test Command",
+    "secretPlaceholderNote": "Replace the YOUR_DEVICE_SECRET placeholder with your saved X-Device-Secret (or rotate secret if needed). Raw secrets are never stored or displayed here."
+  },
+  "mqttLogs": {
+    "title": "Hardware Gateway Logs (7d)",
+    "subtitle": "Bounded 7-day sanitized delivery history across EMQX Serverless, Cloudflare Relay, and local Mosquitto.",
+    "refreshButton": "Refresh logs",
+    "accepted24h": "Accepted (24h)",
+    "throttled24h": "Throttled (24h)",
+    "rejected24h": "Rejected (24h)",
+    "retentionLabel": "Retention: {days}d",
+    "filterLabel": "Status filter",
+    "allStatuses": "All statuses",
+    "emptyTitle": "No MQTT webhook deliveries recorded in the last 7 days",
+    "emptyBody": "Enable MQTT on a physical hardware device and publish a signed message to its canonical topic to inspect live delivery status.",
+    "loadErrorFallback": "Unable to load MQTT gateway logs.",
+    "colReceivedAt": "Received (UTC)",
+    "colDevice": "Device",
+    "colBroker": "Broker",
+    "colStatus": "Status",
+    "colReadings": "Readings",
+    "colError": "Detail / Code",
+    "statuses": {
+      "accepted": "Accepted",
+      "rejected_interval": "Throttled",
+      "rejected_auth": "Rejected (Auth)",
+      "rejected_virtual": "Rejected (Virtual)",
+      "rejected_validation": "Rejected (Bounds)",
+      "rejected_rate_limit": "Rate limited"
     }
   },
   "research": {

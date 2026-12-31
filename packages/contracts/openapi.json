@@ -5325,6 +5325,18 @@
             "title": "Is Virtual",
             "type": "boolean"
           },
+          "last_mqtt_ingest_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Mqtt Ingest At"
+          },
           "last_seen_at": {
             "anyOf": [
               {
@@ -5344,6 +5356,31 @@
           "longitude": {
             "title": "Longitude",
             "type": "number"
+          },
+          "min_ingest_interval_seconds": {
+            "default": 300,
+            "title": "Min Ingest Interval Seconds",
+            "type": "integer"
+          },
+          "mqtt_enabled": {
+            "default": false,
+            "title": "Mqtt Enabled",
+            "type": "boolean"
+          },
+          "mqtt_payload_profile": {
+            "$ref": "#/components/schemas/MqttPayloadProfile",
+            "default": "loamgrid_v1"
+          },
+          "mqtt_topic_prefix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mqtt Topic Prefix"
           },
           "name": {
             "title": "Name",
@@ -5431,6 +5468,95 @@
           "offset"
         ],
         "title": "DeviceListResponse",
+        "type": "object"
+      },
+      "DeviceMqttConfigResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "canonical_topic": {
+            "title": "Canonical Topic",
+            "type": "string"
+          },
+          "credential_prefix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Prefix"
+          },
+          "device_code": {
+            "title": "Device Code",
+            "type": "string"
+          },
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "emqx_rule_sql": {
+            "title": "Emqx Rule Sql",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "last_mqtt_ingest_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Mqtt Ingest At"
+          },
+          "min_ingest_interval_seconds": {
+            "title": "Min Ingest Interval Seconds",
+            "type": "integer"
+          },
+          "mosquitto_pub_example": {
+            "title": "Mosquitto Pub Example",
+            "type": "string"
+          },
+          "mqtt_enabled": {
+            "title": "Mqtt Enabled",
+            "type": "boolean"
+          },
+          "mqtt_payload_profile": {
+            "$ref": "#/components/schemas/MqttPayloadProfile"
+          },
+          "sample_payload_json": {
+            "additionalProperties": true,
+            "title": "Sample Payload Json",
+            "type": "object"
+          },
+          "webhook_url_hint": {
+            "title": "Webhook Url Hint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "farm_id",
+          "device_code",
+          "mqtt_enabled",
+          "mqtt_payload_profile",
+          "min_ingest_interval_seconds",
+          "canonical_topic",
+          "webhook_url_hint",
+          "emqx_rule_sql",
+          "sample_payload_json",
+          "mosquitto_pub_example"
+        ],
+        "title": "DeviceMqttConfigResponse",
         "type": "object"
       },
       "DeviceStatus": {
@@ -6486,6 +6612,47 @@
           "updated_at"
         ],
         "title": "FarmMemberSummary",
+        "type": "object"
+      },
+      "FarmMqttLogsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MqttIngestLogItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "summary_24h": {
+            "$ref": "#/components/schemas/MqttIngestLogSummary24h"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "farm_id",
+          "total",
+          "limit",
+          "offset",
+          "summary_24h"
+        ],
+        "title": "FarmMqttLogsResponse",
         "type": "object"
       },
       "FarmQuotaLimits": {
@@ -9602,6 +9769,228 @@
           "advisory_boundary"
         ],
         "title": "MethodologyResponse",
+        "type": "object"
+      },
+      "MqttIngestLogItem": {
+        "additionalProperties": false,
+        "properties": {
+          "broker_source": {
+            "title": "Broker Source",
+            "type": "string"
+          },
+          "device_code_claimed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Code Claimed"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
+          },
+          "farm_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farm Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mqtt_client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mqtt Client Id"
+          },
+          "mqtt_topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mqtt Topic"
+          },
+          "payload_bytes": {
+            "title": "Payload Bytes",
+            "type": "integer"
+          },
+          "readings_ingested": {
+            "title": "Readings Ingested",
+            "type": "integer"
+          },
+          "readings_received": {
+            "title": "Readings Received",
+            "type": "integer"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MqttIngestStatus"
+          }
+        },
+        "required": [
+          "id",
+          "broker_source",
+          "status",
+          "readings_received",
+          "readings_ingested",
+          "payload_bytes",
+          "received_at"
+        ],
+        "title": "MqttIngestLogItem",
+        "type": "object"
+      },
+      "MqttIngestLogSummary24h": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_24h": {
+            "title": "Accepted 24H",
+            "type": "integer"
+          },
+          "rejected_24h": {
+            "title": "Rejected 24H",
+            "type": "integer"
+          },
+          "retention_days": {
+            "default": 7,
+            "title": "Retention Days",
+            "type": "integer"
+          },
+          "throttled_24h": {
+            "title": "Throttled 24H",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted_24h",
+          "throttled_24h",
+          "rejected_24h"
+        ],
+        "title": "MqttIngestLogSummary24h",
+        "type": "object"
+      },
+      "MqttIngestStatus": {
+        "description": "Bounded operational status codes recorded for MQTT webhook attempts.",
+        "enum": [
+          "accepted",
+          "rejected_auth",
+          "rejected_virtual",
+          "rejected_validation",
+          "rejected_rate_limit",
+          "rejected_interval"
+        ],
+        "title": "MqttIngestStatus",
+        "type": "string"
+      },
+      "MqttPayloadProfile": {
+        "description": "Supported hardware MQTT payload schemas normalized into SI telemetry.",
+        "enum": [
+          "loamgrid_v1",
+          "flat_kv_json",
+          "ttn_lorawan_uplink"
+        ],
+        "title": "MqttPayloadProfile",
+        "type": "string"
+      },
+      "MqttWebhookResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "data_kind": {
+            "const": "observed",
+            "default": "observed",
+            "title": "Data Kind",
+            "type": "string"
+          },
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "epistemic_badge": {
+            "const": "MEASURED",
+            "default": "MEASURED",
+            "title": "Epistemic Badge",
+            "type": "string"
+          },
+          "ingested_count": {
+            "title": "Ingested Count",
+            "type": "integer"
+          },
+          "next_allowed_in_seconds": {
+            "default": 0,
+            "title": "Next Allowed In Seconds",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "throttled_interval"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "device_id",
+          "ingested_count"
+        ],
+        "title": "MqttWebhookResponse",
         "type": "object"
       },
       "MultiParcelComparisonData": {
@@ -14846,6 +15235,31 @@
         "title": "UpdateCostEntryRequest",
         "type": "object"
       },
+      "UpdateDeviceMqttRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "min_ingest_interval_seconds": {
+            "default": 300,
+            "maximum": 86400.0,
+            "minimum": 60.0,
+            "title": "Min Ingest Interval Seconds",
+            "type": "integer"
+          },
+          "mqtt_enabled": {
+            "title": "Mqtt Enabled",
+            "type": "boolean"
+          },
+          "mqtt_payload_profile": {
+            "$ref": "#/components/schemas/MqttPayloadProfile",
+            "default": "loamgrid_v1"
+          }
+        },
+        "required": [
+          "mqtt_enabled"
+        ],
+        "title": "UpdateDeviceMqttRequest",
+        "type": "object"
+      },
       "UpdateDeviceRequest": {
         "additionalProperties": false,
         "properties": {
@@ -20069,6 +20483,172 @@
         ]
       }
     },
+    "/api/v1/devices/{device_id}/mqtt": {
+      "patch": {
+        "operationId": "update_device_mqtt_api_v1_devices__device_id__mqtt_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeviceMqttRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Configure MQTT hardware gateway ingestion on a physical sensor device",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/api/v1/devices/{device_id}/mqtt-config": {
+      "get": {
+        "operationId": "get_device_mqtt_config_api_v1_devices__device_id__mqtt_config_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceMqttConfigResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retrieve canonical MQTT topic, EMQX SQL rule, and sample payload for a physical device",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
     "/api/v1/devices/{device_id}/readings": {
       "post": {
         "operationId": "log_manual_readings_api_v1_devices__device_id__readings_post",
@@ -23679,6 +24259,140 @@
         "summary": "Update a farm member's role or status",
         "tags": [
           "farms"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/mqtt-logs": {
+      "get": {
+        "operationId": "list_farm_mqtt_logs_api_v1_farms__farm_id__mqtt_logs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MqttIngestStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FarmMqttLogsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List bounded 7-day MQTT gateway ingest diagnostics and 24h status counters",
+        "tags": [
+          "telemetry"
         ]
       }
     },
@@ -30591,6 +31305,185 @@
           }
         },
         "summary": "MQTT-ready hardware device ingestion endpoint authenticated by device secret",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/api/v1/telemetry/mqtt-webhook": {
+      "post": {
+        "operationId": "mqtt_webhook_ingest_api_v1_telemetry_mqtt_webhook_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-LoamGrid-Webhook-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Loamgrid-Webhook-Secret"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-LoamGrid-Signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Loamgrid-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-LoamGrid-Timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Loamgrid-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-MQTT-Topic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mqtt-Topic"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Device-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Device-Secret"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Device-Code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Device-Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MqttWebhookResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Signed EMQX Serverless / Mosquitto bridge webhook for physical hardware telemetry",
         "tags": [
           "telemetry"
         ]

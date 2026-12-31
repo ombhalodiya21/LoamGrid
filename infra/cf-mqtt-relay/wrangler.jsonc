@@ -1,0 +1,10 @@
+// Copyright 2026 Om Bhalodiya. Licensed under the Apache License, Version 2.0.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "loamgrid-cf-mqtt-relay",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "vars": {
+    "RENDER_API_BASE_URL": "https://loamgrid-api.onrender.com"
+  }
+}

@@ -33,6 +33,7 @@ from loamgrid_core.providers.maintenance import (
     prune_expired_provider_records,
     prune_expired_research_exports,
     prune_expired_vra_exports,
+    prune_old_mqtt_ingest_logs,
     prune_old_simulated_readings,
     sweep_abandoned_attachment_staging,
     sweep_orphaned_export_objects,
@@ -388,6 +389,20 @@ class JobRunner:
             return prune_old_simulated_readings(
                 session,
                 retention_days=retention_days,
+                commit=True,
+            )
+
+    def prune_mqtt_ingest_logs(self, *, retention_days: int | None = None) -> int:
+        """Delete bounded mqtt_ingest_logs rows older than MQTT_LOG_RETENTION_DAYS."""
+        days = (
+            retention_days
+            if retention_days is not None
+            else self.context.settings.MQTT_LOG_RETENTION_DAYS
+        )
+        with self.session_factory() as session:
+            return prune_old_mqtt_ingest_logs(
+                session,
+                retention_days=days,
                 commit=True,
             )
 

@@ -347,6 +347,40 @@ export interface paths {
         patch: operations["update_device_api_v1_devices__device_id__patch"];
         trace?: never;
     };
+    "/api/v1/devices/{device_id}/mqtt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Configure MQTT hardware gateway ingestion on a physical sensor device */
+        patch: operations["update_device_mqtt_api_v1_devices__device_id__mqtt_patch"];
+        trace?: never;
+    };
+    "/api/v1/devices/{device_id}/mqtt-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve canonical MQTT topic, EMQX SQL rule, and sample payload for a physical device */
+        get: operations["get_device_mqtt_config_api_v1_devices__device_id__mqtt_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/{device_id}/readings": {
         parameters: {
             query?: never;
@@ -764,6 +798,23 @@ export interface paths {
         head?: never;
         /** Update a farm member's role or status */
         patch: operations["update_farm_member_api_v1_farms__farm_id__members__member_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/mqtt-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List bounded 7-day MQTT gateway ingest diagnostics and 24h status counters */
+        get: operations["list_farm_mqtt_logs_api_v1_farms__farm_id__mqtt_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/farms/{farm_id}/notification-preferences": {
@@ -1717,6 +1768,23 @@ export interface paths {
         put?: never;
         /** MQTT-ready hardware device ingestion endpoint authenticated by device secret */
         post: operations["ingest_device_telemetry_api_v1_telemetry_ingest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telemetry/mqtt-webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signed EMQX Serverless / Mosquitto bridge webhook for physical hardware telemetry */
+        post: operations["mqtt_webhook_ingest_api_v1_telemetry_mqtt_webhook_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3738,12 +3806,28 @@ export interface components {
             id: string;
             /** Is Virtual */
             is_virtual: boolean;
+            /** Last Mqtt Ingest At */
+            last_mqtt_ingest_at?: string | null;
             /** Last Seen At */
             last_seen_at?: string | null;
             /** Latitude */
             latitude: number;
             /** Longitude */
             longitude: number;
+            /**
+             * Min Ingest Interval Seconds
+             * @default 300
+             */
+            min_ingest_interval_seconds: number;
+            /**
+             * Mqtt Enabled
+             * @default false
+             */
+            mqtt_enabled: boolean;
+            /** @default loamgrid_v1 */
+            mqtt_payload_profile: components["schemas"]["MqttPayloadProfile"];
+            /** Mqtt Topic Prefix */
+            mqtt_topic_prefix?: string | null;
             /** Name */
             name: string;
             /** Notes */
@@ -3769,6 +3853,42 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /** DeviceMqttConfigResponse */
+        DeviceMqttConfigResponse: {
+            /** Canonical Topic */
+            canonical_topic: string;
+            /** Credential Prefix */
+            credential_prefix?: string | null;
+            /** Device Code */
+            device_code: string;
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /** Emqx Rule Sql */
+            emqx_rule_sql: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Last Mqtt Ingest At */
+            last_mqtt_ingest_at?: string | null;
+            /** Min Ingest Interval Seconds */
+            min_ingest_interval_seconds: number;
+            /** Mosquitto Pub Example */
+            mosquitto_pub_example: string;
+            /** Mqtt Enabled */
+            mqtt_enabled: boolean;
+            mqtt_payload_profile: components["schemas"]["MqttPayloadProfile"];
+            /** Sample Payload Json */
+            sample_payload_json: {
+                [key: string]: unknown;
+            };
+            /** Webhook Url Hint */
+            webhook_url_hint: string;
         };
         /**
          * DeviceStatus
@@ -4205,6 +4325,23 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+        };
+        /** FarmMqttLogsResponse */
+        FarmMqttLogsResponse: {
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Items */
+            items?: components["schemas"]["MqttIngestLogItem"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            summary_24h: components["schemas"]["MqttIngestLogSummary24h"];
+            /** Total */
+            total: number;
         };
         /**
          * FarmQuotaLimits
@@ -5382,6 +5519,100 @@ export interface components {
             timestamp_utc: string;
             /** Version */
             version: string;
+        };
+        /** MqttIngestLogItem */
+        MqttIngestLogItem: {
+            /** Broker Source */
+            broker_source: string;
+            /** Device Code Claimed */
+            device_code_claimed?: string | null;
+            /** Device Id */
+            device_id?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Detail */
+            error_detail?: string | null;
+            /** Farm Id */
+            farm_id?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mqtt Client Id */
+            mqtt_client_id?: string | null;
+            /** Mqtt Topic */
+            mqtt_topic?: string | null;
+            /** Payload Bytes */
+            payload_bytes: number;
+            /** Readings Ingested */
+            readings_ingested: number;
+            /** Readings Received */
+            readings_received: number;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            status: components["schemas"]["MqttIngestStatus"];
+        };
+        /** MqttIngestLogSummary24h */
+        MqttIngestLogSummary24h: {
+            /** Accepted 24H */
+            accepted_24h: number;
+            /** Rejected 24H */
+            rejected_24h: number;
+            /**
+             * Retention Days
+             * @default 7
+             */
+            retention_days: number;
+            /** Throttled 24H */
+            throttled_24h: number;
+        };
+        /**
+         * MqttIngestStatus
+         * @description Bounded operational status codes recorded for MQTT webhook attempts.
+         * @enum {string}
+         */
+        MqttIngestStatus: "accepted" | "rejected_auth" | "rejected_virtual" | "rejected_validation" | "rejected_rate_limit" | "rejected_interval";
+        /**
+         * MqttPayloadProfile
+         * @description Supported hardware MQTT payload schemas normalized into SI telemetry.
+         * @enum {string}
+         */
+        MqttPayloadProfile: "loamgrid_v1" | "flat_kv_json" | "ttn_lorawan_uplink";
+        /** MqttWebhookResponse */
+        MqttWebhookResponse: {
+            /**
+             * Data Kind
+             * @default observed
+             * @constant
+             */
+            data_kind: "observed";
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /**
+             * Epistemic Badge
+             * @default MEASURED
+             * @constant
+             */
+            epistemic_badge: "MEASURED";
+            /** Ingested Count */
+            ingested_count: number;
+            /**
+             * Next Allowed In Seconds
+             * @default 0
+             */
+            next_allowed_in_seconds: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "throttled_interval";
         };
         /**
          * MultiParcelComparisonData
@@ -7323,6 +7554,18 @@ export interface components {
             parcel_id?: string | null;
             /** Season Id */
             season_id?: string | null;
+        };
+        /** UpdateDeviceMqttRequest */
+        UpdateDeviceMqttRequest: {
+            /**
+             * Min Ingest Interval Seconds
+             * @default 300
+             */
+            min_ingest_interval_seconds: number;
+            /** Mqtt Enabled */
+            mqtt_enabled: boolean;
+            /** @default loamgrid_v1 */
+            mqtt_payload_profile: components["schemas"]["MqttPayloadProfile"];
         };
         /** UpdateDeviceRequest */
         UpdateDeviceRequest: {
@@ -9552,6 +9795,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceItem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    update_device_mqtt_api_v1_devices__device_id__mqtt_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDeviceMqttRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceItem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_device_mqtt_config_api_v1_devices__device_id__mqtt_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceMqttConfigResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -11829,6 +12192,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_farm_mqtt_logs_api_v1_farms__farm_id__mqtt_logs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                device_id?: string | null;
+                status?: components["schemas"]["MqttIngestStatus"] | null;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FarmMqttLogsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -16568,6 +16994,87 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mqtt_webhook_ingest_api_v1_telemetry_mqtt_webhook_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-LoamGrid-Webhook-Secret"?: string | null;
+                "X-LoamGrid-Signature"?: string | null;
+                "X-LoamGrid-Timestamp"?: string | null;
+                "X-MQTT-Topic"?: string | null;
+                "X-Device-Secret"?: string | null;
+                "X-Device-Code"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MqttWebhookResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

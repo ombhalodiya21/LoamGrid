@@ -13,6 +13,7 @@ import {
   Plus,
   Radio,
   Trash2,
+  Wifi,
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -32,6 +33,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FormField } from "@/components/ui/form-field";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { Input } from "@/components/ui/input";
+import { MqttSetupDialog } from "./MqttSetupDialog";
 
 export interface DeviceListCardProps {
   parcel: ParcelSummary;
@@ -285,6 +287,7 @@ export function DeviceListCard({
   );
   const [copiedSecret, setCopiedSecret] = React.useState(false);
   const [rotatingId, setRotatingId] = React.useState<string | null>(null);
+  const [mqttSetupDevice, setMqttSetupDevice] = React.useState<DeviceItem | null>(null);
   const [archivingDevice, setArchivingDevice] = React.useState<DeviceItem | null>(null);
   const [archiveBusy, setArchiveBusy] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
@@ -428,6 +431,9 @@ export function DeviceListCard({
                     <Badge variant="neutral">
                       <span className="tabular-data">{device.device_code}</span>
                     </Badge>
+                    {!device.is_virtual && device.mqtt_enabled ? (
+                      <Badge variant="pine">{td("mqttActiveBadge")}</Badge>
+                    ) : null}
                   </div>
 
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-(--lg-ink-muted)">
@@ -467,6 +473,18 @@ export function DeviceListCard({
                       className="h-7 px-2 text-[11px]"
                     >
                       {td("logReadingButton")}
+                    </Button>
+                  ) : null}
+
+                  {!device.is_virtual && canWriteParcels ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setMqttSetupDevice(device)}
+                      className="h-7 px-2 text-[11px]"
+                    >
+                      <Wifi className="h-3 w-3 text-(--lg-pine)" strokeWidth={1.75} aria-hidden="true" />
+                      {td("mqttSetupButton")}
                     </Button>
                   ) : null}
 
@@ -516,6 +534,12 @@ export function DeviceListCard({
           }}
         />
       ) : null}
+
+      <MqttSetupDialog
+        device={mqttSetupDevice}
+        onOpenChange={(open) => !open && setMqttSetupDevice(null)}
+        onSaved={onDevicesChanged}
+      />
 
       <ConfirmDialog
         open={Boolean(archivingDevice)}
