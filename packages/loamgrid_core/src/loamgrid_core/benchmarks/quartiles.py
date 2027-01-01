@@ -16,6 +16,7 @@ CONSENT_VERSION = "benchmark-consent-v1.0"
 MIN_COHORT_FARMS = 5
 
 _QUARTILE_QUANT = Decimal("0.0001")
+_TENTH_QUANT = Decimal("0.1")
 _REGION_RE = re.compile(r"^[A-Z0-9_-]{2,64}$")
 _NON_SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -182,3 +183,20 @@ def classify_quartile_band(
     if val <= q75:
         return "p50_to_p75"
     return "above_p75"
+
+
+def coarsen_fraction_to_tenth(value: float | Decimal) -> float:
+    """Round a [0, 1] fraction to the nearest 0.1 so small cohort denominators cannot leak."""
+    dec = _to_finite_decimal(value)
+    if dec < Decimal("0"):
+        dec = Decimal("0")
+    elif dec > Decimal("1"):
+        dec = Decimal("1")
+    return float(dec.quantize(_TENTH_QUANT, rounding=ROUND_HALF_UP))
+
+
+def coarsen_calibrated_fraction(calibrated_count: int, total_count: int) -> float:
+    """Compute calibrated_farm_fraction rounded cleanly to the nearest 0.1 (ROUND_HALF_UP)."""
+    if total_count <= 0:
+        raise ValueError("total_count must be positive.")
+    return coarsen_fraction_to_tenth(Decimal(calibrated_count) / Decimal(total_count))

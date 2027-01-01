@@ -60,6 +60,7 @@ def get_benchmark_opt_in(
         403: {"model": ErrorEnvelope},
         404: {"model": ErrorEnvelope},
         422: {"model": ErrorEnvelope},
+        429: {"model": ErrorEnvelope},
     },
     summary="Update cooperative benchmarking opt-in consent and recompute cohorts immediately",
 )
@@ -77,6 +78,7 @@ def update_benchmark_opt_in(
         payload=payload,
         request_id=_request_id(request),
         ip_address=get_client_ip(request, settings=settings),
+        settings=settings,
     )
 
 

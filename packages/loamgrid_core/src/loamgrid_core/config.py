@@ -103,6 +103,8 @@ class Settings(BaseSettings):
     MQTT_WEBHOOK_REPLAY_WINDOW_SECONDS: int = Field(default=300, ge=30, le=3600)
     MQTT_LOG_RETENTION_DAYS: int = Field(default=7, ge=1, le=90)
 
+    BENCHMARK_REOPTIN_COOLDOWN_HOURS: int = Field(default=24, ge=0, le=720)
+
     CORS_ALLOW_ORIGINS: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     @field_validator("DATABASE_URL", "DATABASE_DIRECT_URL")

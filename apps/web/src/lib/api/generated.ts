@@ -2701,6 +2701,8 @@ export interface components {
             is_opted_in: boolean;
             /** Items */
             items?: components["schemas"]["BenchmarkCohortOptionItem"][];
+            /** Peer Cohorts */
+            peer_cohorts?: components["schemas"]["BenchmarkCohortOptionItem"][];
             /** Share Economics */
             share_economics: boolean;
         };
@@ -11385,6 +11387,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

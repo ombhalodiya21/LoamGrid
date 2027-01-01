@@ -9,12 +9,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from loamgrid_core.benchmarks.quartiles import (
     BENCHMARK_METHOD_VERSION,
     MIN_COHORT_FARMS,
+    coarsen_calibrated_fraction,
     compute_decimal_quartiles,
     metric_consent_category,
     metric_unit,
@@ -186,12 +187,14 @@ def compute_farm_season_metrics(
         .all()
     )
 
-    # Cost entries (non-archived)
+    # Direct parcel-linked cost entries (non-archived, non-overhead, active parcels only)
     costs = list(
         db.execute(
             select(CostEntry).where(
                 CostEntry.farm_id == farm_id,
                 CostEntry.archived_at.is_(None),
+                CostEntry.parcel_id.is_not(None),
+                CostEntry.parcel_id.in_(active_parcel_ids),
             )
         )
         .scalars()
@@ -245,13 +248,16 @@ def compute_farm_season_metrics(
                 key = (h_slug, int(s.season_year))
                 harvests_by_group[key].append(h)
 
-    # Group costs by (crop_slug, season_year)
+    # Group direct parcel-linked costs by (crop_slug, season_year)
     costs_by_group: dict[tuple[str, int], list[CostEntry]] = defaultdict(list)
     for c in costs:
+        if c.parcel_id is None or c.parcel_id not in active_parcel_ids:
+            continue
         if c.season_id is not None and c.season_id in season_by_id:
             s = season_by_id[c.season_id]
-            costs_by_group[(season_slug_by_id[s.id], int(s.season_year))].append(c)
-        elif c.season_id is None and c.parcel_id is not None:
+            if c.parcel_id == s.parcel_id:
+                costs_by_group[(season_slug_by_id[s.id], int(s.season_year))].append(c)
+        elif c.season_id is None:
             candidates = parcel_year_seasons.get((c.parcel_id, int(c.incurred_on.year)), [])
             if len(candidates) == 1:
                 s = candidates[0]
@@ -484,8 +490,12 @@ def compute_farm_season_metrics(
                 )
             )
 
-        # 4. Economics strictly grouped by ISO-4217 currency_code (NEVER blended)
-        g_costs = costs_by_group.get(group_key, [])
+        # 4. Direct parcel-linked economics strictly grouped by ISO-4217 currency_code (NEVER blended)
+        g_costs = [
+            c
+            for c in costs_by_group.get(group_key, [])
+            if c.parcel_id is not None and c.parcel_id in group_parcel_ids
+        ]
         costs_by_currency: dict[str, Decimal] = defaultdict(lambda: _ZERO)
         cost_currencies_present: set[str] = set()
         for c in g_costs:
@@ -561,6 +571,92 @@ def compute_farm_season_metrics(
 
 
 CohortKey = tuple[str, str, str, int, BenchmarkMetricCode, str]
+MetricGroupKey = tuple[str, str, int, BenchmarkMetricCode, str]
+
+
+def _acquire_advisory_locks(
+    db: Session,
+    countries_filter: set[str] | None,
+) -> None:
+    """Acquire deterministic per-country Postgres advisory locks inside the active transaction."""
+    bind = db.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+    if countries_filter is not None:
+        lock_countries = sorted(countries_filter)
+    else:
+        farm_cc = set(db.execute(select(Farm.country_code).distinct()).scalars().all())
+        bench_cc = set(
+            db.execute(select(CooperativeBenchmark.country_code).distinct()).scalars().all()
+        )
+        lock_countries = sorted(
+            {str(c).strip().upper() for c in (farm_cc | bench_cc) if c and str(c).strip()}
+        )
+    for country_code in lock_countries:
+        lock_key = f"coop_benchmarks:{country_code}"
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+            {"lock_key": lock_key},
+        )
+
+
+def _persist_cohort_row(
+    db: Session,
+    *,
+    key: CohortKey,
+    farm_map: dict[uuid.UUID, Decimal],
+    parcel_map: dict[uuid.UUID, int],
+    calibrated_map: dict[uuid.UUID, bool],
+    unit: str,
+    existing_row: CooperativeBenchmark | None,
+    now: datetime,
+) -> tuple[bool, bool]:
+    """Persist or prune one cohort row; returns (published, pruned)."""
+    quartiles = compute_decimal_quartiles(farm_map, min_k=MIN_COHORT_FARMS)
+    if quartiles is None:
+        if existing_row is not None:
+            db.delete(existing_row)
+            return False, True
+        return False, False
+
+    total_parcels = sum(parcel_map.values())
+    calibrated_count = sum(1 for cal in calibrated_map.values() if cal)
+    cal_fraction = coarsen_calibrated_fraction(calibrated_count, quartiles.cohort_farm_count)
+
+    country, reg, c_slug, s_year, m_code, ccy = key
+    if existing_row is not None:
+        existing_row.cohort_farm_count = quartiles.cohort_farm_count
+        existing_row.cohort_parcel_count = max(total_parcels, quartiles.cohort_farm_count)
+        existing_row.calibrated_farm_fraction = cal_fraction
+        existing_row.unit = unit
+        existing_row.p25_value = quartiles.p25
+        existing_row.p50_value = quartiles.p50
+        existing_row.p75_value = quartiles.p75
+        existing_row.iqr_value = quartiles.iqr
+        existing_row.method_version = BENCHMARK_METHOD_VERSION
+        existing_row.computed_at = now
+    else:
+        db.add(
+            CooperativeBenchmark(
+                country_code=country,
+                region_code=reg,
+                crop_slug=c_slug,
+                season_year=s_year,
+                metric_code=m_code,
+                currency_code=ccy,
+                cohort_farm_count=quartiles.cohort_farm_count,
+                cohort_parcel_count=max(total_parcels, quartiles.cohort_farm_count),
+                calibrated_farm_fraction=cal_fraction,
+                unit=unit,
+                p25_value=quartiles.p25,
+                p50_value=quartiles.p50,
+                p75_value=quartiles.p75,
+                iqr_value=quartiles.iqr,
+                method_version=BENCHMARK_METHOD_VERSION,
+                computed_at=now,
+            )
+        )
+    return True, False
 
 
 def recompute_cooperative_benchmarks(
@@ -588,6 +684,8 @@ def recompute_cooperative_benchmarks(
         if scope_season_years
         else None
     )
+
+    _acquire_advisory_locks(db, countries_filter)
 
     farm_stmt = (
         select(Farm, BenchmarkOptIn)
@@ -672,61 +770,71 @@ def recompute_cooperative_benchmarks(
         for row in existing_rows
     }
 
+    # Group by (country, crop_slug, season_year, metric_code, currency_code) for
+    # complementary Regional-vs-National differencing protection.
+    grouped_keys: dict[MetricGroupKey, list[CohortKey]] = defaultdict(list)
+    for key in cohort_values:
+        country, _reg, c_slug, s_year, m_code, ccy = key
+        grouped_keys[(country, c_slug, s_year, m_code, ccy)].append(key)
+
     cohorts_published = 0
     cohorts_suppressed_under_k5 = 0
     cohorts_pruned = 0
 
-    for key, farm_map in cohort_values.items():
-        quartiles = compute_decimal_quartiles(farm_map, min_k=MIN_COHORT_FARMS)
-        existing_row = existing_by_key.pop(key, None)
+    for group_key in sorted(grouped_keys.keys(), key=lambda g: (g[0], g[1], g[2], g[3].value, g[4])):
+        keys_in_group = grouped_keys[group_key]
+        regional_keys = sorted((k for k in keys_in_group if k[1] != "NATIONAL"), key=lambda k: k[1])
+        national_key = next((k for k in keys_in_group if k[1] == "NATIONAL"), None)
 
-        if quartiles is None:
-            cohorts_suppressed_under_k5 += 1
-            if existing_row is not None:
-                db.delete(existing_row)
-                cohorts_pruned += 1
-            continue
-
-        total_parcels = sum(cohort_parcels[key].values())
-        calibrated_count = sum(1 for cal in cohort_calibrated[key].values() if cal)
-        cal_fraction = round(calibrated_count / quartiles.cohort_farm_count, 4)
-
-        country, reg, c_slug, s_year, m_code, ccy = key
-        unit = cohort_units[key]
-
-        if existing_row is not None:
-            existing_row.cohort_farm_count = quartiles.cohort_farm_count
-            existing_row.cohort_parcel_count = max(total_parcels, quartiles.cohort_farm_count)
-            existing_row.calibrated_farm_fraction = cal_fraction
-            existing_row.unit = unit
-            existing_row.p25_value = quartiles.p25
-            existing_row.p50_value = quartiles.p50
-            existing_row.p75_value = quartiles.p75
-            existing_row.iqr_value = quartiles.iqr
-            existing_row.method_version = BENCHMARK_METHOD_VERSION
-            existing_row.computed_at = now
-        else:
-            db.add(
-                CooperativeBenchmark(
-                    country_code=country,
-                    region_code=reg,
-                    crop_slug=c_slug,
-                    season_year=s_year,
-                    metric_code=m_code,
-                    currency_code=ccy,
-                    cohort_farm_count=quartiles.cohort_farm_count,
-                    cohort_parcel_count=max(total_parcels, quartiles.cohort_farm_count),
-                    calibrated_farm_fraction=cal_fraction,
-                    unit=unit,
-                    p25_value=quartiles.p25,
-                    p50_value=quartiles.p50,
-                    p75_value=quartiles.p75,
-                    iqr_value=quartiles.iqr,
-                    method_version=BENCHMARK_METHOD_VERSION,
-                    computed_at=now,
-                )
+        published_regional_farm_ids: set[uuid.UUID] = set()
+        for key in regional_keys:
+            existing_row = existing_by_key.pop(key, None)
+            published, pruned = _persist_cohort_row(
+                db,
+                key=key,
+                farm_map=cohort_values[key],
+                parcel_map=cohort_parcels[key],
+                calibrated_map=cohort_calibrated[key],
+                unit=cohort_units[key],
+                existing_row=existing_row,
+                now=now,
             )
-        cohorts_published += 1
+            if published:
+                cohorts_published += 1
+                published_regional_farm_ids.update(cohort_values[key].keys())
+            else:
+                cohorts_suppressed_under_k5 += 1
+                if pruned:
+                    cohorts_pruned += 1
+
+        if national_key is not None:
+            existing_row = existing_by_key.pop(national_key, None)
+            nat_farm_map = cohort_values[national_key]
+            remainder_farm_ids = set(nat_farm_map.keys()) - published_regional_farm_ids
+            # Suppress NATIONAL whenever 1..4 farms sit outside published regional cohorts
+            # so Regional vs National subtraction can never isolate those 1..4 farms.
+            if 0 < len(remainder_farm_ids) < MIN_COHORT_FARMS:
+                cohorts_suppressed_under_k5 += 1
+                if existing_row is not None:
+                    db.delete(existing_row)
+                    cohorts_pruned += 1
+            else:
+                published, pruned = _persist_cohort_row(
+                    db,
+                    key=national_key,
+                    farm_map=nat_farm_map,
+                    parcel_map=cohort_parcels[national_key],
+                    calibrated_map=cohort_calibrated[national_key],
+                    unit=cohort_units[national_key],
+                    existing_row=existing_row,
+                    now=now,
+                )
+                if published:
+                    cohorts_published += 1
+                else:
+                    cohorts_suppressed_under_k5 += 1
+                    if pruned:
+                        cohorts_pruned += 1
 
     # Delete any previously materialized rows in scope that now have 0 contributors
     for stale_row in existing_by_key.values():

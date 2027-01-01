@@ -208,7 +208,7 @@ export function BenchmarkConsentCard({
                   {t("categoriesHeading")}
                 </legend>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <label className="flex cursor-pointer items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-3 py-2 text-xs text-(--lg-ink-primary)">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-3 py-2 text-xs text-(--lg-ink-primary) sm:min-h-9">
                     <input
                       type="checkbox"
                       checked={shareYield}
@@ -217,7 +217,7 @@ export function BenchmarkConsentCard({
                     />
                     <span>{t("shareYieldLabel")}</span>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-3 py-2 text-xs text-(--lg-ink-primary)">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-3 py-2 text-xs text-(--lg-ink-primary) sm:min-h-9">
                     <input
                       type="checkbox"
                       checked={shareWater}
@@ -226,7 +226,7 @@ export function BenchmarkConsentCard({
                     />
                     <span>{t("shareWaterLabel")}</span>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-3 py-2 text-xs text-(--lg-ink-primary)">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-3 py-2 text-xs text-(--lg-ink-primary) sm:min-h-9">
                     <input
                       type="checkbox"
                       checked={shareNutrients}
@@ -235,7 +235,7 @@ export function BenchmarkConsentCard({
                     />
                     <span>{t("shareNutrientsLabel")}</span>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-3 py-2 text-xs text-(--lg-ink-primary)">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-3 py-2 text-xs text-(--lg-ink-primary) sm:min-h-9">
                     <input
                       type="checkbox"
                       checked={shareEconomics}
@@ -253,6 +253,7 @@ export function BenchmarkConsentCard({
                     type="button"
                     variant="destructive"
                     size="sm"
+                    className="min-h-11 sm:min-h-8"
                     disabled={isSaving || isRevoking}
                     onClick={() => setRevokeDialogOpen(true)}
                   >
@@ -267,6 +268,7 @@ export function BenchmarkConsentCard({
                   type="submit"
                   variant="primary"
                   size="sm"
+                  className="min-h-11 sm:min-h-8"
                   disabled={isSaving || isRevoking || !regionValid}
                 >
                   {isSaving ? t("savingOptInButton") : t("saveOptInButton")}

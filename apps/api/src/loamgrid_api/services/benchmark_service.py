@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from loamgrid_api.errors import AppError
 from loamgrid_api.schemas.benchmarks import (
     BenchmarkCohortOptionItem,
     BenchmarkCohortsListResponse,
@@ -32,6 +33,7 @@ from loamgrid_core.benchmarks.quartiles import (
     BENCHMARK_METHOD_VERSION,
     CONSENT_VERSION,
     classify_quartile_band,
+    coarsen_fraction_to_tenth,
     format_cohort_size_band,
     is_monetary_metric,
     metric_consent_category,
@@ -39,6 +41,7 @@ from loamgrid_core.benchmarks.quartiles import (
     normalize_crop_slug,
     normalize_region_code,
 )
+from loamgrid_core.config import Settings, get_settings
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.benchmarks import (
     BenchmarkMetricCode,
@@ -159,14 +162,57 @@ def update_benchmark_opt_in(
     payload: UpdateBenchmarkOptInRequest,
     request_id: str,
     ip_address: str,
+    settings: Settings | None = None,
 ) -> BenchmarkOptInMutationResponse:
     """Create or update consent and synchronously recompute affected country cohorts."""
     now = datetime.now(UTC)
+    resolved_settings = settings or get_settings()
     region = normalize_region_code(payload.region_code)
 
-    opt_in = db.execute(
-        select(BenchmarkOptIn).where(BenchmarkOptIn.farm_id == farm.id)
+    # Lock parent Farm row and BenchmarkOptIn row to serialize concurrent consent flips
+    db.execute(
+        select(Farm.id)
+        .where(Farm.id == farm.id, Farm.archived_at.is_(None))
+        .with_for_update()
     ).scalar_one_or_none()
+    opt_in = db.execute(
+        select(BenchmarkOptIn)
+        .where(BenchmarkOptIn.farm_id == farm.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+
+    if (
+        payload.is_opted_in
+        and opt_in is not None
+        and not opt_in.is_opted_in
+        and opt_in.revoked_at is not None
+    ):
+        cooldown_hours = resolved_settings.BENCHMARK_REOPTIN_COOLDOWN_HOURS
+        if cooldown_hours > 0:
+            revoked_at = (
+                opt_in.revoked_at
+                if opt_in.revoked_at.tzinfo is not None
+                else opt_in.revoked_at.replace(tzinfo=UTC)
+            )
+            cooldown_delta = timedelta(hours=cooldown_hours)
+            elapsed = now - revoked_at
+            if elapsed < cooldown_delta:
+                retry_after = max(1, int((cooldown_delta - elapsed).total_seconds()) + 1)
+                raise AppError(
+                    status_code=429,
+                    code="rate_limited",
+                    message=(
+                        f"Cooperative benchmarking re-opt-in is limited for {cooldown_hours} hours "
+                        "after revocation to prevent cohort probing."
+                    ),
+                    details={
+                        "reason": "benchmark_reoptin_cooldown",
+                        "cooldown_hours": cooldown_hours,
+                        "retry_after_seconds": retry_after,
+                    },
+                    headers={"Retry-After": str(retry_after)},
+                )
 
     if opt_in is None:
         opt_in = BenchmarkOptIn(
@@ -176,7 +222,7 @@ def update_benchmark_opt_in(
             share_yield=payload.share_yield,
             share_water_efficiency=payload.share_water_efficiency,
             share_nutrients=payload.share_nutrients,
-            share_economics=payload.share_economics,
+            share_economics=payload.share_economics if payload.is_opted_in else False,
             consent_version=CONSENT_VERSION,
             opted_in_by_user_id=actor.id if payload.is_opted_in else None,
             opted_in_at=now if payload.is_opted_in else None,
@@ -255,8 +301,16 @@ def revoke_benchmark_opt_in(
 ) -> RevokeBenchmarkOptInResponse:
     """Immediately revoke cooperative participation and purge/recompute country cohorts."""
     now = datetime.now(UTC)
+    db.execute(
+        select(Farm.id)
+        .where(Farm.id == farm.id, Farm.archived_at.is_(None))
+        .with_for_update()
+    ).scalar_one_or_none()
     opt_in = db.execute(
-        select(BenchmarkOptIn).where(BenchmarkOptIn.farm_id == farm.id)
+        select(BenchmarkOptIn)
+        .where(BenchmarkOptIn.farm_id == farm.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one_or_none()
 
     if opt_in is None:
@@ -386,13 +440,17 @@ def list_benchmark_cohorts(db: Session, *, farm: Farm) -> BenchmarkCohortsListRe
         if h_ccy and h_ccy.upper() != "N/A":
             farm_currencies.add(h_ccy.upper())
 
-    # Materialized k >= 5 cohorts in this country
-    cohort_rows = list(
-        db.execute(
-            select(CooperativeBenchmark).where(CooperativeBenchmark.country_code == country)
+    # Materialized k >= 5 cohorts are strictly withheld unless this farm is opted in
+    cohort_rows: list[CooperativeBenchmark] = (
+        list(
+            db.execute(
+                select(CooperativeBenchmark).where(CooperativeBenchmark.country_code == country)
+            )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .all()
+        if is_opted_in
+        else []
     )
 
     reg_max_count: dict[tuple[str, int], int] = {}
@@ -419,7 +477,9 @@ def list_benchmark_cohorts(db: Session, *, farm: Farm) -> BenchmarkCohortsListRe
     for slug, year in all_pairs:
         reg_cnt = reg_max_count.get((slug, year), 0)
         nat_cnt = nat_max_count.get((slug, year), 0)
-        ccys = sorted(farm_currencies | cohort_currencies.get((slug, year), set()))
+        ccys = sorted(
+            farm_currencies | (cohort_currencies.get((slug, year), set()) if is_opted_in else set())
+        )
         items.append(
             BenchmarkCohortOptionItem(
                 crop_slug=slug,
@@ -438,6 +498,12 @@ def list_benchmark_cohorts(db: Session, *, farm: Farm) -> BenchmarkCohortsListRe
             )
         )
 
+    peer_cohorts = (
+        [item for item in items if item.regional_cohort_available or item.national_cohort_available]
+        if is_opted_in
+        else []
+    )
+
     return BenchmarkCohortsListResponse(
         farm_id=farm.id,
         country_code=country,
@@ -445,6 +511,7 @@ def list_benchmark_cohorts(db: Session, *, farm: Farm) -> BenchmarkCohortsListRe
         is_opted_in=is_opted_in,
         share_economics=share_economics,
         items=items,
+        peer_cohorts=peer_cohorts,
     )
 
 
@@ -692,7 +759,11 @@ def compare_farm_benchmarks(
                 iqr=cohort_row.iqr_value,
                 cohort_size_band=format_cohort_size_band(int(cohort_row.cohort_farm_count)),
                 farm_quartile_band=band,
-                calibrated_farm_fraction=cohort_row.calibrated_farm_fraction,
+                calibrated_farm_fraction=(
+                    coarsen_fraction_to_tenth(cohort_row.calibrated_farm_fraction)
+                    if cohort_row.calibrated_farm_fraction is not None
+                    else None
+                ),
                 national_fallback_available=False,
                 computed_at=row_computed,
             )
@@ -738,7 +809,18 @@ def compare_farm_benchmarks(
             ),
             assumptions=[
                 "Strict k >= 5 distinct opted-in farms per cohort; multi-parcel farms count as one farm observation.",
-                "Monetary metrics are isolated strictly by ISO-4217 currency_code and never blended.",
+                (
+                    "Complementary Regional-vs-National suppression blocks National cohorts whenever "
+                    "1..4 farms sit in suppressed regions; calibrated_farm_fraction is coarsened to 0.1."
+                ),
+                (
+                    "Crop-specific cost_per_ha uses direct parcel-linked costs (parcel_id IS NOT NULL) "
+                    "matching the crop's active parcels, excluding whole-farm overhead entries."
+                ),
+                (
+                    "Monetary metrics are isolated strictly by ISO-4217 currency_code and never blended; "
+                    "net_margin_per_ha requires both direct parcel costs and priced harvests in the same currency."
+                ),
                 "Virtual simulator telemetry (SYNTHETIC) and archived records are excluded.",
             ],
             missing_inputs=missing_list,

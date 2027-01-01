@@ -170,7 +170,7 @@ function ResearchWorkspaceInner() {
         </div>
 
         {activeFarm ? (
-          <div className="min-w-[220px] rounded-[12px] border border-(--lg-border) bg-(--lg-surface) px-3.5 py-2.5 text-xs">
+          <div className="w-full rounded-[12px] border border-(--lg-border) bg-(--lg-surface) px-3.5 py-2.5 text-xs sm:w-auto sm:min-w-[220px]">
             <div className="flex items-center justify-between gap-3">
               <span className="inline-flex items-center gap-1.5 font-medium text-(--lg-ink-secondary)">
                 <HardDrive
@@ -224,10 +224,16 @@ function ResearchWorkspaceInner() {
               setActiveTab(val as "exports" | "comparisons" | "benchmarks")
             }
           >
-            <TabsList className="max-w-full overflow-x-auto">
-              <TabsTrigger value="exports">{tr("tabExports")}</TabsTrigger>
-              <TabsTrigger value="comparisons">{tr("tabComparisons")}</TabsTrigger>
-              <TabsTrigger value="benchmarks">{tr("tabBenchmarks")}</TabsTrigger>
+            <TabsList className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
+              <TabsTrigger value="exports" className="min-h-11 shrink-0 whitespace-nowrap">
+                {tr("tabExports")}
+              </TabsTrigger>
+              <TabsTrigger value="comparisons" className="min-h-11 shrink-0 whitespace-nowrap">
+                {tr("tabComparisons")}
+              </TabsTrigger>
+              <TabsTrigger value="benchmarks" className="min-h-11 shrink-0 whitespace-nowrap">
+                {tr("tabBenchmarks")}
+              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="exports" className="space-y-6">

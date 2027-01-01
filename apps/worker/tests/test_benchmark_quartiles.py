@@ -11,6 +11,8 @@ from loamgrid_core.benchmarks.quartiles import (
     BENCHMARK_METHOD_VERSION,
     MIN_COHORT_FARMS,
     classify_quartile_band,
+    coarsen_calibrated_fraction,
+    coarsen_fraction_to_tenth,
     compute_decimal_quartiles,
     format_cohort_size_band,
     is_monetary_metric,
@@ -128,3 +130,17 @@ def test_classify_quartile_band_and_helpers() -> None:
     assert is_monetary_metric(BenchmarkMetricCode.NET_MARGIN_PER_HA) is True
     assert is_monetary_metric(BenchmarkMetricCode.YIELD_T_HA) is False
     assert is_monetary_metric(BenchmarkMetricCode.WATER_USE_EFFICIENCY_KG_M3) is False
+
+
+def test_coarsen_calibrated_fraction_hides_exact_denominator() -> None:
+    assert coarsen_calibrated_fraction(0, 5) == 0.0
+    assert coarsen_calibrated_fraction(1, 5) == 0.2
+    assert coarsen_calibrated_fraction(1, 6) == 0.2
+    assert coarsen_calibrated_fraction(2, 6) == 0.3
+    assert coarsen_calibrated_fraction(3, 7) == 0.4
+    assert coarsen_calibrated_fraction(5, 5) == 1.0
+    assert coarsen_fraction_to_tenth(Decimal("0.1667")) == 0.2
+    assert coarsen_fraction_to_tenth(Decimal("0.25")) == 0.3
+
+    with pytest.raises(ValueError):
+        coarsen_calibrated_fraction(1, 0)

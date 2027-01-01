@@ -18,7 +18,10 @@ from sqlalchemy.pool import StaticPool
 from sqlalchemy.sql.elements import TextClause
 
 from loamgrid_core.adapters.storage import StorageAdapter, StorageHealth
-from loamgrid_core.benchmarks.aggregator import recompute_cooperative_benchmarks
+from loamgrid_core.benchmarks.aggregator import (
+    _acquire_advisory_locks,
+    recompute_cooperative_benchmarks,
+)
 from loamgrid_core.config import Settings
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.benchmarks import (
@@ -517,3 +520,229 @@ def test_worker_drain_recompute_job(
         assert BenchmarkMetricCode.APPLIED_N_KG_HA in metrics
         assert BenchmarkMetricCode.IRRIGATION_MM_SEASON in metrics
         assert BenchmarkMetricCode.WATER_USE_EFFICIENCY_KG_M3 in metrics
+
+
+def test_complementary_regional_vs_national_suppression_and_safe_cases(
+    worker_db: tuple[sessionmaker[Session], JobRunner],
+) -> None:
+    sf, _runner = worker_db
+    with sf() as db:
+        owner = _seed_user(db, "comp@example.org")
+        # Case A: 5 farms in IN-GJ + 1 farm in IN-MH -> remainder = 1 -> IN-GJ publishes, NATIONAL MUST be suppressed!
+        for i in range(5):
+            _seed_farm_with_parcel_and_season(
+                db,
+                owner_id=owner.id,
+                name=f"GJ Farm {i+1}",
+                region_code="IN-GJ",
+                yield_t_ha=Decimal(str(4.0 + i * 0.2)),
+                calibrated=(i == 0),
+            )
+        _seed_farm_with_parcel_and_season(
+            db,
+            owner_id=owner.id,
+            name="MH Lone Farm",
+            region_code="IN-MH",
+            yield_t_ha=Decimal("9.5"),
+        )
+
+        # Pre-seed a stale NATIONAL row to verify complementary suppression deletes previously persisted rows
+        db.add(
+            CooperativeBenchmark(
+                country_code="IN",
+                region_code="NATIONAL",
+                crop_slug="winter_wheat",
+                season_year=2026,
+                metric_code=BenchmarkMetricCode.YIELD_T_HA,
+                currency_code="N/A",
+                cohort_farm_count=6,
+                cohort_parcel_count=6,
+                calibrated_farm_fraction=0.2,
+                unit="t/ha",
+                p25_value=Decimal("4.2"),
+                p50_value=Decimal("4.6"),
+                p75_value=Decimal("5.0"),
+                iqr_value=Decimal("0.8"),
+                computed_at=datetime.now(UTC),
+            )
+        )
+        db.flush()
+
+        res_a = recompute_cooperative_benchmarks(db, scope_country_codes=["IN"])
+        db.commit()
+        assert res_a.cohorts_pruned >= 1
+
+        rows_a = db.execute(
+            select(CooperativeBenchmark).where(
+                CooperativeBenchmark.metric_code == BenchmarkMetricCode.YIELD_T_HA
+            )
+        ).scalars().all()
+        assert {r.region_code for r in rows_a} == {"IN-GJ"}
+
+        # Case B: Add 4 more IN-MH farms (5 IN-GJ + 5 IN-MH = 10 total, remainder = 0) -> NATIONAL publishes safely!
+        for i in range(4):
+            _seed_farm_with_parcel_and_season(
+                db,
+                owner_id=owner.id,
+                name=f"MH Farm {i+2}",
+                region_code="IN-MH",
+                yield_t_ha=Decimal(str(6.0 + i * 0.2)),
+            )
+        recompute_cooperative_benchmarks(db, scope_country_codes=["IN"])
+        db.commit()
+
+        rows_b = db.execute(
+            select(CooperativeBenchmark).where(
+                CooperativeBenchmark.metric_code == BenchmarkMetricCode.YIELD_T_HA
+            )
+        ).scalars().all()
+        assert {r.region_code for r in rows_b} == {"IN-GJ", "IN-MH", "NATIONAL"}
+
+    # Case C: 5 US-CA + 5 across small regions (2 US-TX, 2 US-IA, 1 US-NE; remainder = 5) -> US-CA + NATIONAL publish!
+    with sf() as db:
+        # Clean previous test rows cleanly by starting on US country_code
+        owner2 = _seed_user(db, "comp2@example.org")
+        for i in range(5):
+            _seed_farm_with_parcel_and_season(
+                db,
+                owner_id=owner2.id,
+                name=f"US-CA Farm {i+1}",
+                country_code="US",
+                region_code="US-CA",
+                yield_t_ha=Decimal(str(5.0 + i * 0.2)),
+                calibrated=(i == 0),
+            )
+        for reg, count in (("US-TX", 2), ("US-IA", 2), ("US-NE", 1)):
+            for j in range(count):
+                _seed_farm_with_parcel_and_season(
+                    db,
+                    owner_id=owner2.id,
+                    name=f"{reg} Farm {j+1}",
+                    country_code="US",
+                    region_code=reg,
+                    yield_t_ha=Decimal("6.5"),
+                )
+        recompute_cooperative_benchmarks(db, scope_country_codes=["US"])
+        db.commit()
+
+        us_rows = db.execute(
+            select(CooperativeBenchmark).where(
+                CooperativeBenchmark.country_code == "US",
+                CooperativeBenchmark.metric_code == BenchmarkMetricCode.YIELD_T_HA,
+            )
+        ).scalars().all()
+        assert {r.region_code for r in us_rows} == {"US-CA", "NATIONAL"}
+        # 1 calibrated out of 5 -> 0.2; 1 calibrated out of 10 -> 0.1 (coarsened to nearest 0.1)
+        by_reg = {r.region_code: r for r in us_rows}
+        assert by_reg["US-CA"].calibrated_farm_fraction == 0.2
+        assert by_reg["NATIONAL"].calibrated_farm_fraction == 0.1
+
+
+def test_partial_economics_unpriced_harvest_mixed_currency_and_overhead_exclusion(
+    worker_db: tuple[sessionmaker[Session], JobRunner],
+) -> None:
+    sf, runner = worker_db
+    # Fresh empty DB refresh returns None cleanly without error when 0 opted-in farms exist
+    assert runner.refresh_cooperative_benchmarks_if_stale() is None
+
+    with sf() as db:
+        owner = _seed_user(db, "econ@example.org")
+        # Seed 4 baseline farms with full INR costs & INR priced harvests
+        for i in range(4):
+            f = _seed_farm_with_parcel_and_season(
+                db,
+                owner_id=owner.id,
+                name=f"Full Econ Farm {i+1}",
+                region_code="IN-GJ",
+                area_ha=10.0,
+                yield_t_ha=Decimal("5.0"),
+                cost_amount=Decimal(str((i + 1) * 1000)),
+                currency_code="INR",
+            )
+            hr = db.execute(select(HarvestRecord).where(HarvestRecord.farm_id == f.id)).scalar_one()
+            hr.gross_revenue = Decimal(str((i + 1) * 3000))
+            hr.currency_code = "INR"
+
+        # Farm 5: INR direct parcel cost ONLY + unpriced harvest (gross_revenue=None)
+        # PLUS a whole-farm overhead cost (parcel_id=None) that MUST be ignored!
+        f5 = _seed_farm_with_parcel_and_season(
+            db,
+            owner_id=owner.id,
+            name="Unpriced Harvest Farm 5",
+            region_code="IN-GJ",
+            area_ha=10.0,
+            yield_t_ha=Decimal("5.0"),
+            cost_amount=Decimal("5000"),
+            currency_code="INR",
+        )
+        s5 = db.execute(select(Season).where(Season.farm_id == f5.id)).scalar_one()
+        db.add(
+            CostEntry(
+                id=uuid.uuid4(),
+                farm_id=f5.id,
+                parcel_id=None,
+                season_id=s5.id,
+                category=CostCategory.LAND_LEASE,
+                description="Whole-farm overhead",
+                incurred_on=date(2026, 2, 1),
+                amount=Decimal("999999"),
+                currency_code="INR",
+            )
+        )
+
+        # Farm 6: INR costs + USD revenue (mixed currencies MUST NOT blend into either net_margin_per_ha)
+        f6 = _seed_farm_with_parcel_and_season(
+            db,
+            owner_id=owner.id,
+            name="Mixed Currency Farm 6",
+            region_code="IN-GJ",
+            area_ha=10.0,
+            yield_t_ha=Decimal("5.0"),
+            cost_amount=Decimal("6000"),
+            currency_code="INR",
+        )
+        hr6 = db.execute(select(HarvestRecord).where(HarvestRecord.farm_id == f6.id)).scalar_one()
+        hr6.gross_revenue = Decimal("1200")
+        hr6.currency_code = "USD"
+
+        recompute_cooperative_benchmarks(db, scope_country_codes=["IN"])
+        db.commit()
+
+        rows = db.execute(select(CooperativeBenchmark)).scalars().all()
+        by_metric_ccy = {
+            (r.region_code, r.metric_code, r.currency_code): r for r in rows
+        }
+        # All 6 farms contribute to cost_per_ha (INR) = [100, 200, 300, 400, 500, 600] (999999 overhead excluded!)
+        cost_row = by_metric_ccy[("IN-GJ", BenchmarkMetricCode.COST_PER_HA, "INR")]
+        assert cost_row.cohort_farm_count == 6
+        assert cost_row.p50_value == Decimal("350.0000")
+
+        # Only 4 farms have INR priced harvests -> gross_revenue_per_ha & net_margin_per_ha (INR) are SUPPRESSED!
+        assert ("IN-GJ", BenchmarkMetricCode.GROSS_REVENUE_PER_HA, "INR") not in by_metric_ccy
+        assert ("IN-GJ", BenchmarkMetricCode.NET_MARGIN_PER_HA, "INR") not in by_metric_ccy
+        assert ("IN-GJ", BenchmarkMetricCode.NET_MARGIN_PER_HA, "USD") not in by_metric_ccy
+
+
+def test_postgres_advisory_lock_sorted_order() -> None:
+    executed: list[tuple[str, dict[str, object] | None]] = []
+
+    class _FakeDialect:
+        name = "postgresql"
+
+    class _FakeBind:
+        dialect = _FakeDialect()
+
+    class _FakeSession:
+        def get_bind(self) -> _FakeBind:
+            return _FakeBind()
+
+        def execute(self, stmt: object, params: dict[str, object] | None = None) -> None:
+            executed.append((str(stmt), params))
+
+    _acquire_advisory_locks(_FakeSession(), {"US", "IN", "BR"})  # type: ignore[arg-type]
+    assert [p["lock_key"] for _s, p in executed if p is not None] == [
+        "coop_benchmarks:BR",
+        "coop_benchmarks:IN",
+        "coop_benchmarks:US",
+    ]
+    assert all("pg_advisory_xact_lock(hashtext(:lock_key))" in s for s, _p in executed)

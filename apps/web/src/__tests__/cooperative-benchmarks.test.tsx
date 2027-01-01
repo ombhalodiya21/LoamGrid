@@ -337,6 +337,45 @@ describe("Phase 19 Privacy-Preserving Cooperative Benchmarks UI", () => {
     );
     expect(match).toBeDefined();
     expect(match?.method_version).toBe("cooperative-benchmark-v1.0");
+    expect(
+      match?.assumptions?.some((a) => a.includes("BENCHMARK_REOPTIN_COOLDOWN_HOURS")),
+    ).toBe(true);
+    expect(
+      match?.assumptions?.some((a) => a.includes("Complementary Regional-vs-National suppression")),
+    ).toBe(true);
+  });
+
+  it("displays 429 re-opt-in cooldown error cleanly inside BenchmarkConsentCard", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, "PUT").mockResolvedValue({
+      error: {
+        error: {
+          code: "rate_limited",
+          message:
+            "Cooperative benchmarking re-opt-in is limited for 24 hours after revocation to prevent cohort probing.",
+          request_id: "req-cooldown-429",
+          details: { reason: "benchmark_reoptin_cooldown", cooldown_hours: 24 },
+        },
+      },
+      response: new Response(null, { status: 429 }),
+    } as never);
+
+    renderIntl(
+      <BenchmarkConsentCard
+        farmId={FARM_ID}
+        optIn={makeOptIn({ is_opted_in: false })}
+        canManageFarm={true}
+        userRole="admin"
+        onConsentUpdated={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Opt in & save consent/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/re-opt-in is limited for 24 hours after revocation/i),
+      ).toBeInTheDocument();
+    });
   });
 
   it("preserves inline save and revocation confirmation alerts across CooperativeBenchmarksPanel refresh", async () => {
