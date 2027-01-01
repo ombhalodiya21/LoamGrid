@@ -287,6 +287,28 @@ EXPORT_DOMAIN_REGISTRY: dict[str, ExportDomainDescriptor] = {
         ),
         resampling_notes=None,
     ),
+    "season_rollups": ExportDomainDescriptor(
+        key="season_rollups",
+        label="Multi-Season Rollups & WUE",
+        data_kind=DataKind.SATELLITE_DERIVED,
+        epistemic_badge=EpistemicBadge.ESTIMATED,
+        method_versions=("multi-season-analytics-v1.0",),
+        units={
+            "yield_t_ha": "t/ha",
+            "water_use_efficiency_kg_m3": "kg/m3",
+            "irrigation_mm": "mm",
+            "effective_precip_mm": "mm",
+            "taw_mm_used": "mm",
+            "applied_n_kg_ha": "kg/ha",
+        },
+        csv_filename="season_rollups.csv",
+        json_key="season_rollups",
+        uncertainty_notes=(
+            "Materialized multi-season yield, FAO crop water productivity, trapezoidal integrated NDVI, "
+            "calibration markers, and currency-isolated economics; missing inputs remain null/blank."
+        ),
+        resampling_notes="Discloses 20 m native Sentinel-2 SWIR/red-edge resolution when NDMI/NDRE are summarized.",
+    ),
 }
 
 ALL_EXPORT_DOMAINS: tuple[str, ...] = tuple(EXPORT_DOMAIN_REGISTRY.keys())

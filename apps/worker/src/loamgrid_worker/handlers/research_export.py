@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from loamgrid_core.agromet.fao56 import DEFAULT_ROOT_ZONE_TAW_MM
 from loamgrid_core.agromet.series import select_best_daily_series
+from loamgrid_core.analytics.rollups import recompute_season_rollups
 from loamgrid_core.exports import (
     ALL_EXPORT_DOMAINS,
     EXPORT_METHOD_VERSION,
@@ -35,6 +36,7 @@ from loamgrid_core.exports import (
     ExportParcelRecord,
     ExportSatelliteIndexRecord,
     ExportSeasonRecord,
+    ExportSeasonRollupRecord,
     ExportSensorReadingRecord,
     ExportSoilEstimateRecord,
     ExportSoilLabRecord,
@@ -46,6 +48,7 @@ from loamgrid_core.exports import (
     serialize_json_bundle,
 )
 from loamgrid_core.models.advisories import Advisory
+from loamgrid_core.models.analytics import SeasonRollup
 from loamgrid_core.models.exports import ExportFormat, ExportStatus, ResearchExport
 from loamgrid_core.models.farms import Farm, FarmQuota
 from loamgrid_core.models.infra import Job
@@ -1276,6 +1279,86 @@ def _query_bundle_and_manifest(
                 )
             )
 
+    # Release 3: Multi-Season Rollups
+    season_rollups_out: list[ExportSeasonRollupRecord] = []
+    season_rollup_sources: set[str] = set()
+    if "season_rollups" in domain_set and parcel_ids:
+        recompute_season_rollups(session, farm.id, stale_only=True)
+        rollup_stmt = (
+            select(SeasonRollup)
+            .where(
+                SeasonRollup.farm_id == farm.id,
+                SeasonRollup.parcel_id.in_(parcel_ids),
+            )
+            .order_by(SeasonRollup.season_year.asc(), SeasonRollup.parcel_id.asc())
+            .limit(max_rows_per_domain + 1)
+        )
+        if start_date is not None:
+            rollup_stmt = rollup_stmt.where(SeasonRollup.season_year >= start_date.year)
+        if end_date is not None:
+            rollup_stmt = rollup_stmt.where(SeasonRollup.season_year <= end_date.year)
+        rollup_rows = list(session.execute(rollup_stmt).scalars().all())
+        if len(rollup_rows) > max_rows_per_domain:
+            raise ExportSizeExceededError(
+                f"season_rollups domain exceeds maximum {max_rows_per_domain} rows per export."
+            )
+        for r in rollup_rows:
+            season_rollup_sources.add(f"{r.season_year}:{r.crop_slug}:{r.id}")
+            season_rollups_out.append(
+                ExportSeasonRollupRecord(
+                    rollup_id=str(r.id),
+                    parcel_id=str(r.parcel_id),
+                    parcel_code=parcel_code_by_id.get(r.parcel_id, ""),
+                    season_id=str(r.season_id),
+                    season_year=int(r.season_year),
+                    crop_name=r.crop_name,
+                    crop_slug=r.crop_slug,
+                    crop_family=r.crop_family.value,
+                    sowing_date=r.sowing_date.isoformat() if r.sowing_date else None,
+                    harvest_date=r.harvest_date.isoformat() if r.harvest_date else None,
+                    parcel_area_ha=str(r.parcel_area_ha),
+                    harvest_count=int(r.harvest_count),
+                    total_harvest_kg=str(r.total_harvest_kg) if r.total_harvest_kg is not None else None,
+                    yield_t_ha=str(r.yield_t_ha) if r.yield_t_ha is not None else None,
+                    water_balance_status=r.water_balance_status,
+                    water_balance_days_computed=int(r.water_balance_days_computed),
+                    total_precip_mm=str(r.total_precip_mm) if r.total_precip_mm is not None else None,
+                    effective_precip_mm=(
+                        str(r.effective_precip_mm) if r.effective_precip_mm is not None else None
+                    ),
+                    irrigation_mm=str(r.irrigation_mm) if r.irrigation_mm is not None else None,
+                    total_et0_mm=str(r.total_et0_mm) if r.total_et0_mm is not None else None,
+                    total_etc_mm=str(r.total_etc_mm) if r.total_etc_mm is not None else None,
+                    peak_deficit_mm=str(r.peak_deficit_mm) if r.peak_deficit_mm is not None else None,
+                    total_gdd=str(r.total_gdd) if r.total_gdd is not None else None,
+                    water_use_efficiency_kg_m3=(
+                        str(r.water_use_efficiency_kg_m3)
+                        if r.water_use_efficiency_kg_m3 is not None
+                        else None
+                    ),
+                    calibration_status=r.calibration_status.value,
+                    calibration_source=r.calibration_source,
+                    taw_mm_used=float(r.taw_mm_used),
+                    ready_scene_count=int(r.ready_scene_count),
+                    cloudy_scene_count=int(r.cloudy_scene_count),
+                    peak_ndvi=r.peak_ndvi,
+                    peak_ndvi_date=r.peak_ndvi_date.isoformat() if r.peak_ndvi_date else None,
+                    mean_ndvi=r.mean_ndvi,
+                    integrated_ndvi=r.integrated_ndvi,
+                    peak_ndmi=r.peak_ndmi,
+                    mean_ndmi=r.mean_ndmi,
+                    spectral_20m_disclosed=bool(r.spectral_20m_disclosed),
+                    applied_n_kg_ha=str(r.applied_n_kg_ha),
+                    applied_p2o5_kg_ha=str(r.applied_p2o5_kg_ha),
+                    applied_k2o_kg_ha=str(r.applied_k2o_kg_ha),
+                    application_count=int(r.application_count),
+                    scouting_event_count=int(r.scouting_event_count),
+                    economics_by_currency=list(r.economics_by_currency_json or []),
+                    method_version=r.method_version,
+                    computed_at_utc=_format_utc(r.computed_at),
+                )
+            )
+
     row_counts: dict[str, int] = {}
     if "parcels" in domain_set:
         row_counts["parcels"] = len(parcel_records)
@@ -1309,6 +1392,8 @@ def _query_bundle_and_manifest(
         row_counts["advisories"] = len(advisories_out)
     if "parcel_calibrations" in domain_set:
         row_counts["parcel_calibrations"] = len(calibrations_out)
+    if "season_rollups" in domain_set:
+        row_counts["season_rollups"] = len(season_rollups_out)
 
     domain_sources: dict[str, list[str]] = {
         "parcels": sorted(p.parcel_code for p in parcels),
@@ -1326,6 +1411,7 @@ def _query_bundle_and_manifest(
         "harvest_records": sorted(harvest_sources),
         "advisories": sorted(advisory_sources),
         "parcel_calibrations": sorted(calibration_sources),
+        "season_rollups": sorted(season_rollup_sources),
     }
 
     bundle = ExportDatasetBundle(
@@ -1346,6 +1432,7 @@ def _query_bundle_and_manifest(
         harvest_records=tuple(harvest_records_out),
         advisories=tuple(advisories_out),
         parcel_calibrations=tuple(calibrations_out),
+        season_rollups=tuple(season_rollups_out),
         requested_domains=tuple(requested_domains),
         include_farm_features=include_farm_features,
         include_simulated_telemetry=include_simulated,

@@ -419,6 +419,27 @@ export const FALLBACK_METHODOLOGY_DATA: MethodologyResponse = {
         "Peer quartiles contextualize agronomic and financial outcomes across opted-in farms and do not adjust for local microclimate, soil class, or market timing.",
       ],
     },
+    {
+      id: "multi_season_analytics",
+      name: "Multi-Season Rollups, Crop Water Productivity & Rotation History",
+      category: "research_exports",
+      formula:
+        "WUE = harvest_kg / ((P_eff + I) * 10 * area_ha); I_NDVI = sum(((v_i + v_{i+1}) / 2) * dt_days)",
+      method_version: "multi-season-analytics-v1.0",
+      data_kind: "satellite_derived",
+      native_resolution_m: 20,
+      resampling_note:
+        "Discloses 20 m native Sentinel-2 SWIR/red-edge resolution when NDMI or NDRE is summarized; NDVI integrates across SCL-ready scenes only.",
+      assumptions: [
+        "Materializes per-parcel, per-season rollups from MEASURED harvests, applications, and direct parcel costs plus ESTIMATED FAO-56 water balance and Sentinel-2 scenes.",
+        "Explicitly marks calibrated (local TAW/Kc overrides) vs. default_uncalibrated (100 mm TAW) seasons without blurring baselines.",
+        "Isolates multi-currency Decimal economics strictly by ISO-4217 currency_code and emits null gaps on fallow/missing years (connectNulls: false).",
+        "Detects consecutive same-crop streaks (>= 2 seasons) as factual non-prescriptive rotation observations.",
+      ],
+      limitations: [
+        "Multi-season trends and rotation streaks do not forecast future yields or replace certified local agronomic advice.",
+      ],
+    },
   ],
   attributions: [
     {

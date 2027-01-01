@@ -25,6 +25,7 @@ from loamgrid_core.agromet.fao56 import (
 )
 from loamgrid_core.config import Settings
 from loamgrid_core.models.advisories import Advisory, FieldTask
+from loamgrid_core.models.analytics import SeasonRollup
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
 from loamgrid_core.models.farms import Farm, FarmMembership, FarmQuota
 from loamgrid_core.models.infra import (
@@ -132,6 +133,7 @@ def cal_worker_db() -> Generator[tuple[sessionmaker[Session], Settings], None, N
         SensorReading.__table__,
         Advisory.__table__,
         FieldTask.__table__,
+        SeasonRollup.__table__,
     ):
         table.create(engine)
 

@@ -22,6 +22,7 @@ from loamgrid_core.agromet.fao56 import (
 )
 from loamgrid_core.agromet.gdd import compute_gdd_series
 from loamgrid_core.agromet.series import select_best_daily_series
+from loamgrid_core.analytics.stale_hooks import mark_season_rollup_stale
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.infra import Job
 from loamgrid_core.models.parcels import CropPreset, Parcel, Season, SeasonStatus
@@ -512,6 +513,11 @@ def handle_enrichment_weather_sync(
 
     dispatcher = create_job_dispatcher(ctx.settings)
     with ctx.session_factory() as session:
+        mark_season_rollup_stale(
+            session,
+            parcel_uuid,
+            active_season.id if active_season is not None else None,
+        )
         eval_job, _existed = dispatcher.enqueue_unique(
             session,
             job_type="advisories.evaluate_farm",

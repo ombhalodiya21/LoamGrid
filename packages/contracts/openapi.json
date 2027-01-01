@@ -4037,7 +4037,8 @@
                 "cost_entries",
                 "harvest_records",
                 "advisories",
-                "parcel_calibrations"
+                "parcel_calibrations",
+                "season_rollups"
               ],
               "type": "string"
             },
@@ -4520,6 +4521,30 @@
         "title": "CreateZoneMapRequest",
         "type": "object"
       },
+      "CropOptionItem": {
+        "additionalProperties": false,
+        "description": "Distinct crop filter metadata derived from farm rollups.",
+        "properties": {
+          "crop_family": {
+            "$ref": "#/components/schemas/CropRotationFamily"
+          },
+          "crop_name": {
+            "title": "Crop Name",
+            "type": "string"
+          },
+          "crop_slug": {
+            "title": "Crop Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "crop_slug",
+          "crop_name",
+          "crop_family"
+        ],
+        "title": "CropOptionItem",
+        "type": "object"
+      },
       "CropPresetListResponse": {
         "additionalProperties": false,
         "description": "List of available FAO-56 crop presets.",
@@ -4620,6 +4645,58 @@
           "region"
         ],
         "title": "CropPresetSummary",
+        "type": "object"
+      },
+      "CropRotationFamily": {
+        "description": "Agronomic crop family classification for multi-season rotation history.",
+        "enum": [
+          "cereal",
+          "legume",
+          "oilseed",
+          "fiber",
+          "root_tuber",
+          "vegetable",
+          "forage",
+          "other"
+        ],
+        "title": "CropRotationFamily",
+        "type": "string"
+      },
+      "CropRotationMatrixData": {
+        "additionalProperties": false,
+        "description": "Farm-wide parcel x season-year crop rotation history matrix.",
+        "properties": {
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "parcels": {
+            "items": {
+              "$ref": "#/components/schemas/ParcelRotationRow"
+            },
+            "title": "Parcels",
+            "type": "array"
+          },
+          "parcels_with_streak_count": {
+            "title": "Parcels With Streak Count",
+            "type": "integer"
+          },
+          "years": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "farm_id",
+          "years",
+          "parcels",
+          "parcels_with_streak_count"
+        ],
+        "title": "CropRotationMatrixData",
         "type": "object"
       },
       "CsvRowErrorItem": {
@@ -10727,6 +10804,95 @@
         "title": "MultiParcelComparisonData",
         "type": "object"
       },
+      "MultiSeasonAnalyticsData": {
+        "additionalProperties": false,
+        "description": "Multi-season yield, WUE, spectral, calibration, and currency-isolated margin payload.",
+        "properties": {
+          "available_crops": {
+            "items": {
+              "$ref": "#/components/schemas/CropOptionItem"
+            },
+            "title": "Available Crops",
+            "type": "array"
+          },
+          "available_currencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Available Currencies",
+            "type": "array"
+          },
+          "available_years": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Available Years",
+            "type": "array"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "parcel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Id"
+          },
+          "parcel_rollups": {
+            "items": {
+              "$ref": "#/components/schemas/ParcelSeasonRollupItem"
+            },
+            "title": "Parcel Rollups",
+            "type": "array"
+          },
+          "rotation_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParcelRotationSummarySchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "selected_currency_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Currency Code"
+          },
+          "yearly_farm_series": {
+            "items": {
+              "$ref": "#/components/schemas/YearlyFarmSeriesPoint"
+            },
+            "title": "Yearly Farm Series",
+            "type": "array"
+          }
+        },
+        "required": [
+          "farm_id",
+          "available_years",
+          "available_crops",
+          "available_currencies",
+          "parcel_rollups",
+          "yearly_farm_series"
+        ],
+        "title": "MultiSeasonAnalyticsData",
+        "type": "object"
+      },
       "NotificationPreferenceResponse": {
         "additionalProperties": false,
         "properties": {
@@ -11562,6 +11728,502 @@
         "title": "ParcelListResponse",
         "type": "object"
       },
+      "ParcelRotationRow": {
+        "additionalProperties": false,
+        "description": "Chronological crop sequence row for one parcel in CropRotationMatrix.",
+        "properties": {
+          "area_ha": {
+            "title": "Area Ha",
+            "type": "string"
+          },
+          "consecutive_same_crop_count": {
+            "title": "Consecutive Same Crop Count",
+            "type": "integer"
+          },
+          "distinct_crop_count": {
+            "title": "Distinct Crop Count",
+            "type": "integer"
+          },
+          "distinct_family_count": {
+            "title": "Distinct Family Count",
+            "type": "integer"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "parcel_code": {
+            "title": "Parcel Code",
+            "type": "string"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "parcel_name": {
+            "title": "Parcel Name",
+            "type": "string"
+          },
+          "seasons": {
+            "items": {
+              "$ref": "#/components/schemas/RotationCellItem"
+            },
+            "title": "Seasons",
+            "type": "array"
+          },
+          "streaks": {
+            "items": {
+              "$ref": "#/components/schemas/RotationStreakItem"
+            },
+            "title": "Streaks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "parcel_code",
+          "parcel_name",
+          "area_ha",
+          "seasons",
+          "distinct_crop_count",
+          "distinct_family_count",
+          "consecutive_same_crop_count"
+        ],
+        "title": "ParcelRotationRow",
+        "type": "object"
+      },
+      "ParcelRotationSummarySchema": {
+        "additionalProperties": false,
+        "description": "Non-prescriptive rotation diversity and streak summary for a single parcel.",
+        "properties": {
+          "consecutive_same_crop_count": {
+            "title": "Consecutive Same Crop Count",
+            "type": "integer"
+          },
+          "distinct_crops": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Distinct Crops",
+            "type": "array"
+          },
+          "distinct_families": {
+            "items": {
+              "$ref": "#/components/schemas/CropRotationFamily"
+            },
+            "title": "Distinct Families",
+            "type": "array"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "streaks": {
+            "items": {
+              "$ref": "#/components/schemas/RotationStreakItem"
+            },
+            "title": "Streaks",
+            "type": "array"
+          },
+          "total_seasons": {
+            "title": "Total Seasons",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parcel_id",
+          "total_seasons",
+          "distinct_crops",
+          "distinct_families",
+          "consecutive_same_crop_count"
+        ],
+        "title": "ParcelRotationSummarySchema",
+        "type": "object"
+      },
+      "ParcelSeasonRollupItem": {
+        "additionalProperties": false,
+        "description": "Materialized multi-season agronomic, spectral, calibration, and economic row.",
+        "properties": {
+          "application_count": {
+            "title": "Application Count",
+            "type": "integer"
+          },
+          "applied_k2o_kg_ha": {
+            "title": "Applied K2O Kg Ha",
+            "type": "string"
+          },
+          "applied_n_kg_ha": {
+            "title": "Applied N Kg Ha",
+            "type": "string"
+          },
+          "applied_p2o5_kg_ha": {
+            "title": "Applied P2O5 Kg Ha",
+            "type": "string"
+          },
+          "calibration_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibration Source"
+          },
+          "calibration_status": {
+            "$ref": "#/components/schemas/RollupCalibrationStatus"
+          },
+          "cloudy_scene_count": {
+            "title": "Cloudy Scene Count",
+            "type": "integer"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "crop_family": {
+            "$ref": "#/components/schemas/CropRotationFamily"
+          },
+          "crop_name": {
+            "title": "Crop Name",
+            "type": "string"
+          },
+          "crop_slug": {
+            "title": "Crop Slug",
+            "type": "string"
+          },
+          "economics_by_currency": {
+            "items": {
+              "$ref": "#/components/schemas/RollupCurrencyEconomicsItem"
+            },
+            "title": "Economics By Currency",
+            "type": "array"
+          },
+          "effective_precip_mm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Precip Mm"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "harvest_count": {
+            "title": "Harvest Count",
+            "type": "integer"
+          },
+          "harvest_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Harvest Date"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "integrated_ndvi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Integrated Ndvi"
+          },
+          "irrigation_mm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irrigation Mm"
+          },
+          "is_stale": {
+            "title": "Is Stale",
+            "type": "boolean"
+          },
+          "mean_ndmi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Ndmi"
+          },
+          "mean_ndvi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Ndvi"
+          },
+          "method_version": {
+            "title": "Method Version",
+            "type": "string"
+          },
+          "parcel_area_ha": {
+            "title": "Parcel Area Ha",
+            "type": "string"
+          },
+          "parcel_code": {
+            "title": "Parcel Code",
+            "type": "string"
+          },
+          "parcel_id": {
+            "format": "uuid",
+            "title": "Parcel Id",
+            "type": "string"
+          },
+          "parcel_name": {
+            "title": "Parcel Name",
+            "type": "string"
+          },
+          "peak_deficit_mm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Deficit Mm"
+          },
+          "peak_ndmi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Ndmi"
+          },
+          "peak_ndvi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Ndvi"
+          },
+          "peak_ndvi_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Ndvi Date"
+          },
+          "phi_warning_count": {
+            "title": "Phi Warning Count",
+            "type": "integer"
+          },
+          "ready_scene_count": {
+            "title": "Ready Scene Count",
+            "type": "integer"
+          },
+          "scouting_event_count": {
+            "title": "Scouting Event Count",
+            "type": "integer"
+          },
+          "season_id": {
+            "format": "uuid",
+            "title": "Season Id",
+            "type": "string"
+          },
+          "season_year": {
+            "title": "Season Year",
+            "type": "integer"
+          },
+          "sowing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sowing Date"
+          },
+          "spectral_20m_disclosed": {
+            "title": "Spectral 20M Disclosed",
+            "type": "boolean"
+          },
+          "taw_mm_used": {
+            "title": "Taw Mm Used",
+            "type": "number"
+          },
+          "total_et0_mm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Et0 Mm"
+          },
+          "total_etc_mm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Etc Mm"
+          },
+          "total_gdd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Gdd"
+          },
+          "total_harvest_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Harvest Kg"
+          },
+          "total_precip_mm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Precip Mm"
+          },
+          "water_balance_days_computed": {
+            "title": "Water Balance Days Computed",
+            "type": "integer"
+          },
+          "water_balance_status": {
+            "title": "Water Balance Status",
+            "type": "string"
+          },
+          "water_use_efficiency_kg_m3": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Use Efficiency Kg M3"
+          },
+          "yield_t_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yield T Ha"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "parcel_id",
+          "parcel_code",
+          "parcel_name",
+          "season_id",
+          "season_year",
+          "crop_name",
+          "crop_slug",
+          "crop_family",
+          "parcel_area_ha",
+          "harvest_count",
+          "phi_warning_count",
+          "water_balance_status",
+          "water_balance_days_computed",
+          "calibration_status",
+          "taw_mm_used",
+          "ready_scene_count",
+          "cloudy_scene_count",
+          "spectral_20m_disclosed",
+          "applied_n_kg_ha",
+          "applied_p2o5_kg_ha",
+          "applied_k2o_kg_ha",
+          "application_count",
+          "scouting_event_count",
+          "is_stale",
+          "method_version",
+          "computed_at"
+        ],
+        "title": "ParcelSeasonRollupItem",
+        "type": "object"
+      },
       "ParcelSensorsResponse": {
         "additionalProperties": false,
         "properties": {
@@ -12113,6 +12775,23 @@
         "title": "ProvenancedResponse[BenchmarkCompareData]",
         "type": "object"
       },
+      "ProvenancedResponse_CropRotationMatrixData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CropRotationMatrixData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[CropRotationMatrixData]",
+        "type": "object"
+      },
       "ProvenancedResponse_DemoAdvisoryData_": {
         "additionalProperties": false,
         "properties": {
@@ -12366,6 +13045,23 @@
           "provenance"
         ],
         "title": "ProvenancedResponse[MultiParcelComparisonData]",
+        "type": "object"
+      },
+      "ProvenancedResponse_MultiSeasonAnalyticsData_": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MultiSeasonAnalyticsData"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ProvenanceEnvelope"
+          }
+        },
+        "required": [
+          "data",
+          "provenance"
+        ],
+        "title": "ProvenancedResponse[MultiSeasonAnalyticsData]",
         "type": "object"
       },
       "ProvenancedResponse_NutrientBalanceData_": {
@@ -13001,6 +13697,90 @@
           "observed_at"
         ],
         "title": "ReadingInputItem",
+        "type": "object"
+      },
+      "RefreshAnalyticsRequest": {
+        "additionalProperties": false,
+        "description": "Optional request body for refreshing farm season rollups.",
+        "properties": {
+          "async_mode": {
+            "default": false,
+            "title": "Async Mode",
+            "type": "boolean"
+          },
+          "parcel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Id"
+          },
+          "stale_only": {
+            "default": false,
+            "title": "Stale Only",
+            "type": "boolean"
+          }
+        },
+        "title": "RefreshAnalyticsRequest",
+        "type": "object"
+      },
+      "RefreshAnalyticsResponse": {
+        "additionalProperties": false,
+        "description": "Summary returned after synchronous or queued season rollup refresh.",
+        "properties": {
+          "async_mode": {
+            "title": "Async Mode",
+            "type": "boolean"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "farm_id": {
+            "format": "uuid",
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "orphans_deleted": {
+            "title": "Orphans Deleted",
+            "type": "integer"
+          },
+          "seasons_computed": {
+            "title": "Seasons Computed",
+            "type": "integer"
+          },
+          "stale_cleared": {
+            "title": "Stale Cleared",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "farm_id",
+          "async_mode",
+          "seasons_computed",
+          "stale_cleared",
+          "orphans_deleted",
+          "computed_at"
+        ],
+        "title": "RefreshAnalyticsResponse",
         "type": "object"
       },
       "RefreshBenchmarksResponse": {
@@ -13724,6 +14504,117 @@
         "title": "RevokeInvitationResponse",
         "type": "object"
       },
+      "RollupCalibrationStatus": {
+        "description": "Calibration evidence flag captured on a materialized season rollup.",
+        "enum": [
+          "calibrated",
+          "default_uncalibrated"
+        ],
+        "title": "RollupCalibrationStatus",
+        "type": "string"
+      },
+      "RollupCurrencyEconomicsItem": {
+        "additionalProperties": false,
+        "description": "Exact 2-decimal currency-isolated economic summary for one parcel season.",
+        "properties": {
+          "breakeven_yield_t_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breakeven Yield T Ha"
+          },
+          "cost_per_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Ha"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "direct_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direct Cost"
+          },
+          "economics_status": {
+            "enum": [
+              "computed",
+              "cost_only_missing_revenue",
+              "revenue_only_missing_cost"
+            ],
+            "title": "Economics Status",
+            "type": "string"
+          },
+          "gross_revenue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Revenue"
+          },
+          "margin_per_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Per Ha"
+          },
+          "net_margin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Margin"
+          },
+          "revenue_per_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Ha"
+          }
+        },
+        "required": [
+          "currency_code",
+          "economics_status"
+        ],
+        "title": "RollupCurrencyEconomicsItem",
+        "type": "object"
+      },
       "RotateCredentialResponse": {
         "additionalProperties": false,
         "properties": {
@@ -13740,6 +14631,96 @@
           "ingest_secret"
         ],
         "title": "RotateCredentialResponse",
+        "type": "object"
+      },
+      "RotationCellItem": {
+        "additionalProperties": false,
+        "description": "Single parcel-season cell inside the CropRotationMatrix.",
+        "properties": {
+          "calibration_status": {
+            "$ref": "#/components/schemas/RollupCalibrationStatus"
+          },
+          "crop_family": {
+            "$ref": "#/components/schemas/CropRotationFamily"
+          },
+          "crop_name": {
+            "title": "Crop Name",
+            "type": "string"
+          },
+          "crop_slug": {
+            "title": "Crop Slug",
+            "type": "string"
+          },
+          "season_id": {
+            "format": "uuid",
+            "title": "Season Id",
+            "type": "string"
+          },
+          "season_year": {
+            "title": "Season Year",
+            "type": "integer"
+          },
+          "taw_mm_used": {
+            "title": "Taw Mm Used",
+            "type": "number"
+          },
+          "yield_t_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yield T Ha"
+          }
+        },
+        "required": [
+          "season_id",
+          "season_year",
+          "crop_name",
+          "crop_slug",
+          "crop_family",
+          "calibration_status",
+          "taw_mm_used"
+        ],
+        "title": "RotationCellItem",
+        "type": "object"
+      },
+      "RotationStreakItem": {
+        "additionalProperties": false,
+        "description": "Detected consecutive same-crop streak (>= 2 seasons).",
+        "properties": {
+          "crop_name": {
+            "title": "Crop Name",
+            "type": "string"
+          },
+          "crop_slug": {
+            "title": "Crop Slug",
+            "type": "string"
+          },
+          "end_year": {
+            "title": "End Year",
+            "type": "integer"
+          },
+          "season_count": {
+            "title": "Season Count",
+            "type": "integer"
+          },
+          "start_year": {
+            "title": "Start Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "crop_slug",
+          "crop_name",
+          "start_year",
+          "end_year",
+          "season_count"
+        ],
+        "title": "RotationStreakItem",
         "type": "object"
       },
       "SatelliteSceneDetailData": {
@@ -19191,6 +20172,289 @@
         "title": "WsTicketResponse",
         "type": "object"
       },
+      "YearlyCurrencySeriesItem": {
+        "additionalProperties": false,
+        "description": "Farm-level yearly financial metrics isolated to a single ISO-4217 currency.",
+        "properties": {
+          "cost_per_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Ha"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "direct_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direct Cost"
+          },
+          "economics_status": {
+            "enum": [
+              "computed",
+              "cost_only_missing_revenue",
+              "revenue_only_missing_cost",
+              "insufficient_inputs"
+            ],
+            "title": "Economics Status",
+            "type": "string"
+          },
+          "gross_revenue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Revenue"
+          },
+          "margin_per_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Per Ha"
+          },
+          "net_margin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Margin"
+          },
+          "revenue_per_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Ha"
+          },
+          "yoy_margin_per_ha_delta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YoyDeltaItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "currency_code",
+          "economics_status"
+        ],
+        "title": "YearlyCurrencySeriesItem",
+        "type": "object"
+      },
+      "YearlyFarmSeriesPoint": {
+        "additionalProperties": false,
+        "description": "Area-weighted yearly summary on a continuous year axis with explicit null gaps.",
+        "properties": {
+          "calibrated_parcel_count": {
+            "title": "Calibrated Parcel Count",
+            "type": "integer"
+          },
+          "calibration_marker": {
+            "enum": [
+              "calibrated",
+              "mixed",
+              "default_uncalibrated",
+              "none"
+            ],
+            "title": "Calibration Marker",
+            "type": "string"
+          },
+          "economics_by_currency": {
+            "items": {
+              "$ref": "#/components/schemas/YearlyCurrencySeriesItem"
+            },
+            "title": "Economics By Currency",
+            "type": "array"
+          },
+          "has_seasons": {
+            "title": "Has Seasons",
+            "type": "boolean"
+          },
+          "mean_effective_precip_mm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Effective Precip Mm"
+          },
+          "mean_integrated_ndvi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Integrated Ndvi"
+          },
+          "mean_irrigation_mm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Irrigation Mm"
+          },
+          "mean_peak_ndvi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Peak Ndvi"
+          },
+          "parcel_count": {
+            "title": "Parcel Count",
+            "type": "integer"
+          },
+          "season_count": {
+            "title": "Season Count",
+            "type": "integer"
+          },
+          "season_year": {
+            "title": "Season Year",
+            "type": "integer"
+          },
+          "total_area_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Area Ha"
+          },
+          "uncalibrated_parcel_count": {
+            "title": "Uncalibrated Parcel Count",
+            "type": "integer"
+          },
+          "weighted_wue_kg_m3": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Wue Kg M3"
+          },
+          "weighted_yield_t_ha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Yield T Ha"
+          },
+          "yoy_wue_delta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YoyDeltaItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "yoy_yield_delta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YoyDeltaItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "season_year",
+          "has_seasons",
+          "season_count",
+          "parcel_count",
+          "calibrated_parcel_count",
+          "uncalibrated_parcel_count",
+          "calibration_marker"
+        ],
+        "title": "YearlyFarmSeriesPoint",
+        "type": "object"
+      },
+      "YoyDeltaItem": {
+        "additionalProperties": false,
+        "description": "Exact Decimal year-over-year absolute and percentage delta.",
+        "properties": {
+          "absolute_delta": {
+            "title": "Absolute Delta",
+            "type": "string"
+          },
+          "pct_delta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct Delta"
+          }
+        },
+        "required": [
+          "absolute_delta"
+        ],
+        "title": "YoyDeltaItem",
+        "type": "object"
+      },
       "ZoneClusteringMethod": {
         "description": "Deterministic clustering algorithm version identifier.",
         "enum": [
@@ -22667,6 +23931,366 @@
         "summary": "Evaluate deterministic advisory rules across a farm or single parcel",
         "tags": [
           "advisories"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/analytics/multi-season": {
+      "get": {
+        "operationId": "get_farm_multi_season_analytics_api_v1_farms__farm_id__analytics_multi_season_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "parcel_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parcel Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "crop_slug",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crop Slug"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 1990,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 1990,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 3,
+                  "minLength": 3,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "auto_compute_missing",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Auto Compute Missing",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_MultiSeasonAnalyticsData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fetch multi-season farm analytics, YoY deltas, WUE, and currency-isolated margins",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/analytics/refresh": {
+      "post": {
+        "operationId": "refresh_farm_analytics_api_v1_farms__farm_id__analytics_refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshAnalyticsRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshAnalyticsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recompute farm season_rollups synchronously or queue an async worker refresh",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/farms/{farm_id}/analytics/rotation": {
+      "get": {
+        "operationId": "get_farm_crop_rotation_api_v1_farms__farm_id__analytics_rotation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_CropRotationMatrixData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fetch parcel x year crop-rotation matrix and consecutive-crop streak indicators",
+        "tags": [
+          "analytics"
         ]
       }
     },
@@ -28680,6 +30304,138 @@
         "summary": "Update parcel name, status, notes, or boundary with PostGIS re-validation",
         "tags": [
           "parcels"
+        ]
+      }
+    },
+    "/api/v1/parcels/{parcel_id}/analytics/multi-season": {
+      "get": {
+        "operationId": "get_parcel_multi_season_analytics_api_v1_parcels__parcel_id__analytics_multi_season_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parcel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parcel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 1990,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 1990,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 3,
+                  "minLength": 3,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenancedResponse_MultiSeasonAnalyticsData_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fetch parcel-scoped multi-season timeline, YoY deltas, and rotation summary",
+        "tags": [
+          "analytics"
         ]
       }
     },

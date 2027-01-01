@@ -555,6 +555,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/farms/{farm_id}/analytics/multi-season": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch multi-season farm analytics, YoY deltas, WUE, and currency-isolated margins */
+        get: operations["get_farm_multi_season_analytics_api_v1_farms__farm_id__analytics_multi_season_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/analytics/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recompute farm season_rollups synchronously or queue an async worker refresh */
+        post: operations["refresh_farm_analytics_api_v1_farms__farm_id__analytics_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farms/{farm_id}/analytics/rotation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch parcel x year crop-rotation matrix and consecutive-crop streak indicators */
+        get: operations["get_farm_crop_rotation_api_v1_farms__farm_id__analytics_rotation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/farms/{farm_id}/applications": {
         parameters: {
             query?: never;
@@ -1303,6 +1354,23 @@ export interface paths {
         head?: never;
         /** Update parcel name, status, notes, or boundary with PostGIS re-validation */
         patch: operations["update_parcel_api_v1_parcels__parcel_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/parcels/{parcel_id}/analytics/multi-season": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch parcel-scoped multi-season timeline, YoY deltas, and rotation summary */
+        get: operations["get_parcel_multi_season_analytics_api_v1_parcels__parcel_id__analytics_multi_season_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/parcels/{parcel_id}/applications": {
@@ -3444,7 +3512,7 @@ export interface components {
          */
         CreateResearchExportRequest: {
             /** Domains */
-            domains?: ("parcels" | "seasons" | "weather_daily" | "water_balance" | "soil_estimates" | "soil_lab" | "satellite_indices" | "telemetry_observed" | "telemetry_simulated" | "field_events" | "application_logs" | "cost_entries" | "harvest_records" | "advisories" | "parcel_calibrations")[];
+            domains?: ("parcels" | "seasons" | "weather_daily" | "water_balance" | "soil_estimates" | "soil_lab" | "satellite_indices" | "telemetry_observed" | "telemetry_simulated" | "field_events" | "application_logs" | "cost_entries" | "harvest_records" | "advisories" | "parcel_calibrations" | "season_rollups")[];
             /** End Date */
             end_date?: string | null;
             /**
@@ -3583,6 +3651,17 @@ export interface components {
             title?: string | null;
         };
         /**
+         * CropOptionItem
+         * @description Distinct crop filter metadata derived from farm rollups.
+         */
+        CropOptionItem: {
+            crop_family: components["schemas"]["CropRotationFamily"];
+            /** Crop Name */
+            crop_name: string;
+            /** Crop Slug */
+            crop_slug: string;
+        };
+        /**
          * CropPresetListResponse
          * @description List of available FAO-56 crop presets.
          */
@@ -3628,6 +3707,29 @@ export interface components {
             upper_temp_c: number;
             /** Version */
             version: string;
+        };
+        /**
+         * CropRotationFamily
+         * @description Agronomic crop family classification for multi-season rotation history.
+         * @enum {string}
+         */
+        CropRotationFamily: "cereal" | "legume" | "oilseed" | "fiber" | "root_tuber" | "vegetable" | "forage" | "other";
+        /**
+         * CropRotationMatrixData
+         * @description Farm-wide parcel x season-year crop rotation history matrix.
+         */
+        CropRotationMatrixData: {
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Parcels */
+            parcels: components["schemas"]["ParcelRotationRow"][];
+            /** Parcels With Streak Count */
+            parcels_with_streak_count: number;
+            /** Years */
+            years: number[];
         };
         /** CsvRowErrorItem */
         CsvRowErrorItem: {
@@ -5966,6 +6068,32 @@ export interface components {
             /** Start Date */
             start_date?: string | null;
         };
+        /**
+         * MultiSeasonAnalyticsData
+         * @description Multi-season yield, WUE, spectral, calibration, and currency-isolated margin payload.
+         */
+        MultiSeasonAnalyticsData: {
+            /** Available Crops */
+            available_crops: components["schemas"]["CropOptionItem"][];
+            /** Available Currencies */
+            available_currencies: string[];
+            /** Available Years */
+            available_years: number[];
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /** Parcel Rollups */
+            parcel_rollups: components["schemas"]["ParcelSeasonRollupItem"][];
+            rotation_summary?: components["schemas"]["ParcelRotationSummarySchema"] | null;
+            /** Selected Currency Code */
+            selected_currency_code?: string | null;
+            /** Yearly Farm Series */
+            yearly_farm_series: components["schemas"]["YearlyFarmSeriesPoint"][];
+        };
         /** NotificationPreferenceResponse */
         NotificationPreferenceResponse: {
             digest_frequency: components["schemas"]["DigestFrequency"];
@@ -6272,6 +6400,173 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * ParcelRotationRow
+         * @description Chronological crop sequence row for one parcel in CropRotationMatrix.
+         */
+        ParcelRotationRow: {
+            /** Area Ha */
+            area_ha: string;
+            /** Consecutive Same Crop Count */
+            consecutive_same_crop_count: number;
+            /** Distinct Crop Count */
+            distinct_crop_count: number;
+            /** Distinct Family Count */
+            distinct_family_count: number;
+            /** Observations */
+            observations?: string[];
+            /** Parcel Code */
+            parcel_code: string;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Parcel Name */
+            parcel_name: string;
+            /** Seasons */
+            seasons: components["schemas"]["RotationCellItem"][];
+            /** Streaks */
+            streaks?: components["schemas"]["RotationStreakItem"][];
+        };
+        /**
+         * ParcelRotationSummarySchema
+         * @description Non-prescriptive rotation diversity and streak summary for a single parcel.
+         */
+        ParcelRotationSummarySchema: {
+            /** Consecutive Same Crop Count */
+            consecutive_same_crop_count: number;
+            /** Distinct Crops */
+            distinct_crops: string[];
+            /** Distinct Families */
+            distinct_families: components["schemas"]["CropRotationFamily"][];
+            /** Observations */
+            observations?: string[];
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Streaks */
+            streaks?: components["schemas"]["RotationStreakItem"][];
+            /** Total Seasons */
+            total_seasons: number;
+        };
+        /**
+         * ParcelSeasonRollupItem
+         * @description Materialized multi-season agronomic, spectral, calibration, and economic row.
+         */
+        ParcelSeasonRollupItem: {
+            /** Application Count */
+            application_count: number;
+            /** Applied K2O Kg Ha */
+            applied_k2o_kg_ha: string;
+            /** Applied N Kg Ha */
+            applied_n_kg_ha: string;
+            /** Applied P2O5 Kg Ha */
+            applied_p2o5_kg_ha: string;
+            /** Calibration Source */
+            calibration_source?: string | null;
+            calibration_status: components["schemas"]["RollupCalibrationStatus"];
+            /** Cloudy Scene Count */
+            cloudy_scene_count: number;
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            crop_family: components["schemas"]["CropRotationFamily"];
+            /** Crop Name */
+            crop_name: string;
+            /** Crop Slug */
+            crop_slug: string;
+            /** Economics By Currency */
+            economics_by_currency?: components["schemas"]["RollupCurrencyEconomicsItem"][];
+            /** Effective Precip Mm */
+            effective_precip_mm?: string | null;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Harvest Count */
+            harvest_count: number;
+            /** Harvest Date */
+            harvest_date?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Integrated Ndvi */
+            integrated_ndvi?: number | null;
+            /** Irrigation Mm */
+            irrigation_mm?: string | null;
+            /** Is Stale */
+            is_stale: boolean;
+            /** Mean Ndmi */
+            mean_ndmi?: number | null;
+            /** Mean Ndvi */
+            mean_ndvi?: number | null;
+            /** Method Version */
+            method_version: string;
+            /** Parcel Area Ha */
+            parcel_area_ha: string;
+            /** Parcel Code */
+            parcel_code: string;
+            /**
+             * Parcel Id
+             * Format: uuid
+             */
+            parcel_id: string;
+            /** Parcel Name */
+            parcel_name: string;
+            /** Peak Deficit Mm */
+            peak_deficit_mm?: string | null;
+            /** Peak Ndmi */
+            peak_ndmi?: number | null;
+            /** Peak Ndvi */
+            peak_ndvi?: number | null;
+            /** Peak Ndvi Date */
+            peak_ndvi_date?: string | null;
+            /** Phi Warning Count */
+            phi_warning_count: number;
+            /** Ready Scene Count */
+            ready_scene_count: number;
+            /** Scouting Event Count */
+            scouting_event_count: number;
+            /**
+             * Season Id
+             * Format: uuid
+             */
+            season_id: string;
+            /** Season Year */
+            season_year: number;
+            /** Sowing Date */
+            sowing_date?: string | null;
+            /** Spectral 20M Disclosed */
+            spectral_20m_disclosed: boolean;
+            /** Taw Mm Used */
+            taw_mm_used: number;
+            /** Total Et0 Mm */
+            total_et0_mm?: string | null;
+            /** Total Etc Mm */
+            total_etc_mm?: string | null;
+            /** Total Gdd */
+            total_gdd?: string | null;
+            /** Total Harvest Kg */
+            total_harvest_kg?: string | null;
+            /** Total Precip Mm */
+            total_precip_mm?: string | null;
+            /** Water Balance Days Computed */
+            water_balance_days_computed: number;
+            /** Water Balance Status */
+            water_balance_status: string;
+            /** Water Use Efficiency Kg M3 */
+            water_use_efficiency_kg_m3?: string | null;
+            /** Yield T Ha */
+            yield_t_ha?: string | null;
+        };
         /** ParcelSensorsResponse */
         ParcelSensorsResponse: {
             /** Devices */
@@ -6480,6 +6775,11 @@ export interface components {
             data: components["schemas"]["BenchmarkCompareData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
+        /** ProvenancedResponse[CropRotationMatrixData] */
+        ProvenancedResponse_CropRotationMatrixData_: {
+            data: components["schemas"]["CropRotationMatrixData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
         /** ProvenancedResponse[DemoAdvisoryData] */
         ProvenancedResponse_DemoAdvisoryData_: {
             data: components["schemas"]["DemoAdvisoryData"];
@@ -6553,6 +6853,11 @@ export interface components {
         /** ProvenancedResponse[MultiParcelComparisonData] */
         ProvenancedResponse_MultiParcelComparisonData_: {
             data: components["schemas"]["MultiParcelComparisonData"];
+            provenance: components["schemas"]["ProvenanceEnvelope"];
+        };
+        /** ProvenancedResponse[MultiSeasonAnalyticsData] */
+        ProvenancedResponse_MultiSeasonAnalyticsData_: {
+            data: components["schemas"]["MultiSeasonAnalyticsData"];
             provenance: components["schemas"]["ProvenanceEnvelope"];
         };
         /** ProvenancedResponse[NutrientBalanceData] */
@@ -6750,6 +7055,50 @@ export interface components {
             unit: string;
             /** Value */
             value: number;
+        };
+        /**
+         * RefreshAnalyticsRequest
+         * @description Optional request body for refreshing farm season rollups.
+         */
+        RefreshAnalyticsRequest: {
+            /**
+             * Async Mode
+             * @default false
+             */
+            async_mode: boolean;
+            /** Parcel Id */
+            parcel_id?: string | null;
+            /**
+             * Stale Only
+             * @default false
+             */
+            stale_only: boolean;
+        };
+        /**
+         * RefreshAnalyticsResponse
+         * @description Summary returned after synchronous or queued season rollup refresh.
+         */
+        RefreshAnalyticsResponse: {
+            /** Async Mode */
+            async_mode: boolean;
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /**
+             * Farm Id
+             * Format: uuid
+             */
+            farm_id: string;
+            /** Job Id */
+            job_id?: string | null;
+            /** Orphans Deleted */
+            orphans_deleted: number;
+            /** Seasons Computed */
+            seasons_computed: number;
+            /** Stale Cleared */
+            stale_cleared: number;
         };
         /**
          * RefreshBenchmarksResponse
@@ -7067,11 +7416,83 @@ export interface components {
              */
             status: "revoked";
         };
+        /**
+         * RollupCalibrationStatus
+         * @description Calibration evidence flag captured on a materialized season rollup.
+         * @enum {string}
+         */
+        RollupCalibrationStatus: "calibrated" | "default_uncalibrated";
+        /**
+         * RollupCurrencyEconomicsItem
+         * @description Exact 2-decimal currency-isolated economic summary for one parcel season.
+         */
+        RollupCurrencyEconomicsItem: {
+            /** Breakeven Yield T Ha */
+            breakeven_yield_t_ha?: string | null;
+            /** Cost Per Ha */
+            cost_per_ha?: string | null;
+            /** Currency Code */
+            currency_code: string;
+            /** Direct Cost */
+            direct_cost?: string | null;
+            /**
+             * Economics Status
+             * @enum {string}
+             */
+            economics_status: "computed" | "cost_only_missing_revenue" | "revenue_only_missing_cost";
+            /** Gross Revenue */
+            gross_revenue?: string | null;
+            /** Margin Per Ha */
+            margin_per_ha?: string | null;
+            /** Net Margin */
+            net_margin?: string | null;
+            /** Revenue Per Ha */
+            revenue_per_ha?: string | null;
+        };
         /** RotateCredentialResponse */
         RotateCredentialResponse: {
             device: components["schemas"]["DeviceItem"];
             /** Ingest Secret */
             ingest_secret: string;
+        };
+        /**
+         * RotationCellItem
+         * @description Single parcel-season cell inside the CropRotationMatrix.
+         */
+        RotationCellItem: {
+            calibration_status: components["schemas"]["RollupCalibrationStatus"];
+            crop_family: components["schemas"]["CropRotationFamily"];
+            /** Crop Name */
+            crop_name: string;
+            /** Crop Slug */
+            crop_slug: string;
+            /**
+             * Season Id
+             * Format: uuid
+             */
+            season_id: string;
+            /** Season Year */
+            season_year: number;
+            /** Taw Mm Used */
+            taw_mm_used: number;
+            /** Yield T Ha */
+            yield_t_ha?: string | null;
+        };
+        /**
+         * RotationStreakItem
+         * @description Detected consecutive same-crop streak (>= 2 seasons).
+         */
+        RotationStreakItem: {
+            /** Crop Name */
+            crop_name: string;
+            /** Crop Slug */
+            crop_slug: string;
+            /** End Year */
+            end_year: number;
+            /** Season Count */
+            season_count: number;
+            /** Start Year */
+            start_year: number;
         };
         /** SatelliteSceneDetailData */
         SatelliteSceneDetailData: {
@@ -8806,6 +9227,83 @@ export interface components {
             expires_in_seconds: number;
             /** Ticket */
             ticket: string;
+        };
+        /**
+         * YearlyCurrencySeriesItem
+         * @description Farm-level yearly financial metrics isolated to a single ISO-4217 currency.
+         */
+        YearlyCurrencySeriesItem: {
+            /** Cost Per Ha */
+            cost_per_ha?: string | null;
+            /** Currency Code */
+            currency_code: string;
+            /** Direct Cost */
+            direct_cost?: string | null;
+            /**
+             * Economics Status
+             * @enum {string}
+             */
+            economics_status: "computed" | "cost_only_missing_revenue" | "revenue_only_missing_cost" | "insufficient_inputs";
+            /** Gross Revenue */
+            gross_revenue?: string | null;
+            /** Margin Per Ha */
+            margin_per_ha?: string | null;
+            /** Net Margin */
+            net_margin?: string | null;
+            /** Revenue Per Ha */
+            revenue_per_ha?: string | null;
+            yoy_margin_per_ha_delta?: components["schemas"]["YoyDeltaItem"] | null;
+        };
+        /**
+         * YearlyFarmSeriesPoint
+         * @description Area-weighted yearly summary on a continuous year axis with explicit null gaps.
+         */
+        YearlyFarmSeriesPoint: {
+            /** Calibrated Parcel Count */
+            calibrated_parcel_count: number;
+            /**
+             * Calibration Marker
+             * @enum {string}
+             */
+            calibration_marker: "calibrated" | "mixed" | "default_uncalibrated" | "none";
+            /** Economics By Currency */
+            economics_by_currency?: components["schemas"]["YearlyCurrencySeriesItem"][];
+            /** Has Seasons */
+            has_seasons: boolean;
+            /** Mean Effective Precip Mm */
+            mean_effective_precip_mm?: string | null;
+            /** Mean Integrated Ndvi */
+            mean_integrated_ndvi?: number | null;
+            /** Mean Irrigation Mm */
+            mean_irrigation_mm?: string | null;
+            /** Mean Peak Ndvi */
+            mean_peak_ndvi?: number | null;
+            /** Parcel Count */
+            parcel_count: number;
+            /** Season Count */
+            season_count: number;
+            /** Season Year */
+            season_year: number;
+            /** Total Area Ha */
+            total_area_ha?: string | null;
+            /** Uncalibrated Parcel Count */
+            uncalibrated_parcel_count: number;
+            /** Weighted Wue Kg M3 */
+            weighted_wue_kg_m3?: string | null;
+            /** Weighted Yield T Ha */
+            weighted_yield_t_ha?: string | null;
+            yoy_wue_delta?: components["schemas"]["YoyDeltaItem"] | null;
+            yoy_yield_delta?: components["schemas"]["YoyDeltaItem"] | null;
+        };
+        /**
+         * YoyDeltaItem
+         * @description Exact Decimal year-over-year absolute and percentage delta.
+         */
+        YoyDeltaItem: {
+            /** Absolute Delta */
+            absolute_delta: string;
+            /** Pct Delta */
+            pct_delta?: string | null;
         };
         /**
          * ZoneClusteringMethod
@@ -11208,6 +11706,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_farm_multi_season_analytics_api_v1_farms__farm_id__analytics_multi_season_get: {
+        parameters: {
+            query?: {
+                parcel_id?: string | null;
+                crop_slug?: string | null;
+                start_year?: number | null;
+                end_year?: number | null;
+                currency_code?: string | null;
+                auto_compute_missing?: boolean;
+            };
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_MultiSeasonAnalyticsData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    refresh_farm_analytics_api_v1_farms__farm_id__analytics_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RefreshAnalyticsRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshAnalyticsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_farm_crop_rotation_api_v1_farms__farm_id__analytics_rotation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_CropRotationMatrixData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -15129,6 +15821,68 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_parcel_multi_season_analytics_api_v1_parcels__parcel_id__analytics_multi_season_get: {
+        parameters: {
+            query?: {
+                start_year?: number | null;
+                end_year?: number | null;
+                currency_code?: string | null;
+            };
+            header?: never;
+            path: {
+                parcel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenancedResponse_MultiSeasonAnalyticsData_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

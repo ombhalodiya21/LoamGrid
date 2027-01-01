@@ -4,7 +4,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, Compass, Globe2, MapPin, Plus, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, Compass, Globe2, LineChart as LineChartIcon, MapPin, Plus, ShieldCheck, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/lib/auth/auth-context";
 import { formatArea } from "@/lib/map/units";
@@ -19,6 +19,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 export default function WorkspaceHomePage() {
   const tw = useTranslations("workspace");
   const tf = useTranslations("farms");
+  const ta = useTranslations("analytics");
   const { user } = useAuth();
   const { farms, activeFarmId, isLoading, error, requestId, refreshFarms, selectFarm } = useFarms();
   const [createOpen, setCreateOpen] = React.useState(false);
@@ -90,7 +91,39 @@ export default function WorkspaceHomePage() {
           </Card>
         ) : (
           <div className="space-y-6">
-            {activeFarmId ? <FarmActionInboxSummary farmId={activeFarmId} /> : null}
+            {activeFarmId ? (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <div className="min-w-0 lg:col-span-2">
+                  <FarmActionInboxSummary farmId={activeFarmId} />
+                </div>
+                <Card className="flex flex-col justify-between">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <LineChartIcon
+                        className="h-4 w-4 text-(--lg-pine)"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      <span>{ta("entryCardTitle")}</span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-xs leading-relaxed text-(--lg-ink-secondary)">
+                      {ta("entryCardSubtitle")}
+                    </p>
+                  </CardContent>
+                  <CardFooter>
+                    <Link
+                      href="/app/analytics"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-(--lg-pine) hover:underline"
+                    >
+                      <span>{ta("entryLinkLabel")}</span>
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    </Link>
+                  </CardFooter>
+                </Card>
+              </div>
+            ) : null}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               {farms.map((farm) => {
                 const isOwner = farm.owner_user_id === user?.id;

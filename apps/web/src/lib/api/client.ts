@@ -315,6 +315,24 @@ export type BenchmarkMetricComparisonItem = components["schemas"]["BenchmarkMetr
 export type BenchmarkCompareData = components["schemas"]["BenchmarkCompareData"];
 export type BenchmarkCompareResponse = components["schemas"]["ProvenancedResponse_BenchmarkCompareData_"];
 export type RefreshBenchmarksResponse = components["schemas"]["RefreshBenchmarksResponse"];
+export type CropRotationFamily = components["schemas"]["CropRotationFamily"];
+export type RollupCalibrationStatus = components["schemas"]["RollupCalibrationStatus"];
+export type RollupCurrencyEconomicsItem = components["schemas"]["RollupCurrencyEconomicsItem"];
+export type YoyDeltaItem = components["schemas"]["YoyDeltaItem"];
+export type YearlyCurrencySeriesItem = components["schemas"]["YearlyCurrencySeriesItem"];
+export type ParcelSeasonRollupItem = components["schemas"]["ParcelSeasonRollupItem"];
+export type YearlyFarmSeriesPoint = components["schemas"]["YearlyFarmSeriesPoint"];
+export type CropOptionItem = components["schemas"]["CropOptionItem"];
+export type RotationStreakItem = components["schemas"]["RotationStreakItem"];
+export type ParcelRotationSummarySchema = components["schemas"]["ParcelRotationSummarySchema"];
+export type MultiSeasonAnalyticsData = components["schemas"]["MultiSeasonAnalyticsData"];
+export type MultiSeasonAnalyticsResponse = components["schemas"]["ProvenancedResponse_MultiSeasonAnalyticsData_"];
+export type RotationCellItem = components["schemas"]["RotationCellItem"];
+export type ParcelRotationRow = components["schemas"]["ParcelRotationRow"];
+export type CropRotationMatrixData = components["schemas"]["CropRotationMatrixData"];
+export type CropRotationMatrixResponse = components["schemas"]["ProvenancedResponse_CropRotationMatrixData_"];
+export type RefreshAnalyticsRequest = components["schemas"]["RefreshAnalyticsRequest"];
+export type RefreshAnalyticsResponse = components["schemas"]["RefreshAnalyticsResponse"];
 
 export class ApiRequestError extends Error {
   readonly status: number;

@@ -230,6 +230,16 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] Deterministic `pytest` (Decimal quartiles, 5-parcels-on-2-farms suppression, DB `k >= 5` `CheckConstraint`, worker drain, instant `5 -> 4` cohort wipe & `6 -> 5` recompute, USD vs. INR non-blending, reciprocal opt-in gate, zero `min`/`max`/farm-ID leakage, 4-role BOLA, offline Alembic `0018` SQL round-trip; `251 passed, 4 skipped`), Vitest (`168 passed` across 25 files), 4-viewport Playwright layout smoke (`40 passed`), `preflight_release1.py --mode repo-audit` (`10/10`), and `./scripts/check.ps1` pass cleanly.
 
+### Phase 20 (Multi-Season Analytics — Release 3 `v3.0.0`): `season_rollups`, Multi-Year Yield & WUE, Crop Rotation History, Per-Currency `Decimal` Margins & Calibrated vs. Uncalibrated Markers
+- **Deliverables:**
+  - [x] `SeasonRollup` (`season_rollups`), `RollupCalibrationStatus`, `CropRotationFamily` models + Alembic migration `0019_season_rollups` (`packages/loamgrid_core`, `apps/api`)
+  - [x] Pure-Python stdlib `Decimal` rollup calculator, FAO crop water productivity (`kg/m3`), trapezoidal integrated NDVI, crop-family rotation streak analyzer, and `mark_season_rollup_stale()` helper (`packages/loamgrid_core/src/loamgrid_core/analytics/`) wired into Phase 13/15B/worker write paths
+  - [x] Worker `analytics.refresh_season_rollups` handler (`handlers/season_rollups.py`), stale-rollup sweep in `runner.py` & `cli.py`, and Release 3 `season_rollups` export domain (formula-safe `season_rollups.csv` + JSON)
+  - [x] BOLA-scoped Multi-Season Analytics & Rotation APIs (`apps/api/src/loamgrid_api/routers/analytics.py`), `GET /api/v1/methodology` (`multi-season-analytics-v1.0`) sync, and OpenAPI/TS zero-drift contracts
+  - [x] Daylight `/app/analytics` workspace (`YearOverYearTrendCharts` with `connectNulls: false` and solid-diamond calibrated vs. hollow-circle uncalibrated markers, per-currency selector, `CropRotationMatrix`, `SeasonRollupTable`), `ParcelSeasonHistoryCard` on `/app/parcels/[parcelId]`, `season_rollups` in `ExportBuilderCard`, entry links from `/app`, `/app/research`, and `/app/operations` (preserving 5-tab mobile `AppLeftRail`), and `/methodology` fallback sync (`apps/web`)
+- **Exit Gate (Verified):**
+  - [x] Deterministic `pytest` (Decimal WUE, trapezoidal NDVI excluding cloudy scenes, mixed-currency isolation, crop-rotation streaks, worker drain + orphan cleanup + `season_rollups` CSV/JSON export, continuous year axis with `null` fallow gaps, live stale hooks, 4-role BOLA, offline Alembic `0019` SQL round-trip; `264 passed, 4 skipped`), Vitest (`175 passed` across 26 files), 4-viewport Playwright layout smoke (`40 passed`), `preflight_release1.py --mode repo-audit` (`10/10`), and `./scripts/check.ps1` pass cleanly with `loamgrid_core` and `apps/api` 100% free of heavy raster/ML/dataframe/MQTT dependencies.
+
 ### Phase 19: Performance, Accessibility (WCAG AA) & Offline Field Testing
 - **Deliverables:**
   - [ ] Bundle size audit, PostGIS query `EXPLAIN ANALYZE` verification, WCAG AA daylight contrast audit across all routes

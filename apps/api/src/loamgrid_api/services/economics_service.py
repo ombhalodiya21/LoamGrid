@@ -24,6 +24,7 @@ from loamgrid_api.schemas.operations import (
     UpdateCostEntryRequest,
 )
 from loamgrid_api.services.audit import record_audit_event
+from loamgrid_core.analytics.stale_hooks import mark_season_rollup_stale
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.operations import (
@@ -257,6 +258,8 @@ def create_cost_entry(
             "currency_code": currency_code,
         },
     )
+    if row.parcel_id is not None:
+        mark_season_rollup_stale(db, row.parcel_id, row.season_id)
     db.commit()
     db.refresh(row)
     return _to_cost_schema(row, parcel_name=parcel_name)
@@ -271,6 +274,8 @@ def update_cost_entry(
     request_id: str | None = None,
     ip_address: str | None = None,
 ) -> CostEntrySchema:
+    old_parcel_id = cost.parcel_id
+    old_season_id = cost.season_id
     if "parcel_id" in payload.model_fields_set:
         if payload.parcel_id is not None:
             parcel = db.get(Parcel, payload.parcel_id)
@@ -321,6 +326,13 @@ def update_cost_entry(
         ip_address=ip_address,
         detail={"updated_fields": sorted(payload.model_fields_set)},
     )
+    if old_parcel_id is not None:
+        mark_season_rollup_stale(db, old_parcel_id, old_season_id)
+    if cost.parcel_id is not None and (cost.parcel_id, cost.season_id) != (
+        old_parcel_id,
+        old_season_id,
+    ):
+        mark_season_rollup_stale(db, cost.parcel_id, cost.season_id)
     db.commit()
     db.refresh(cost)
 
@@ -353,6 +365,8 @@ def archive_cost_entry(
         ip_address=ip_address,
         detail={"category": cost.category.value, "amount": str(cost.amount)},
     )
+    if cost.parcel_id is not None:
+        mark_season_rollup_stale(db, cost.parcel_id, cost.season_id)
     db.commit()
     return ArchiveResourceResponse(id=cost.id, archived=True, archived_at=now_utc)
 
@@ -565,6 +579,7 @@ def create_harvest_record(
             "phi_warning_flag": phi_flag,
         },
     )
+    mark_season_rollup_stale(db, parcel.id, payload.season_id)
     db.commit()
     db.refresh(row)
     return _to_harvest_schema(row, parcel_name=parcel.name, phi_warning_message=phi_message)
@@ -591,6 +606,7 @@ def archive_harvest_record(
         ip_address=ip_address,
         detail={"parcel_id": str(harvest.parcel_id), "crop_name": harvest.crop_name},
     )
+    mark_season_rollup_stale(db, harvest.parcel_id, harvest.season_id)
     db.commit()
     return ArchiveResourceResponse(id=harvest.id, archived=True, archived_at=now_utc)
 

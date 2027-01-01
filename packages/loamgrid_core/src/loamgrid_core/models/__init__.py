@@ -11,6 +11,11 @@ from loamgrid_core.models.advisories import (
     TaskPriority,
     TaskStatus,
 )
+from loamgrid_core.models.analytics import (
+    CropRotationFamily,
+    RollupCalibrationStatus,
+    SeasonRollup,
+)
 from loamgrid_core.models.auth import (
     AuditEvent,
     AuthSession,
@@ -156,6 +161,7 @@ __all__ = [
     "CostCategory",
     "CostEntry",
     "CropPreset",
+    "CropRotationFamily",
     "Device",
     "DeviceStatus",
     "DeviceType",
@@ -205,9 +211,11 @@ __all__ = [
     "RasterAssetKind",
     "ResearchExperiment",
     "ResearchExport",
+    "RollupCalibrationStatus",
     "SatelliteScene",
     "SatelliteSceneStatus",
     "Season",
+    "SeasonRollup",
     "SeasonStatus",
     "SensorDataKind",
     "SensorMetricCode",

@@ -171,6 +171,17 @@ def _run_maintenance_safely(runner: JobRunner, *, include_digests: bool = True) 
     except Exception as exc:  # noqa: BLE001
         logger.warning("Cooperative benchmark refresh skipped due to %s", type(exc).__name__)
 
+    try:
+        rollup_results = runner.refresh_stale_season_rollups(max_farms=20)
+        if rollup_results:
+            logger.info(
+                "Refreshed stale season rollups (farms=%s, seasons_computed=%s)",
+                len(rollup_results),
+                sum(r.seasons_computed for r in rollup_results),
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Stale season rollup refresh skipped due to %s", type(exc).__name__)
+
     if include_digests:
         _enqueue_due_digests_safely(runner)
 

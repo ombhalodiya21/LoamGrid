@@ -29,6 +29,7 @@ def test_migrations_0001_to_0015_offline_upgrade_and_downgrade_sql() -> None:
     revisions = list(script.walk_revisions("base", "head"))
     revision_ids = [rev.revision for rev in revisions]
     assert revision_ids == [
+        "0019_season_rollups",
         "0018_cooperative_benchmarks",
         "0017_mqtt_hardware_gateway",
         "0016_vra_prescriptions",
@@ -100,6 +101,7 @@ def test_migrations_0001_to_0015_offline_upgrade_and_downgrade_sql() -> None:
         "mqtt_ingest_logs",
         "benchmark_opt_ins",
         "cooperative_benchmarks",
+        "season_rollups",
     ):
         assert f"CREATE TABLE {expected_table}" in upgrade_sql
 
@@ -195,6 +197,11 @@ def test_migrations_0001_to_0015_offline_upgrade_and_downgrade_sql() -> None:
     assert "uq_coop_benchmarks_cohort_metric" in upgrade_sql
     assert "ix_coop_benchmarks_scope" in upgrade_sql
     assert "ix_benchmark_opt_ins_opted_region" in upgrade_sql
+    assert "CREATE TYPE rollup_calibration_status" in upgrade_sql
+    assert "CREATE TYPE crop_rotation_family" in upgrade_sql
+    assert "uq_season_rollups_parcel_season" in upgrade_sql
+    assert "ix_season_rollups_farm_year_crop" in upgrade_sql
+    assert "ix_season_rollups_farm_stale" in upgrade_sql
 
     downgrade_0005_buf = io.StringIO()
     with contextlib.redirect_stdout(downgrade_0005_buf):
@@ -417,6 +424,19 @@ def test_migrations_0001_to_0015_offline_upgrade_and_downgrade_sql() -> None:
     assert "DROP TABLE benchmark_opt_ins" in downgrade_0018_sql
     assert "DROP TYPE benchmark_metric_code" in downgrade_0018_sql
 
+    downgrade_0019_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_0019_buf):
+        command.downgrade(
+            _alembic_config(),
+            "0019_season_rollups:0018_cooperative_benchmarks",
+            sql=True,
+        )
+    downgrade_0019_sql = downgrade_0019_buf.getvalue()
+
+    assert "DROP TABLE season_rollups" in downgrade_0019_sql
+    assert "DROP TYPE crop_rotation_family" in downgrade_0019_sql
+    assert "DROP TYPE rollup_calibration_status" in downgrade_0019_sql
+
 
 def test_migration_0017_live_round_trip_when_integration_enabled() -> None:
     if os.environ.get("LOAMGRID_RUN_INTEGRATION") != "1":
@@ -433,19 +453,19 @@ def test_migration_0017_live_round_trip_when_integration_enabled() -> None:
     engine = create_db_engine(db_url)
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0018_cooperative_benchmarks"
+        assert rev == "0019_season_rollups"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
 
-    command.downgrade(cfg, "0017_mqtt_hardware_gateway")
+    command.downgrade(cfg, "0018_cooperative_benchmarks")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0017_mqtt_hardware_gateway"
+        assert rev == "0018_cooperative_benchmarks"
 
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar_one()
-        assert rev == "0018_cooperative_benchmarks"
+        assert rev == "0019_season_rollups"
         circuit_count = conn.execute(text("SELECT COUNT(*) FROM provider_circuits")).scalar_one()
         assert circuit_count == 4
     engine.dispose()

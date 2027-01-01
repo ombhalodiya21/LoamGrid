@@ -16,11 +16,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from loamgrid_core.adapters.email import EmailAdapter
 from loamgrid_core.adapters.storage import StorageAdapter
+from loamgrid_core.analytics.rollups import RollupRefreshResult, recompute_season_rollups
 from loamgrid_core.benchmarks.aggregator import (
     RecomputeBenchmarksResult,
     recompute_cooperative_benchmarks,
 )
 from loamgrid_core.config import Settings
+from loamgrid_core.models.analytics import SeasonRollup
 from loamgrid_core.models.benchmarks import BenchmarkOptIn, CooperativeBenchmark
 from loamgrid_core.models.infra import Job, JobStatus
 from loamgrid_core.notifications.digest_service import enqueue_due_scheduled_digests
@@ -54,6 +56,7 @@ from loamgrid_worker.handlers.research_export import handle_export_research_bund
 from loamgrid_worker.handlers.satellite_discovery import (
     handle_enrichment_satellite_discovery,
 )
+from loamgrid_worker.handlers.season_rollups import handle_analytics_refresh_season_rollups
 from loamgrid_worker.handlers.soil_baseline import handle_enrichment_soil_baseline
 from loamgrid_worker.handlers.system import handle_noop_health
 from loamgrid_worker.handlers.vra_export import handle_export_vra_prescription
@@ -138,6 +141,7 @@ class JobRunner:
             "zones.generate_map": handle_zones_generate_map,
             "export.vra_prescription": handle_export_vra_prescription,
             "benchmarks.recompute_cohorts": handle_benchmarks_recompute_cohorts,
+            "analytics.refresh_season_rollups": handle_analytics_refresh_season_rollups,
         }
 
     def reclaim_stale_jobs(self, *, now: datetime | None = None) -> int:
@@ -545,6 +549,27 @@ class JobRunner:
             result = recompute_cooperative_benchmarks(session)
             session.commit()
             return result
+
+    def refresh_stale_season_rollups(self, *, max_farms: int = 20) -> list[RollupRefreshResult]:
+        """Recompute stale season_rollups for up to max_farms per maintenance sweep."""
+        with self.session_factory() as session:
+            stale_farm_ids = list(
+                session.execute(
+                    select(SeasonRollup.farm_id)
+                    .where(SeasonRollup.is_stale.is_(True))
+                    .distinct()
+                    .limit(max_farms)
+                )
+                .scalars()
+                .all()
+            )
+            if not stale_farm_ids:
+                return []
+            results: list[RollupRefreshResult] = []
+            for fid in stale_farm_ids:
+                results.append(recompute_season_rollups(session, fid, stale_only=True))
+            session.commit()
+            return results
 
     def drain(
         self,

@@ -1143,6 +1143,31 @@ for (const vp of VIEWPORTS) {
           }),
         });
       });
+      await page.route(`**/api/v1/parcels/${smokeParcelId}/analytics/multi-season*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              farm_id: smokeFarmId,
+              parcel_id: smokeParcelId,
+              selected_currency_code: null,
+              available_years: [],
+              available_crops: [],
+              available_currencies: [],
+              parcel_rollups: [],
+              yearly_farm_series: [],
+              rotation_summary: null,
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              data_kind: "observed",
+              epistemic_badge: "INSUFFICIENT_INPUTS",
+              method_version: "multi-season-analytics-v1.0",
+            },
+          }),
+        });
+      });
       await page.route(`**/api/v1/parcels/${smokeParcelId}*`, async (route) => {
         await route.fulfill({
           status: 200,
@@ -2195,6 +2220,237 @@ for (const vp of VIEWPORTS) {
       ).toBeVisible({ timeout: 15_000 });
       await assertZeroHorizontalOverflow(page, `/app/settings/profile @ ${vp.name}`);
       await assertZeroSiblingOverlaps(page, `/app/settings/profile @ ${vp.name}`);
+
+      await page.route(`**/api/v1/farms/${smokeFarmId}/analytics/multi-season*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              farm_id: smokeFarmId,
+              parcel_id: null,
+              selected_currency_code: "INR",
+              available_years: [2024, 2026],
+              available_crops: [
+                { crop_slug: "winter_wheat", crop_name: "Winter Wheat", crop_family: "cereal" },
+              ],
+              available_currencies: ["INR"],
+              parcel_rollups: [
+                {
+                  id: "99999999-9999-4999-8999-999999999999",
+                  farm_id: smokeFarmId,
+                  parcel_id: smokeParcelId,
+                  parcel_code: "SMK-01",
+                  parcel_name: "Smoke North Block",
+                  season_id: "88888888-8888-4888-8888-888888888888",
+                  season_year: 2026,
+                  crop_name: "Winter Wheat",
+                  crop_slug: "winter_wheat",
+                  crop_family: "cereal",
+                  sowing_date: "2026-01-10",
+                  harvest_date: "2026-04-20",
+                  parcel_area_ha: "10.0000",
+                  harvest_count: 1,
+                  total_harvest_kg: "52000.00",
+                  yield_t_ha: "5.2000",
+                  phi_warning_count: 0,
+                  water_balance_status: "computed",
+                  water_balance_days_computed: 90,
+                  total_precip_mm: "300.00",
+                  effective_precip_mm: "250.00",
+                  irrigation_mm: "120.00",
+                  total_et0_mm: "360.00",
+                  total_etc_mm: "330.00",
+                  peak_deficit_mm: "40.00",
+                  total_gdd: "1420.00",
+                  water_use_efficiency_kg_m3: "1.4054",
+                  calibration_status: "calibrated",
+                  calibration_source: "lab_calibrated",
+                  taw_mm_used: 165,
+                  ready_scene_count: 3,
+                  cloudy_scene_count: 1,
+                  peak_ndvi: 0.81,
+                  peak_ndvi_date: "2026-03-15",
+                  mean_ndvi: 0.65,
+                  integrated_ndvi: 19.4,
+                  peak_ndmi: 0.36,
+                  mean_ndmi: 0.28,
+                  spectral_20m_disclosed: true,
+                  applied_n_kg_ha: "110.00",
+                  applied_p2o5_kg_ha: "40.00",
+                  applied_k2o_kg_ha: "20.00",
+                  application_count: 2,
+                  scouting_event_count: 1,
+                  economics_by_currency: [
+                    {
+                      currency_code: "INR",
+                      direct_cost: "120000.00",
+                      cost_per_ha: "12000.00",
+                      gross_revenue: "420000.00",
+                      revenue_per_ha: "42000.00",
+                      net_margin: "300000.00",
+                      margin_per_ha: "30000.00",
+                      breakeven_yield_t_ha: "1.4857",
+                      economics_status: "computed",
+                    },
+                  ],
+                  is_stale: false,
+                  method_version: "multi-season-analytics-v1.0",
+                  computed_at: "2027-01-01T10:00:00Z",
+                },
+              ],
+              yearly_farm_series: [
+                {
+                  season_year: 2024,
+                  has_seasons: true,
+                  season_count: 1,
+                  parcel_count: 1,
+                  total_area_ha: "10.0000",
+                  weighted_yield_t_ha: "4.1000",
+                  weighted_wue_kg_m3: "1.0500",
+                  mean_irrigation_mm: "130.00",
+                  mean_effective_precip_mm: "210.00",
+                  mean_peak_ndvi: 0.74,
+                  mean_integrated_ndvi: 15.2,
+                  calibrated_parcel_count: 0,
+                  uncalibrated_parcel_count: 1,
+                  calibration_marker: "default_uncalibrated",
+                  yoy_yield_delta: null,
+                  yoy_wue_delta: null,
+                  economics_by_currency: [],
+                },
+                {
+                  season_year: 2025,
+                  has_seasons: false,
+                  season_count: 0,
+                  parcel_count: 0,
+                  total_area_ha: null,
+                  weighted_yield_t_ha: null,
+                  weighted_wue_kg_m3: null,
+                  mean_irrigation_mm: null,
+                  mean_effective_precip_mm: null,
+                  mean_peak_ndvi: null,
+                  mean_integrated_ndvi: null,
+                  calibrated_parcel_count: 0,
+                  uncalibrated_parcel_count: 0,
+                  calibration_marker: "none",
+                  yoy_yield_delta: null,
+                  yoy_wue_delta: null,
+                  economics_by_currency: [],
+                },
+                {
+                  season_year: 2026,
+                  has_seasons: true,
+                  season_count: 1,
+                  parcel_count: 1,
+                  total_area_ha: "10.0000",
+                  weighted_yield_t_ha: "5.2000",
+                  weighted_wue_kg_m3: "1.4054",
+                  mean_irrigation_mm: "120.00",
+                  mean_effective_precip_mm: "250.00",
+                  mean_peak_ndvi: 0.81,
+                  mean_integrated_ndvi: 19.4,
+                  calibrated_parcel_count: 1,
+                  uncalibrated_parcel_count: 0,
+                  calibration_marker: "calibrated",
+                  yoy_yield_delta: null,
+                  yoy_wue_delta: null,
+                  economics_by_currency: [
+                    {
+                      currency_code: "INR",
+                      direct_cost: "120000.00",
+                      cost_per_ha: "12000.00",
+                      gross_revenue: "420000.00",
+                      revenue_per_ha: "42000.00",
+                      net_margin: "300000.00",
+                      margin_per_ha: "30000.00",
+                      economics_status: "computed",
+                      yoy_margin_per_ha_delta: null,
+                    },
+                  ],
+                },
+              ],
+              rotation_summary: null,
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              data_kind: "satellite_derived",
+              epistemic_badge: "ESTIMATED",
+              method_version: "multi-season-analytics-v1.0",
+            },
+          }),
+        });
+      });
+      await page.route(`**/api/v1/farms/${smokeFarmId}/analytics/rotation*`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              farm_id: smokeFarmId,
+              years: [2024, 2025, 2026],
+              parcels_with_streak_count: 0,
+              parcels: [
+                {
+                  parcel_id: smokeParcelId,
+                  parcel_code: "SMK-01",
+                  parcel_name: "Smoke North Block",
+                  area_ha: "10.0000",
+                  seasons: [
+                    {
+                      season_id: "77777777-7777-4777-8777-777777777777",
+                      season_year: 2024,
+                      crop_name: "Soybean",
+                      crop_slug: "soybean",
+                      crop_family: "legume",
+                      yield_t_ha: "4.1000",
+                      calibration_status: "default_uncalibrated",
+                      taw_mm_used: 100,
+                    },
+                    {
+                      season_id: "88888888-8888-4888-8888-888888888888",
+                      season_year: 2026,
+                      crop_name: "Winter Wheat",
+                      crop_slug: "winter_wheat",
+                      crop_family: "cereal",
+                      yield_t_ha: "5.2000",
+                      calibration_status: "calibrated",
+                      taw_mm_used: 165,
+                    },
+                  ],
+                  distinct_crop_count: 2,
+                  distinct_family_count: 2,
+                  consecutive_same_crop_count: 0,
+                  streaks: [],
+                  observations: [],
+                },
+              ],
+            },
+            provenance: {
+              ...smokeWeatherProv,
+              data_kind: "satellite_derived",
+              epistemic_badge: "ESTIMATED",
+              method_version: "multi-season-analytics-v1.0",
+            },
+          }),
+        });
+      });
+
+      await page.goto("/app/analytics", { waitUntil: "load" });
+      await expect(
+        page.getByRole("heading", { name: "Multi-Season Analytics" }).filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId("crop-rotation-matrix").filter({ visible: true }).first()).toBeVisible();
+      await expect(page.getByTestId("season-rollup-table").filter({ visible: true }).first()).toBeVisible();
+      if (vp.width < 1024) {
+        const mobileNavCount = await page
+          .locator('nav[aria-label="Workspace sections"] a')
+          .filter({ visible: true })
+          .count();
+        expect(mobileNavCount).toBe(5);
+      }
+      await assertZeroHorizontalOverflow(page, `/app/analytics @ ${vp.name}`);
+      await assertZeroSiblingOverlaps(page, `/app/analytics @ ${vp.name}`);
 
       guard.assertClean();
     });

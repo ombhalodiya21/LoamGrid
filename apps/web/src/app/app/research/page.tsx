@@ -5,7 +5,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FlaskConical, HardDrive } from "lucide-react";
+import { ArrowRight, FlaskConical, HardDrive, LineChart as LineChartIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   apiClient,
@@ -69,6 +69,7 @@ function ResearchWorkspaceInner() {
   const tr = useTranslations("research");
   const tf = useTranslations("farms");
   const te = useTranslations("exports");
+  const ta = useTranslations("analytics");
   const searchParams = useSearchParams();
 
   const { user } = useAuth();
@@ -170,28 +171,38 @@ function ResearchWorkspaceInner() {
         </div>
 
         {activeFarm ? (
-          <div className="w-full rounded-[12px] border border-(--lg-border) bg-(--lg-surface) px-3.5 py-2.5 text-xs sm:w-auto sm:min-w-[220px]">
-            <div className="flex items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 font-medium text-(--lg-ink-secondary)">
-                <HardDrive
-                  className="h-3.5 w-3.5 text-(--lg-ink-muted)"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/app/analytics"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3 text-xs font-semibold text-(--lg-pine) transition-colors duration-150 hover:bg-(--lg-surface-muted)"
+            >
+              <LineChartIcon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>{ta("entryLinkLabel")}</span>
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            </Link>
+            <div className="w-full rounded-[12px] border border-(--lg-border) bg-(--lg-surface) px-3.5 py-2.5 text-xs sm:w-auto sm:min-w-[220px]">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 font-medium text-(--lg-ink-secondary)">
+                  <HardDrive
+                    className="h-3.5 w-3.5 text-(--lg-ink-muted)"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  {tr("storageMeterLabel")}
+                </span>
+                <span className="tabular-data font-semibold text-(--lg-ink-primary)">
+                  {tr("storageMeterValue", {
+                    used: storageUsedMb.toFixed(1),
+                    limit: storageLimitMb.toFixed(0),
+                  })}
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-(--lg-surface-muted)">
+                <div
+                  style={{ width: `${Math.round(storageRatio * 100)}%` }}
+                  className="h-full rounded-full bg-(--lg-pine) transition-all duration-150"
                 />
-                {tr("storageMeterLabel")}
-              </span>
-              <span className="tabular-data font-semibold text-(--lg-ink-primary)">
-                {tr("storageMeterValue", {
-                  used: storageUsedMb.toFixed(1),
-                  limit: storageLimitMb.toFixed(0),
-                })}
-              </span>
-            </div>
-            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-(--lg-surface-muted)">
-              <div
-                style={{ width: `${Math.round(storageRatio * 100)}%` }}
-                className="h-full rounded-full bg-(--lg-pine) transition-all duration-150"
-              />
+              </div>
             </div>
           </div>
         ) : null}

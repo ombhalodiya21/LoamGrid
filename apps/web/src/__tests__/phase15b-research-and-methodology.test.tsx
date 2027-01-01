@@ -568,6 +568,7 @@ describe("Phase 15B Calibrations, Multi-Parcel Comparisons, Release 2 Exports & 
       vra_prescription_export: "vra-export-v1.0",
       mqtt_hardware_gateway: "mqtt-webhook-v1.0",
       cooperative_benchmarks: "cooperative-benchmark-v1.0",
+      multi_season_analytics: "multi-season-analytics-v1.0",
     };
 
     const actualMap = Object.fromEntries(

@@ -107,6 +107,16 @@ class RecomputeBenchmarksPayload(BaseModel):
     season_year: int | None = Field(default=None, ge=1990, le=2100)
 
 
+class RefreshSeasonRollupsPayload(BaseModel):
+    """Strict payload schema for analytics.refresh_season_rollups."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    farm_id: uuid.UUID
+    parcel_id: uuid.UUID | None = None
+    stale_only: bool = True
+
+
 JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "system.noop_health": NoopHealthPayload,
     "enrichment.weather_sync": WeatherSyncPayload,
@@ -119,6 +129,7 @@ JOB_PAYLOAD_REGISTRY: dict[str, type[BaseModel]] = {
     "zones.generate_map": GenerateZoneMapPayload,
     "export.vra_prescription": ExportVraPrescriptionPayload,
     "benchmarks.recompute_cohorts": RecomputeBenchmarksPayload,
+    "analytics.refresh_season_rollups": RefreshSeasonRollupsPayload,
 }
 
 

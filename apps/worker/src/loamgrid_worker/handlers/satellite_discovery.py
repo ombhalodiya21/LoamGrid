@@ -17,6 +17,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from loamgrid_core.adapters.jobs import create_job_dispatcher
+from loamgrid_core.analytics.stale_hooks import mark_season_rollup_stale
 from loamgrid_core.models.farms import FarmQuota
 from loamgrid_core.models.infra import Job
 from loamgrid_core.models.parcels import Parcel
@@ -713,6 +714,8 @@ def handle_enrichment_satellite_discovery(
 
     dispatcher = create_job_dispatcher(ctx.settings)
     with ctx.session_factory() as session:
+        if scenes_ready > 0 or scenes_unavailable_cloudy > 0:
+            mark_season_rollup_stale(session, parcel_uuid)
         eval_job, _existed = dispatcher.enqueue_unique(
             session,
             job_type="advisories.evaluate_farm",
