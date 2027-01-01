@@ -49,6 +49,7 @@ import { ParcelSensorsTab } from "@/components/telemetry/ParcelSensorsTab";
 import { ParcelScoutingTab } from "@/components/scouting/ParcelScoutingTab";
 import { ParcelOperationsTab } from "@/components/operations/ParcelOperationsTab";
 import { ParcelAdvisoriesTab } from "@/components/advisories/ParcelAdvisoriesTab";
+import { ParcelSeasonHistoryCard } from "@/components/analytics/ParcelSeasonHistoryCard";
 import { ParcelZonesTab } from "@/components/zones/ParcelZonesTab";
 
 export interface ParcelInspectorDrawerProps {
@@ -385,6 +386,8 @@ export function ParcelInspectorDrawer({
                 <p className="mt-1 leading-relaxed text-(--lg-ink-secondary)">{parcel.notes}</p>
               </div>
             ) : null}
+
+            <ParcelSeasonHistoryCard parcelId={parcel.id} preferredUnits={preferredUnits} />
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button

@@ -28,6 +28,7 @@ ExportDomainCode = Literal[
     "harvest_records",
     "advisories",
     "parcel_calibrations",
+    "season_rollups",
 ]
 
 

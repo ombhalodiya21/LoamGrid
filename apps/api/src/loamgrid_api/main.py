@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from loamgrid_api.errors import register_exception_handlers
 from loamgrid_api.logging import configure_logging, request_id_ctx
 from loamgrid_api.routers.advisories import router as advisories_router
+from loamgrid_api.routers.analytics import router as analytics_router
 from loamgrid_api.routers.auth import router as auth_router
 from loamgrid_api.routers.benchmarks import router as benchmarks_router
 from loamgrid_api.routers.demo import router as demo_router
@@ -171,6 +172,7 @@ def create_app(
     fastapi_app.include_router(zones_router)
     fastapi_app.include_router(vra_router)
     fastapi_app.include_router(benchmarks_router)
+    fastapi_app.include_router(analytics_router)
     fastapi_app.include_router(ws_router)
     fastapi_app.include_router(demo_router)
 

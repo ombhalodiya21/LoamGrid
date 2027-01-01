@@ -40,6 +40,7 @@ from loamgrid_api.services.weather_service import (
     recompute_parcel_season_water_balance,
 )
 from loamgrid_core.adapters.jobs import JobDispatcher
+from loamgrid_core.analytics.stale_hooks import mark_season_rollup_stale
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.infra import JobStatus
@@ -1108,6 +1109,7 @@ def create_application_log(
         should_eval_advisories = True
         eval_parcel_id = None
 
+    mark_season_rollup_stale(db, parcel.id, season.id if season is not None else None)
     db.commit()
     db.refresh(app_log)
 
@@ -1256,6 +1258,7 @@ def archive_application_log(
             "archived_auto_costs": len(linked_auto_costs),
         },
     )
+    mark_season_rollup_stale(db, parcel.id, locked_app.season_id)
     db.commit()
     return ArchiveResourceResponse(id=locked_app.id, archived=True, archived_at=now_utc)
 

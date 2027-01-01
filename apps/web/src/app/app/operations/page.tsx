@@ -5,7 +5,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ClipboardList } from "lucide-react";
+import { ArrowRight, ClipboardList, LineChart as LineChartIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   apiClient,
@@ -39,6 +39,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 function OperationsWorkspaceInner() {
   const t = useTranslations("operations");
   const tf = useTranslations("farms");
+  const ta = useTranslations("analytics");
   const searchParams = useSearchParams();
   const initialParcelFilter = searchParams.get("parcelId") ?? "";
 
@@ -258,6 +259,14 @@ function OperationsWorkspaceInner() {
 
         {activeFarm ? (
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/app/analytics"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-(--lg-border-strong) bg-(--lg-surface) px-3 text-xs font-semibold text-(--lg-pine) transition-colors duration-150 hover:bg-(--lg-surface-muted)"
+            >
+              <LineChartIcon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>{ta("entryLinkLabel")}</span>
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            </Link>
             <select
               aria-label={t("filterParcelLabel")}
               value={selectedParcelId}

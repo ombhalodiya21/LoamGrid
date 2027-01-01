@@ -28,6 +28,7 @@ from loamgrid_core.models.advisories import (
     FieldTask,
     NotificationPreference,
 )
+from loamgrid_core.models.analytics import SeasonRollup
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
 from loamgrid_core.models.benchmarks import BenchmarkOptIn, CooperativeBenchmark
 from loamgrid_core.models.exports import ResearchExport
@@ -147,6 +148,7 @@ for _model_cls in (
     VraZoneRate,
     BenchmarkOptIn,
     CooperativeBenchmark,
+    SeasonRollup,
 ):
     event.listen(_model_cls, "load", _normalize_sqlite_utc)
     event.listen(_model_cls, "refresh", _normalize_sqlite_utc)
@@ -448,6 +450,7 @@ def test_context() -> Generator[
         VraZoneRate.__table__,
         BenchmarkOptIn.__table__,
         CooperativeBenchmark.__table__,
+        SeasonRollup.__table__,
     ):
         table.create(engine)
 

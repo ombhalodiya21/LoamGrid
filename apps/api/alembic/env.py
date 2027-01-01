@@ -11,7 +11,9 @@ from sqlalchemy import engine_from_config, pool
 from loamgrid_core.config import get_settings
 from loamgrid_core.models import (  # noqa: F401
     advisories,
+    analytics,
     auth,
+    benchmarks,
     exports,
     farms,
     infra,

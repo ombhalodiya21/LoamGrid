@@ -386,6 +386,56 @@ class ExportParcelCalibrationRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class ExportSeasonRollupRecord:
+    """Materialized multi-season parcel summary with WUE, spectral, and currency-isolated economics."""
+
+    rollup_id: str
+    parcel_id: str
+    parcel_code: str
+    season_id: str
+    season_year: int
+    crop_name: str
+    crop_slug: str
+    crop_family: str
+    sowing_date: str | None
+    harvest_date: str | None
+    parcel_area_ha: str
+    harvest_count: int
+    total_harvest_kg: str | None
+    yield_t_ha: str | None
+    water_balance_status: str
+    water_balance_days_computed: int
+    total_precip_mm: str | None
+    effective_precip_mm: str | None
+    irrigation_mm: str | None
+    total_et0_mm: str | None
+    total_etc_mm: str | None
+    peak_deficit_mm: str | None
+    total_gdd: str | None
+    water_use_efficiency_kg_m3: str | None
+    calibration_status: str
+    calibration_source: str | None
+    taw_mm_used: float
+    ready_scene_count: int
+    cloudy_scene_count: int
+    peak_ndvi: float | None
+    peak_ndvi_date: str | None
+    mean_ndvi: float | None
+    integrated_ndvi: float | None
+    peak_ndmi: float | None
+    mean_ndmi: float | None
+    spectral_20m_disclosed: bool
+    applied_n_kg_ha: str
+    applied_p2o5_kg_ha: str
+    applied_k2o_kg_ha: str
+    application_count: int
+    scouting_event_count: int
+    economics_by_currency: list[dict[str, Any]]
+    method_version: str
+    computed_at_utc: str
+
+
+@dataclass(frozen=True, slots=True)
 class ExportDatasetBundle:
     """Typed, strictly epistemically separated dataset passed to export serializers."""
 
@@ -406,6 +456,7 @@ class ExportDatasetBundle:
     harvest_records: tuple[ExportHarvestRecord, ...] = ()
     advisories: tuple[ExportAdvisoryRecord, ...] = ()
     parcel_calibrations: tuple[ExportParcelCalibrationRecord, ...] = ()
+    season_rollups: tuple[ExportSeasonRollupRecord, ...] = ()
     requested_domains: tuple[str, ...] = ()
     include_farm_features: bool = True
     include_simulated_telemetry: bool = False
@@ -1025,6 +1076,59 @@ def serialize_json_bundle(
                 "epistemic_badge": "MEASURED",
             }
             for cal in bundle.parcel_calibrations
+        ]
+
+    if "season_rollups" in requested:
+        payload["season_rollups"] = [
+            {
+                "rollup_id": r.rollup_id,
+                "parcel_id": r.parcel_id,
+                "parcel_code": r.parcel_code,
+                "season_id": r.season_id,
+                "season_year": r.season_year,
+                "crop_name": r.crop_name,
+                "crop_slug": r.crop_slug,
+                "crop_family": r.crop_family,
+                "sowing_date": r.sowing_date,
+                "harvest_date": r.harvest_date,
+                "parcel_area_ha": r.parcel_area_ha,
+                "harvest_count": r.harvest_count,
+                "total_harvest_kg": r.total_harvest_kg,
+                "yield_t_ha": r.yield_t_ha,
+                "water_balance_status": r.water_balance_status,
+                "water_balance_days_computed": r.water_balance_days_computed,
+                "total_precip_mm": r.total_precip_mm,
+                "effective_precip_mm": r.effective_precip_mm,
+                "irrigation_mm": r.irrigation_mm,
+                "total_et0_mm": r.total_et0_mm,
+                "total_etc_mm": r.total_etc_mm,
+                "peak_deficit_mm": r.peak_deficit_mm,
+                "total_gdd": r.total_gdd,
+                "water_use_efficiency_kg_m3": r.water_use_efficiency_kg_m3,
+                "calibration_status": r.calibration_status,
+                "calibration_source": r.calibration_source,
+                "taw_mm_used": r.taw_mm_used,
+                "ready_scene_count": r.ready_scene_count,
+                "cloudy_scene_count": r.cloudy_scene_count,
+                "peak_ndvi": r.peak_ndvi,
+                "peak_ndvi_date": r.peak_ndvi_date,
+                "mean_ndvi": r.mean_ndvi,
+                "integrated_ndvi": r.integrated_ndvi,
+                "peak_ndmi": r.peak_ndmi,
+                "mean_ndmi": r.mean_ndmi,
+                "spectral_20m_disclosed": r.spectral_20m_disclosed,
+                "applied_n_kg_ha": r.applied_n_kg_ha,
+                "applied_p2o5_kg_ha": r.applied_p2o5_kg_ha,
+                "applied_k2o_kg_ha": r.applied_k2o_kg_ha,
+                "application_count": r.application_count,
+                "scouting_event_count": r.scouting_event_count,
+                "economics_by_currency": r.economics_by_currency,
+                "method_version": r.method_version,
+                "computed_at_utc": r.computed_at_utc,
+                "data_kind": "satellite_derived",
+                "epistemic_badge": "ESTIMATED",
+            }
+            for r in bundle.season_rollups
         ]
 
     return (json.dumps(payload, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
@@ -1982,6 +2086,110 @@ def serialize_csv_zip_bundle(
                             cal.created_at_utc,
                         ]
                         for cal in bundle.parcel_calibrations
+                    ],
+                ),
+            )
+
+        if "season_rollups" in requested:
+            _add_zip_entry(
+                zf,
+                arcname="season_rollups.csv",
+                date_time=dt_tuple,
+                data=_write_csv_bytes(
+                    [
+                        "rollup_id",
+                        "parcel_id",
+                        "parcel_code",
+                        "season_id",
+                        "season_year",
+                        "crop_name",
+                        "crop_slug",
+                        "crop_family",
+                        "sowing_date",
+                        "harvest_date",
+                        "parcel_area_ha",
+                        "harvest_count",
+                        "total_harvest_kg",
+                        "yield_t_ha",
+                        "water_balance_status",
+                        "water_balance_days_computed",
+                        "total_precip_mm",
+                        "effective_precip_mm",
+                        "irrigation_mm",
+                        "total_et0_mm",
+                        "total_etc_mm",
+                        "peak_deficit_mm",
+                        "total_gdd",
+                        "water_use_efficiency_kg_m3",
+                        "calibration_status",
+                        "calibration_source",
+                        "taw_mm_used",
+                        "ready_scene_count",
+                        "cloudy_scene_count",
+                        "peak_ndvi",
+                        "peak_ndvi_date",
+                        "mean_ndvi",
+                        "integrated_ndvi",
+                        "peak_ndmi",
+                        "mean_ndmi",
+                        "spectral_20m_disclosed",
+                        "applied_n_kg_ha",
+                        "applied_p2o5_kg_ha",
+                        "applied_k2o_kg_ha",
+                        "application_count",
+                        "scouting_event_count",
+                        "economics_by_currency_json",
+                        "method_version",
+                        "computed_at_utc",
+                    ],
+                    [
+                        [
+                            r.rollup_id,
+                            r.parcel_id,
+                            r.parcel_code,
+                            r.season_id,
+                            r.season_year,
+                            r.crop_name,
+                            r.crop_slug,
+                            r.crop_family,
+                            r.sowing_date,
+                            r.harvest_date,
+                            r.parcel_area_ha,
+                            r.harvest_count,
+                            r.total_harvest_kg,
+                            r.yield_t_ha,
+                            r.water_balance_status,
+                            r.water_balance_days_computed,
+                            r.total_precip_mm,
+                            r.effective_precip_mm,
+                            r.irrigation_mm,
+                            r.total_et0_mm,
+                            r.total_etc_mm,
+                            r.peak_deficit_mm,
+                            r.total_gdd,
+                            r.water_use_efficiency_kg_m3,
+                            r.calibration_status,
+                            r.calibration_source,
+                            r.taw_mm_used,
+                            r.ready_scene_count,
+                            r.cloudy_scene_count,
+                            r.peak_ndvi,
+                            r.peak_ndvi_date,
+                            r.mean_ndvi,
+                            r.integrated_ndvi,
+                            r.peak_ndmi,
+                            r.mean_ndmi,
+                            r.spectral_20m_disclosed,
+                            r.applied_n_kg_ha,
+                            r.applied_p2o5_kg_ha,
+                            r.applied_k2o_kg_ha,
+                            r.application_count,
+                            r.scouting_event_count,
+                            json.dumps(r.economics_by_currency, sort_keys=True, ensure_ascii=False),
+                            r.method_version,
+                            r.computed_at_utc,
+                        ]
+                        for r in bundle.season_rollups
                     ],
                 ),
             )

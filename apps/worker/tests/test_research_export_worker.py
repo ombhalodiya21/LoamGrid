@@ -24,6 +24,7 @@ from loamgrid_core.adapters.storage import StorageAdapter, StorageHealth, Stored
 from loamgrid_core.config import Settings
 from loamgrid_core.exports import ALL_EXPORT_DOMAINS, DEFAULT_EXPORT_DOMAINS
 from loamgrid_core.models.advisories import Advisory
+from loamgrid_core.models.analytics import SeasonRollup
 from loamgrid_core.models.auth import AuditEvent, AuthSession, EmailToken, User
 from loamgrid_core.models.exports import ExportFormat, ExportStatus, ResearchExport
 from loamgrid_core.models.farms import Farm, FarmMembership, FarmQuota
@@ -254,6 +255,7 @@ def export_worker_db() -> Generator[tuple[sessionmaker[Session], Settings], None
         HarvestRecord.__table__,
         Advisory.__table__,
         ParcelCalibration.__table__,
+        SeasonRollup.__table__,
         ResearchExport.__table__,
     ):
         table.create(engine)
