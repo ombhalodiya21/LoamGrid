@@ -21,6 +21,11 @@ def test_repo_audit_passes_on_loamgrid_repository() -> None:
     names = {c.name for c in checks}
     assert {
         "featherweight_python_deps",
+        "worker_featherweight_deps",
+        "paho_mqtt_bridge_isolation",
+        "mqtt_bridge_dockerfile_isolated",
+        "alembic_head_0019_season_rollups",
+        "cf_mqtt_relay_valid",
         "web_tailwind_v4_no_legacy_brackets",
         "web_strict_light_mode",
         "web_zero_ui_emojis",

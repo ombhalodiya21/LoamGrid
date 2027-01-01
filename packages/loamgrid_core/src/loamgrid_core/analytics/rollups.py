@@ -11,8 +11,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -365,22 +366,246 @@ class RollupRefreshResult:
     computed_at: datetime
 
 
-def _season_window(
+_CAL_ASSUMP_RE = re.compile(
+    r"Calibrated TAW\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*mm\s*\(([^,)]+)(?:,\s*calibration_id=([0-9a-fA-F-]+))?\)",
+    re.IGNORECASE,
+)
+_ROOT_TAW_ASSUMP_RE = re.compile(
+    r"Root-zone TAW\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*mm\s*\(source:\s*([^)]+)\)",
+    re.IGNORECASE,
+)
+_UNCAL_ASSUMP_RE = re.compile(
+    r"Uncalibrated default root-zone TAW\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*mm\s*\(source:\s*([^);]+)\)",
+    re.IGNORECASE,
+)
+
+
+def _safe_zoneinfo(tz_name: str | None) -> ZoneInfo:
+    if not tz_name:
+        return ZoneInfo("UTC")
+    try:
+        return ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        return ZoneInfo("UTC")
+
+
+def _build_parcel_season_windows(
+    parcel_seasons: Sequence[Season],
+    max_harvest_by_season: dict[uuid.UUID, date],
+) -> dict[uuid.UUID, tuple[date, date]]:
+    """Compute non-overlapping [start, end] windows, capping open seasons at next_sowing_date - 1d."""
+    ordered = sorted(
+        parcel_seasons,
+        key=lambda s: (s.sowing_date or date(int(s.season_year), 1, 1), s.created_at, s.id),
+    )
+    windows: dict[uuid.UUID, tuple[date, date]] = {}
+    for idx, season in enumerate(ordered):
+        start_d = season.sowing_date or date(int(season.season_year), 1, 1)
+        max_h = max_harvest_by_season.get(season.id)
+        next_sowing: date | None = None
+        for nxt in ordered[idx + 1 :]:
+            if nxt.sowing_date is not None and nxt.sowing_date > start_d:
+                next_sowing = nxt.sowing_date
+                break
+
+        if season.expected_harvest_date is not None:
+            end_d = season.expected_harvest_date
+        elif max_h is not None and max_h >= start_d:
+            end_d = max_h
+        elif next_sowing is not None:
+            end_d = next_sowing - timedelta(days=1)
+        elif season.sowing_date is not None:
+            end_d = max(
+                date(int(season.season_year), 12, 31),
+                season.sowing_date + timedelta(days=240),
+            )
+        else:
+            end_d = date(int(season.season_year), 12, 31)
+
+        if end_d < start_d:
+            end_d = start_d
+        windows[season.id] = (start_d, end_d)
+    return windows
+
+
+def _parse_wb_calibration_evidence(
+    wb: WaterBalance,
+    valid_cal_ids: set[uuid.UUID],
+) -> tuple[RollupCalibrationStatus, str, float, uuid.UUID | None] | None:
+    """Extract historical calibration status, source, TAW, and calibration_id from WaterBalance."""
+    assumptions = wb.assumptions_json if isinstance(wb.assumptions_json, list) else []
+    for entry in assumptions:
+        if isinstance(entry, dict):
+            src = str(entry.get("taw_source") or "").strip()
+            taw_raw = entry.get("taw_mm")
+            if src and taw_raw is not None:
+                taw_val = float(taw_raw)
+                if src == "default_uncalibrated":
+                    return (
+                        RollupCalibrationStatus.DEFAULT_UNCALIBRATED,
+                        "default_uncalibrated",
+                        taw_val,
+                        None,
+                    )
+                raw_cid = entry.get("calibration_id")
+                cid: uuid.UUID | None = None
+                if raw_cid:
+                    try:
+                        parsed_cid = uuid.UUID(str(raw_cid))
+                        if parsed_cid in valid_cal_ids:
+                            cid = parsed_cid
+                    except ValueError:
+                        cid = None
+                return (RollupCalibrationStatus.CALIBRATED, src, taw_val, cid)
+            continue
+
+        text_entry = str(entry)
+        m_cal = _CAL_ASSUMP_RE.search(text_entry)
+        if m_cal:
+            taw_val = float(m_cal.group(1))
+            src = m_cal.group(2).strip()
+            cid = None
+            if m_cal.group(3):
+                try:
+                    parsed_cid = uuid.UUID(m_cal.group(3))
+                    if parsed_cid in valid_cal_ids:
+                        cid = parsed_cid
+                except ValueError:
+                    cid = None
+            if src == "default_uncalibrated":
+                return (
+                    RollupCalibrationStatus.DEFAULT_UNCALIBRATED,
+                    "default_uncalibrated",
+                    taw_val,
+                    None,
+                )
+            return (RollupCalibrationStatus.CALIBRATED, src, taw_val, cid)
+
+        m_root = _ROOT_TAW_ASSUMP_RE.search(text_entry)
+        if m_root:
+            taw_val = float(m_root.group(1))
+            src = m_root.group(2).strip()
+            if src == "default_uncalibrated":
+                return (
+                    RollupCalibrationStatus.DEFAULT_UNCALIBRATED,
+                    "default_uncalibrated",
+                    taw_val,
+                    None,
+                )
+            return (RollupCalibrationStatus.CALIBRATED, src, taw_val, None)
+
+        m_uncal = _UNCAL_ASSUMP_RE.search(text_entry)
+        if m_uncal:
+            taw_val = float(m_uncal.group(1))
+            src = m_uncal.group(2).strip() or "default_uncalibrated"
+            return (RollupCalibrationStatus.DEFAULT_UNCALIBRATED, src, taw_val, None)
+
+    return None
+
+
+def _resolve_season_calibration(
+    *,
     season: Season,
-    max_harvest_date: date | None,
-) -> tuple[date, date]:
-    start_d = season.sowing_date or date(int(season.season_year), 1, 1)
-    if season.expected_harvest_date is not None:
-        end_d = season.expected_harvest_date
-    elif max_harvest_date is not None and max_harvest_date >= start_d:
-        end_d = max_harvest_date
-    elif season.sowing_date is not None:
-        end_d = max(date(int(season.season_year), 12, 31), season.sowing_date + timedelta(days=240))
-    else:
-        end_d = date(int(season.season_year), 12, 31)
-    if end_d < start_d:
-        end_d = start_d
-    return start_d, end_d
+    s_wb: Sequence[WaterBalance],
+    season_cal_by_sid: dict[uuid.UUID, ParcelCalibration],
+    parcel_cal_by_pid: dict[uuid.UUID, ParcelCalibration],
+    valid_cal_ids: set[uuid.UUID],
+) -> tuple[RollupCalibrationStatus, str, float, uuid.UUID | None, str]:
+    """Resolve truthful season calibration without retroactively rewriting historical seasons."""
+    season_cal = season_cal_by_sid.get(season.id)
+    if s_wb:
+        latest_wb = max(s_wb, key=lambda r: (r.balance_date, r.computed_at))
+        wb_evidence = _parse_wb_calibration_evidence(latest_wb, valid_cal_ids)
+        if wb_evidence is not None:
+            cal_status, cal_source, taw_used, cal_id = wb_evidence
+            if (
+                cal_status == RollupCalibrationStatus.DEFAULT_UNCALIBRATED
+                and season_cal is not None
+            ):
+                taw_val = (
+                    float(season_cal.taw_mm)
+                    if season_cal.taw_mm is not None
+                    else DEFAULT_ROOT_ZONE_TAW_MM
+                )
+                return (
+                    RollupCalibrationStatus.CALIBRATED,
+                    season_cal.calibration_source.value,
+                    taw_val,
+                    season_cal.id,
+                    (
+                        f"Water balance calibrated using season-scoped {season_cal.calibration_source.value} "
+                        f"(TAW={taw_val:.1f} mm)."
+                    ),
+                )
+            note = (
+                f"Water balance calibrated using {cal_source} (TAW={taw_used:.1f} mm) from persisted water_balances."
+                if cal_status == RollupCalibrationStatus.CALIBRATED
+                else (
+                    f"Water balance ran with uncalibrated default root-zone TAW ({taw_used:.1f} mm) "
+                    "recorded in persisted water_balances."
+                )
+            )
+            return cal_status, cal_source, taw_used, cal_id, note
+
+        # Computed water_balances exist without explicit TAW tag: honor season-scoped override only,
+        # never retroactively applying a later parcel-wide calibration (season_id IS NULL).
+        if season_cal is not None:
+            taw_val = (
+                float(season_cal.taw_mm)
+                if season_cal.taw_mm is not None
+                else DEFAULT_ROOT_ZONE_TAW_MM
+            )
+            return (
+                RollupCalibrationStatus.CALIBRATED,
+                season_cal.calibration_source.value,
+                taw_val,
+                season_cal.id,
+                (
+                    f"Water balance calibrated using season-scoped {season_cal.calibration_source.value} "
+                    f"(TAW={taw_val:.1f} mm)."
+                ),
+            )
+        return (
+            RollupCalibrationStatus.DEFAULT_UNCALIBRATED,
+            "default_uncalibrated",
+            DEFAULT_ROOT_ZONE_TAW_MM,
+            None,
+            (
+                f"Water balance uses uncalibrated default root-zone TAW "
+                f"({DEFAULT_ROOT_ZONE_TAW_MM:.1f} mm); parcel-wide calibrations are not back-projected."
+            ),
+        )
+
+    # No computed water_balances exist yet: fall back to season-scoped or parcel-wide calibration.
+    fallback_cal = season_cal or parcel_cal_by_pid.get(season.parcel_id)
+    if fallback_cal is not None:
+        taw_val = (
+            float(fallback_cal.taw_mm)
+            if fallback_cal.taw_mm is not None
+            else DEFAULT_ROOT_ZONE_TAW_MM
+        )
+        scope_label = "season-scoped" if fallback_cal.season_id is not None else "parcel-wide"
+        return (
+            RollupCalibrationStatus.CALIBRATED,
+            fallback_cal.calibration_source.value,
+            taw_val,
+            fallback_cal.id,
+            (
+                f"No computed water_balances persisted yet; fallback resolved from active "
+                f"{scope_label} {fallback_cal.calibration_source.value} calibration (TAW={taw_val:.1f} mm)."
+            ),
+        )
+
+    return (
+        RollupCalibrationStatus.DEFAULT_UNCALIBRATED,
+        "default_uncalibrated",
+        DEFAULT_ROOT_ZONE_TAW_MM,
+        None,
+        (
+            f"No computed water_balances persisted yet; fallback uses uncalibrated default "
+            f"root-zone TAW ({DEFAULT_ROOT_ZONE_TAW_MM:.1f} mm)."
+        ),
+    )
 
 
 def _assign_unlinked_to_season(
@@ -510,9 +735,17 @@ def recompute_season_rollups(
     parcel_id: uuid.UUID | None = None,
     season_id: uuid.UUID | None = None,
     stale_only: bool = False,
+    farm_timezone: str | None = None,
 ) -> RollupRefreshResult:
-    """Materialize or refresh season_rollups using batched queries and pure-Python Decimal math."""
+    """Materialize or refresh season_rollups using advisory locks, batched queries, and Decimal math."""
     now_utc = datetime.now(UTC)
+    bind = db.get_bind()
+    dialect_name = bind.dialect.name if bind is not None else "postgresql"
+    if dialect_name == "postgresql":
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+            {"lock_key": f"season_rollups:{farm_id}"},
+        )
 
     parcel_stmt = select(Parcel).where(
         Parcel.farm_id == farm_id,
@@ -539,16 +772,21 @@ def recompute_season_rollups(
 
     active_season_ids = {s.id for s in seasons}
 
-    # Prune orphan rollups whose parcel or season was archived/deleted
-    orphan_stmt = delete(SeasonRollup).where(SeasonRollup.farm_id == farm_id)
+    # Fetch existing rollup freshness + prune orphans in one round trip
+    existing_stmt = select(SeasonRollup.id, SeasonRollup.season_id, SeasonRollup.is_stale).where(
+        SeasonRollup.farm_id == farm_id,
+    )
     if parcel_id is not None:
-        orphan_stmt = orphan_stmt.where(SeasonRollup.parcel_id == parcel_id)
+        existing_stmt = existing_stmt.where(SeasonRollup.parcel_id == parcel_id)
     if season_id is not None:
-        orphan_stmt = orphan_stmt.where(SeasonRollup.season_id == season_id)
-    if active_season_ids:
-        orphan_stmt = orphan_stmt.where(SeasonRollup.season_id.notin_(active_season_ids))
-    orphan_res = db.execute(orphan_stmt)
-    orphans_deleted = int(getattr(orphan_res, "rowcount", 0) or 0)
+        existing_stmt = existing_stmt.where(SeasonRollup.season_id == season_id)
+    existing_rows = db.execute(existing_stmt).all()
+
+    orphan_ids = [rid for rid, sid, _ in existing_rows if sid not in active_season_ids]
+    orphans_deleted = 0
+    if orphan_ids:
+        orphan_res = db.execute(delete(SeasonRollup).where(SeasonRollup.id.in_(orphan_ids)))
+        orphans_deleted = int(getattr(orphan_res, "rowcount", 0) or 0)
 
     if not seasons:
         return RollupRefreshResult(
@@ -559,13 +797,9 @@ def recompute_season_rollups(
             computed_at=now_utc,
         )
 
-    # Check existing rollup freshness
-    existing_stmt = select(SeasonRollup.season_id, SeasonRollup.is_stale).where(
-        SeasonRollup.farm_id == farm_id,
-        SeasonRollup.season_id.in_(active_season_ids),
-    )
-    existing_rows = db.execute(existing_stmt).all()
-    existing_stale_map = {sid: bool(is_stale) for sid, is_stale in existing_rows}
+    existing_stale_map = {
+        sid: bool(is_stale) for _, sid, is_stale in existing_rows if sid in active_season_ids
+    }
 
     if stale_only:
         target_seasons = [
@@ -636,9 +870,9 @@ def recompute_season_rollups(
             if prev_d is None or h.harvested_at > prev_d:
                 max_harvest_by_season[h.season_id] = h.harvested_at
 
-    windows_by_season: dict[uuid.UUID, tuple[date, date]] = {
-        s.id: _season_window(s, max_harvest_by_season.get(s.id)) for s in seasons
-    }
+    windows_by_season: dict[uuid.UUID, tuple[date, date]] = {}
+    for p_seasons in seasons_by_parcel.values():
+        windows_by_season.update(_build_parcel_season_windows(p_seasons, max_harvest_by_season))
 
     target_season_by_id = {s.id: s for s in target_seasons}
 
@@ -717,7 +951,8 @@ def recompute_season_rollups(
             if assigned_sid is not None and assigned_sid in target_season_ids:
                 apps_by_season[assigned_sid].append((app_log, item))
 
-    # Field scouting events
+    # Field scouting events (explicit season_id wins; unlinked uses deterministic window)
+    farm_tz = _safe_zoneinfo(farm_timezone)
     field_events = list(
         db.execute(
             select(FieldEvent).where(
@@ -731,14 +966,24 @@ def recompute_season_rollups(
     )
     events_by_season: dict[uuid.UUID, list[FieldEvent]] = defaultdict(list)
     for ev in field_events:
-        ev_date = ev.observed_at.date()
-        assigned_sid = _assign_unlinked_to_season(
-            ev_date,
-            seasons_by_parcel.get(ev.parcel_id, ()),
-            windows_by_season,
-        )
-        if assigned_sid is not None and assigned_sid in target_season_ids:
-            events_by_season[assigned_sid].append(ev)
+        if ev.season_id is not None:
+            target_s = target_season_by_id.get(ev.season_id)
+            if target_s is not None and ev.parcel_id == target_s.parcel_id:
+                events_by_season[ev.season_id].append(ev)
+        else:
+            obs_utc = (
+                ev.observed_at.replace(tzinfo=UTC)
+                if ev.observed_at.tzinfo is None
+                else ev.observed_at
+            )
+            ev_date = obs_utc.astimezone(farm_tz).date()
+            assigned_sid = _assign_unlinked_to_season(
+                ev_date,
+                seasons_by_parcel.get(ev.parcel_id, ()),
+                windows_by_season,
+            )
+            if assigned_sid is not None and assigned_sid in target_season_ids:
+                events_by_season[assigned_sid].append(ev)
 
     # Water balances (status == COMPUTED only)
     wb_rows = list(
@@ -756,14 +1001,12 @@ def recompute_season_rollups(
     for wb in wb_rows:
         wb_by_season[wb.season_id].append(wb)
 
-    # Active parcel / season calibrations
+    # Parcel / season calibrations (load all for parcel to validate historical IDs too)
     cal_rows = list(
         db.execute(
             select(ParcelCalibration)
             .where(
                 ParcelCalibration.farm_id == farm_id,
-                ParcelCalibration.archived_at.is_(None),
-                ParcelCalibration.is_active.is_(True),
                 ParcelCalibration.parcel_id.in_(target_parcel_ids),
             )
             .order_by(ParcelCalibration.created_at.desc())
@@ -771,9 +1014,12 @@ def recompute_season_rollups(
         .scalars()
         .all()
     )
+    valid_cal_ids: set[uuid.UUID] = {cal.id for cal in cal_rows}
     season_cal_by_sid: dict[uuid.UUID, ParcelCalibration] = {}
     parcel_cal_by_pid: dict[uuid.UUID, ParcelCalibration] = {}
     for cal in cal_rows:
+        if not cal.is_active or cal.archived_at is not None:
+            continue
         if cal.season_id is not None:
             if cal.season_id not in season_cal_by_sid:
                 season_cal_by_sid[cal.season_id] = cal
@@ -814,7 +1060,12 @@ def recompute_season_rollups(
 
     scenes_by_season: dict[uuid.UUID, list[SatelliteScene]] = defaultdict(list)
     for sc in sat_scenes:
-        sc_date = sc.acquired_at.date()
+        acq_utc = (
+            sc.acquired_at.replace(tzinfo=UTC)
+            if sc.acquired_at.tzinfo is None
+            else sc.acquired_at
+        )
+        sc_date = acq_utc.astimezone(farm_tz).date()
         assigned_sid = _assign_unlinked_to_season(
             sc_date,
             seasons_by_parcel.get(sc.parcel_id, ()),
@@ -957,23 +1208,13 @@ def recompute_season_rollups(
             parcel_area_ha,
         )
 
-        active_cal: ParcelCalibration | None = season_cal_by_sid.get(
-            season.id
-        ) or parcel_cal_by_pid.get(season.parcel_id)
-        if active_cal is not None:
-            cal_status = RollupCalibrationStatus.CALIBRATED
-            cal_source = active_cal.calibration_source.value
-            taw_used = (
-                float(active_cal.taw_mm)
-                if active_cal.taw_mm is not None
-                else DEFAULT_ROOT_ZONE_TAW_MM
-            )
-            active_cal_id: uuid.UUID | None = active_cal.id
-        else:
-            cal_status = RollupCalibrationStatus.DEFAULT_UNCALIBRATED
-            cal_source = "default_uncalibrated"
-            taw_used = DEFAULT_ROOT_ZONE_TAW_MM
-            active_cal_id = None
+        cal_status, cal_source, taw_used, active_cal_id, cal_assumption = _resolve_season_calibration(
+            season=season,
+            s_wb=s_wb,
+            season_cal_by_sid=season_cal_by_sid,
+            parcel_cal_by_pid=parcel_cal_by_pid,
+            valid_cal_ids=valid_cal_ids,
+        )
 
         # Satellite spectral summaries (READY only; cloudy scenes excluded from means)
         s_scenes = scenes_by_season.get(season.id, [])
@@ -1060,15 +1301,8 @@ def recompute_season_rollups(
                 "cloudy scenes are excluded without interpolation."
             ),
             "Direct parcel costs exclude farm-wide overhead and never blend distinct ISO-4217 currencies.",
+            cal_assumption,
         ]
-        if cal_status == RollupCalibrationStatus.CALIBRATED:
-            assumptions.append(
-                f"Water balance calibrated using {cal_source} (TAW={taw_used:.1f} mm)."
-            )
-        else:
-            assumptions.append(
-                f"Water balance uses uncalibrated default root-zone TAW ({taw_used:.1f} mm)."
-            )
 
         if existing_stale_map.get(season.id):
             stale_cleared += 1
@@ -1129,7 +1363,6 @@ def recompute_season_rollups(
             }
         )
 
-    dialect_name = db.bind.dialect.name if db.bind is not None else "postgresql"
     insert_fn = sqlite_insert if dialect_name == "sqlite" else pg_insert
     stmt = insert_fn(SeasonRollup).values(upsert_values)
     upsert_stmt = stmt.on_conflict_do_update(

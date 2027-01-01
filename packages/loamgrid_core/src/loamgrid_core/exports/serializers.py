@@ -433,6 +433,8 @@ class ExportSeasonRollupRecord:
     economics_by_currency: list[dict[str, Any]]
     method_version: str
     computed_at_utc: str
+    parcel_name: str = ""
+    assumptions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1084,6 +1086,7 @@ def serialize_json_bundle(
                 "rollup_id": r.rollup_id,
                 "parcel_id": r.parcel_id,
                 "parcel_code": r.parcel_code,
+                "parcel_name": r.parcel_name,
                 "season_id": r.season_id,
                 "season_year": r.season_year,
                 "crop_name": r.crop_name,
@@ -1123,6 +1126,7 @@ def serialize_json_bundle(
                 "application_count": r.application_count,
                 "scouting_event_count": r.scouting_event_count,
                 "economics_by_currency": r.economics_by_currency,
+                "assumptions": list(r.assumptions),
                 "method_version": r.method_version,
                 "computed_at_utc": r.computed_at_utc,
                 "data_kind": "satellite_derived",
@@ -2100,6 +2104,7 @@ def serialize_csv_zip_bundle(
                         "rollup_id",
                         "parcel_id",
                         "parcel_code",
+                        "parcel_name",
                         "season_id",
                         "season_year",
                         "crop_name",
@@ -2139,6 +2144,7 @@ def serialize_csv_zip_bundle(
                         "application_count",
                         "scouting_event_count",
                         "economics_by_currency_json",
+                        "assumptions",
                         "method_version",
                         "computed_at_utc",
                     ],
@@ -2147,6 +2153,7 @@ def serialize_csv_zip_bundle(
                             r.rollup_id,
                             r.parcel_id,
                             r.parcel_code,
+                            r.parcel_name,
                             r.season_id,
                             r.season_year,
                             r.crop_name,
@@ -2186,6 +2193,7 @@ def serialize_csv_zip_bundle(
                             r.application_count,
                             r.scouting_event_count,
                             json.dumps(r.economics_by_currency, sort_keys=True, ensure_ascii=False),
+                            list(r.assumptions),
                             r.method_version,
                             r.computed_at_utc,
                         ]

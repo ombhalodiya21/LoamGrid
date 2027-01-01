@@ -213,6 +213,108 @@ def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
         )
     )
 
+    # 1d. Isolated dev-only paho-mqtt inside infra/mqtt-bridge/Dockerfile
+    mqtt_dockerfile = repo_root / "infra" / "mqtt-bridge" / "Dockerfile"
+    if mqtt_dockerfile.is_file():
+        df_text = mqtt_dockerfile.read_text(encoding="utf-8")
+        has_paho = "paho-mqtt" in df_text
+        checks.append(
+            PreflightCheck(
+                name="mqtt_bridge_dockerfile_isolated",
+                passed=has_paho,
+                detail=(
+                    "infra/mqtt-bridge/Dockerfile exists with isolated dev-only paho-mqtt."
+                    if has_paho
+                    else "infra/mqtt-bridge/Dockerfile missing paho-mqtt."
+                ),
+            )
+        )
+    else:
+        checks.append(
+            PreflightCheck(
+                name="mqtt_bridge_dockerfile_isolated",
+                passed=False,
+                detail="infra/mqtt-bridge/Dockerfile not found.",
+            )
+        )
+
+    # 1e. Alembic head reaches 0019_season_rollups.py in a single linear chain
+    versions_dir = repo_root / "apps" / "api" / "alembic" / "versions"
+    if versions_dir.is_dir():
+        rev_map: dict[str, str | None] = {}
+        for mig_file in sorted(versions_dir.glob("*.py")):
+            mig_text = mig_file.read_text(encoding="utf-8")
+            rev_m = re.search(r'^revision\s*=\s*["\']([^"\']+)["\']', mig_text, re.MULTILINE)
+            down_m = re.search(
+                r'^down_revision\s*=\s*(?:None|["\']([^"\']+)["\'])', mig_text, re.MULTILINE
+            )
+            if rev_m:
+                rev_map[rev_m.group(1)] = down_m.group(1) if down_m else None
+        referenced_downs = {d for d in rev_map.values() if d is not None}
+        heads = [r for r in rev_map if r not in referenced_downs]
+        mig_0019_exists = (versions_dir / "0019_season_rollups.py").is_file()
+        head_ok = mig_0019_exists and heads == ["0019_season_rollups"]
+        checks.append(
+            PreflightCheck(
+                name="alembic_head_0019_season_rollups",
+                passed=head_ok,
+                detail=(
+                    f"Alembic single head verified at 0019_season_rollups ({len(rev_map)} revisions)."
+                    if head_ok
+                    else f"Unexpected Alembic heads={heads}, 0019_exists={mig_0019_exists}."
+                ),
+            )
+        )
+    else:
+        checks.append(
+            PreflightCheck(
+                name="alembic_head_0019_season_rollups",
+                passed=False,
+                detail="apps/api/alembic/versions directory not found.",
+            )
+        )
+
+    # 1f. Cloudflare MQTT cold-wake relay valid
+    cf_dir = repo_root / "infra" / "cf-mqtt-relay"
+    cf_worker = cf_dir / "worker.js"
+    cf_wrangler = cf_dir / "wrangler.jsonc"
+    if cf_worker.is_file() and cf_wrangler.is_file():
+        worker_text = cf_worker.read_text(encoding="utf-8")
+        wrangler_lines = [
+            ln for ln in cf_wrangler.read_text(encoding="utf-8").splitlines()
+            if not ln.lstrip().startswith("//")
+        ]
+        try:
+            wrangler_cfg = json.loads("\n".join(wrangler_lines))
+            wrangler_ok = (
+                isinstance(wrangler_cfg, dict)
+                and wrangler_cfg.get("main") == "worker.js"
+                and bool(wrangler_cfg.get("name"))
+                and bool(wrangler_cfg.get("compatibility_date"))
+            )
+        except json.JSONDecodeError:
+            wrangler_ok = False
+        worker_ok = "export default" in worker_text and "/api/v1/telemetry/mqtt-webhook" in worker_text
+        cf_ok = wrangler_ok and worker_ok
+        checks.append(
+            PreflightCheck(
+                name="cf_mqtt_relay_valid",
+                passed=cf_ok,
+                detail=(
+                    "infra/cf-mqtt-relay/worker.js and wrangler.jsonc exist and are valid."
+                    if cf_ok
+                    else f"cf-mqtt-relay invalid (wrangler_ok={wrangler_ok}, worker_ok={worker_ok})."
+                ),
+            )
+        )
+    else:
+        checks.append(
+            PreflightCheck(
+                name="cf_mqtt_relay_valid",
+                passed=False,
+                detail="infra/cf-mqtt-relay/worker.js or wrangler.jsonc not found.",
+            )
+        )
     # 2. Frontend daylight-only, Tailwind v4 syntax & zero-emoji check
     web_src = repo_root / "apps" / "web" / "src"
     legacy_bracket_hits: list[str] = []
@@ -319,18 +421,22 @@ def run_repo_audit(repo_root: Path) -> list[PreflightCheck]:
             or "'addressing_style': 'path'" in code_lines
         )
         has_acl = "x-amz-acl" in code_lines.lower() or '"acl"' in code_lines.lower()
-        has_cors_put = bool(re.search(r'"AllowedMethods"\s*:\s*\[[^\]]*"PUT"', code_lines))
-        storage_ok = has_path_style and not has_acl and has_cors_put
+        cors_match = re.search(r'"AllowedMethods"\s*:\s*\[([^\]]*)\]', code_lines)
+        cors_methods = cors_match.group(1) if cors_match else ""
+        has_cors_get = '"GET"' in cors_methods or "'GET'" in cors_methods
+        has_cors_head = '"HEAD"' in cors_methods or "'HEAD'" in cors_methods
+        has_cors_put = '"PUT"' in cors_methods or "'PUT'" in cors_methods
+        storage_ok = has_path_style and not has_acl and has_cors_get and has_cors_head and has_cors_put
         checks.append(
             PreflightCheck(
                 name="storage_adapter_r2_compat",
                 passed=storage_ok,
                 detail=(
-                    "StorageAdapter enforces path-style addressing, zero x-amz-acl, and PUT in CORS."
+                    "StorageAdapter enforces path-style addressing, zero x-amz-acl, and GET/HEAD/PUT in CORS."
                     if storage_ok
                     else (
                         f"StorageAdapter check failed (path_style={has_path_style}, "
-                        f"has_acl={has_acl}, cors_put={has_cors_put})."
+                        f"has_acl={has_acl}, cors_get={has_cors_get}, cors_head={has_cors_head}, cors_put={has_cors_put})."
                     )
                 ),
             )

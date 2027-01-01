@@ -105,8 +105,8 @@ export function ParcelSeasonHistoryCard({
             ))}
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-2.5 py-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="min-w-0 rounded-[8px] border border-(--lg-border) bg-(--lg-surface) px-2.5 py-2">
               <div className="text-[10px] text-(--lg-ink-muted)">{t("parcelCardLatestYield")}</div>
               <div className="tabular-data mt-0.5 font-semibold text-(--lg-ink-primary)">
                 {formatYield(latestActivePoint?.weighted_yield_t_ha, preferredUnits)}
