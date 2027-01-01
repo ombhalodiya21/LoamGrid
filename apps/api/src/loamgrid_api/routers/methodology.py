@@ -613,15 +613,28 @@ STARTER_FORMULAS: tuple[MethodologyFormula, ...] = (
         native_resolution_m=None,
         resampling_note=(
             "Aggregates parcel metrics to one area-weighted observation per farm, crop, and season; "
-            "exposes bucketed cohort_size_band only."
+            "exposes bucketed cohort_size_band and 0.1-coarsened calibrated_farm_fraction only."
         ),
         assumptions=[
             "Requires >= 5 distinct opted-in farms per cohort; multi-parcel farms count once.",
-            "Monetary metrics (cost/ha, revenue/ha, net margin/ha) are isolated strictly by ISO-4217 currency_code.",
+            (
+                "Complementary Regional-vs-National suppression blocks National cohorts whenever "
+                "1..4 farms sit in suppressed regions."
+            ),
+            (
+                "Crop-specific cost_per_ha uses direct parcel-linked costs (parcel_id IS NOT NULL) "
+                "matching the crop's active parcels, excluding whole-farm overhead."
+            ),
+            (
+                "Monetary metrics (cost/ha, revenue/ha, net margin/ha) are isolated strictly by "
+                "ISO-4217 currency_code; net_margin_per_ha requires both direct costs and priced "
+                "harvests in the same currency."
+            ),
             "Never stores or exposes min, max, individual farm IDs, SYNTHETIC telemetry, or archived records.",
             (
-                "Instant opt-in revocation recomputes affected cohorts synchronously and "
-                "deletes any falling below 5 farms."
+                "Instant opt-in revocation and farm archival recompute affected cohorts synchronously and "
+                "delete any falling below 5 farms; re-opt-in enforces configurable "
+                "BENCHMARK_REOPTIN_COOLDOWN_HOURS (default 24h)."
             ),
         ],
         limitations=[

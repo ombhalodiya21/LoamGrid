@@ -105,8 +105,10 @@ export function BenchmarkQuartileChart({ metrics, className }: BenchmarkQuartile
         formatter: tooltipHtml,
       },
       legend: {
-        top: 2,
+        top: 0,
         left: 0,
+        right: 0,
+        itemGap: 10,
         data: [
           t("legendIqr"),
           t("legendMedian"),
@@ -114,15 +116,17 @@ export function BenchmarkQuartileChart({ metrics, className }: BenchmarkQuartile
         ],
       },
       grid: {
-        top: 48,
-        left: 16,
-        right: 24,
-        bottom: 24,
+        top: 56,
+        left: 12,
+        right: 16,
+        bottom: 38,
         containLabel: true,
       },
       xAxis: {
         type: "value",
         name: activeMetric.unit,
+        nameLocation: "middle",
+        nameGap: 24,
         nameTextStyle: { color: "#4A554E", fontSize: 11 },
         min: axisMin,
         max: axisMax,
@@ -132,6 +136,11 @@ export function BenchmarkQuartileChart({ metrics, className }: BenchmarkQuartile
         type: "category",
         data: [activeMetric.metric_label],
         ...LOAMGRID_AXIS_THEME,
+        axisLabel: {
+          ...LOAMGRID_AXIS_THEME.axisLabel,
+          width: 96,
+          overflow: "truncate",
+        },
       },
       series: [
         {
@@ -224,7 +233,7 @@ export function BenchmarkQuartileChart({ metrics, className }: BenchmarkQuartile
                   type="button"
                   onClick={() => setSelectedMetricCode(m.metric_code)}
                   className={cn(
-                    "h-8 rounded-[8px] border px-2.5 text-xs font-medium transition-colors duration-150",
+                    "min-h-11 rounded-[8px] border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 sm:min-h-9",
                     isSelected
                       ? "border-(--lg-pine) bg-(--lg-pine-soft) text-(--lg-pine)"
                       : "border-(--lg-border-strong) bg-(--lg-surface) text-(--lg-ink-secondary) hover:bg-(--lg-surface-muted)",
@@ -238,7 +247,7 @@ export function BenchmarkQuartileChart({ metrics, className }: BenchmarkQuartile
         ) : null}
       </div>
 
-      <LoamGridChart option={chartOption} height={210} ariaLabel={t("chartAriaLabel")} />
+      <LoamGridChart option={chartOption} height={225} ariaLabel={t("chartAriaLabel")} />
     </div>
   );
 }

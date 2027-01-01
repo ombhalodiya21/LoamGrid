@@ -429,28 +429,32 @@ export function CooperativeBenchmarksPanel({
                       <span className="block text-xs font-semibold text-(--lg-ink-primary)">
                         {tc("scopeLabel")}
                       </span>
-                      <div className="flex gap-1.5">
+                      <div className="flex min-w-0 gap-1.5">
                         <button
                           type="button"
                           onClick={() => setScope("regional")}
-                          className={`h-9 flex-1 rounded-[8px] border px-2.5 text-xs font-medium transition-colors duration-150 ${
+                          className={`min-h-11 min-w-0 flex-1 rounded-[8px] border px-2.5 text-xs font-medium transition-colors duration-150 sm:min-h-9 ${
                             scope === "regional"
                               ? "border-(--lg-pine) bg-(--lg-pine-soft) text-(--lg-pine)"
                               : "border-(--lg-border-strong) bg-(--lg-surface) text-(--lg-ink-secondary) hover:bg-(--lg-surface-muted)"
                           }`}
                         >
-                          {tc("scopeRegional", { region: optIn.region_code })}
+                          <span className="block truncate">
+                            {tc("scopeRegional", { region: optIn.region_code })}
+                          </span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setScope("national")}
-                          className={`h-9 flex-1 rounded-[8px] border px-2.5 text-xs font-medium transition-colors duration-150 ${
+                          className={`min-h-11 min-w-0 flex-1 rounded-[8px] border px-2.5 text-xs font-medium transition-colors duration-150 sm:min-h-9 ${
                             scope === "national"
                               ? "border-(--lg-pine) bg-(--lg-pine-soft) text-(--lg-pine)"
                               : "border-(--lg-border-strong) bg-(--lg-surface) text-(--lg-ink-secondary) hover:bg-(--lg-surface-muted)"
                           }`}
                         >
-                          {tc("scopeNational", { country: optIn.country_code })}
+                          <span className="block truncate">
+                            {tc("scopeNational", { country: optIn.country_code })}
+                          </span>
                         </button>
                       </div>
                     </div>
@@ -490,7 +494,7 @@ export function CooperativeBenchmarksPanel({
                           {readyMetricCards.slice(0, 6).map((m) => (
                             <div
                               key={`${m.metric_code}:${m.currency_code}`}
-                              className="rounded-[10px] border border-(--lg-border) bg-(--lg-canvas) p-3.5"
+                              className="min-w-0 rounded-[10px] border border-(--lg-border) bg-(--lg-canvas) p-3.5"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-1.5">
                                 <span className="text-xs font-semibold text-(--lg-ink-primary)">

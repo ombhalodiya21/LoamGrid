@@ -1479,6 +1479,13 @@
             "title": "Items",
             "type": "array"
           },
+          "peer_cohorts": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkCohortOptionItem"
+            },
+            "title": "Peer Cohorts",
+            "type": "array"
+          },
           "share_economics": {
             "title": "Share Economics",
             "type": "boolean"
@@ -22965,6 +22972,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
           }
         },
         "security": [

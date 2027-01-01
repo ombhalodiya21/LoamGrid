@@ -11,13 +11,17 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from loamgrid_api.deps import get_app_settings
 from loamgrid_core.config import Settings
-from loamgrid_core.models.auth import User
-from loamgrid_core.models.benchmarks import CooperativeBenchmark
+from loamgrid_core.models.auth import AuditEvent, User
+from loamgrid_core.models.benchmarks import BenchmarkOptIn, CooperativeBenchmark
 from loamgrid_core.models.farms import Farm, FarmMembership, FarmQuota, FarmRole, MembershipStatus
+from loamgrid_core.models.infra import Job, JobStatus
 from loamgrid_core.models.operations import CostCategory, CostEntry, HarvestRecord
 from loamgrid_core.models.parcels import Parcel, ParcelStatus, Season, SeasonStatus
+from loamgrid_core.models.research import CalibrationSource, ParcelCalibration
 from loamgrid_core.security import create_access_token, hash_password
+from loamgrid_worker.runner import JobRunner, WorkerContext
 
 
 def _create_user(
@@ -403,3 +407,257 @@ def test_benchmarks_4_role_bola_matrix_and_methodology_sync(
     meth = client.get("/api/v1/methodology").json()
     versions = {f["id"]: f["method_version"] for f in meth["formulas"]}
     assert versions["cooperative_benchmarks"] == "cooperative-benchmark-v1.0"
+
+
+def test_farm_archival_wipes_cohort_immediately_and_coarsens_calibrated_share(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    client, sf, _email, settings = test_context
+
+    farms: list[tuple[uuid.UUID, str]] = []
+    for i in range(6):
+        uid, tok = _create_user(
+            sf, settings, email=f"arch-f{i+1}@example.org", display_name=f"Arch Admin {i+1}"
+        )
+        fid = _seed_farm_harvest_cost(
+            sf,
+            owner_id=uid,
+            name=f"Arch Farm {i+1}",
+            yield_t_ha=Decimal(str(3.0 + i)),
+            cost_amount=Decimal(str((i + 1) * 1000)),
+            currency_code="INR",
+            revenue_amount=Decimal(str((i + 1) * 2000)),
+        )
+        if i == 0:
+            # Make 1 of 6 farms calibrated (1/6 = 0.1667 -> MUST coarsen to 0.2!)
+            with sf() as db:
+                parcel = db.execute(select(Parcel).where(Parcel.farm_id == fid)).scalar_one()
+                season = db.execute(select(Season).where(Season.farm_id == fid)).scalar_one()
+                db.add(
+                    ParcelCalibration(
+                        id=uuid.uuid4(),
+                        farm_id=fid,
+                        parcel_id=parcel.id,
+                        season_id=season.id,
+                        calibration_source=CalibrationSource.LAB_CALIBRATED,
+                        taw_mm=145.0,
+                        rationale="Lab AWC",
+                        is_active=True,
+                    )
+                )
+                db.commit()
+        farms.append((fid, tok))
+
+    for fid, tok in farms:
+        res = client.put(
+            f"/api/v1/farms/{fid}/benchmark-opt-in",
+            headers=_auth(tok),
+            json={"is_opted_in": True, "region_code": "IN-GJ", "share_economics": True},
+        )
+        assert res.status_code == 200
+
+    f1_id, f1_tok = farms[0]
+    cmp_6 = client.get(
+        f"/api/v1/farms/{f1_id}/benchmarks/compare",
+        headers=_auth(f1_tok),
+        params={"crop_slug": "winter_wheat", "season_year": 2026, "scope": "regional"},
+    )
+    assert cmp_6.status_code == 200
+    _assert_no_leakage_keys(cmp_6.json())
+    y6 = {m["metric_code"]: m for m in cmp_6.json()["data"]["metrics"]}["yield_t_ha"]
+    assert y6["status"] == "ready"
+    assert y6["calibrated_farm_fraction"] == 0.2
+
+    # Revoke Farm 6 so cohort is at exactly k = 5
+    f6_id, f6_tok = farms[5]
+    assert client.post(f"/api/v1/farms/{f6_id}/benchmark-opt-in/revoke", headers=_auth(f6_tok)).status_code == 200
+
+    # Archive Farm 5 via DELETE /api/v1/farms/{farm5_id} -> MUST synchronously wipe cohort!
+    f5_id, f5_tok = farms[4]
+    del_res = client.delete(f"/api/v1/farms/{f5_id}", headers=_auth(f5_tok))
+    assert del_res.status_code == 200
+
+    with sf() as db:
+        opt5 = db.execute(select(BenchmarkOptIn).where(BenchmarkOptIn.farm_id == f5_id)).scalar_one()
+        assert opt5.is_opted_in is False
+        assert opt5.share_economics is False
+        assert opt5.revoked_at is not None
+        audit_row = db.execute(
+            select(AuditEvent).where(
+                AuditEvent.farm_id == f5_id,
+                AuditEvent.action == "benchmark_opt_in.revoke_on_farm_archive",
+            )
+        ).scalar_one_or_none()
+        assert audit_row is not None
+
+    cmp_after_archive = client.get(
+        f"/api/v1/farms/{f1_id}/benchmarks/compare",
+        headers=_auth(f1_tok),
+        params={"crop_slug": "winter_wheat", "season_year": 2026, "scope": "regional"},
+    )
+    assert cmp_after_archive.status_code == 200
+    y_after = {m["metric_code"]: m for m in cmp_after_archive.json()["data"]["metrics"]}["yield_t_ha"]
+    assert y_after["status"] == "insufficient_inputs"
+    assert y_after["reason"] == "cohort_too_small"
+
+
+def test_granular_downgrade_cooldown_429_interleaved_worker_and_opted_out_cohorts(
+    test_context: tuple[TestClient, sessionmaker[Session], object, Settings],
+) -> None:
+    client, sf, _email, settings = test_context
+
+    farms: list[tuple[uuid.UUID, str]] = []
+    for i in range(5):
+        uid, tok = _create_user(
+            sf, settings, email=f"gran-f{i+1}@example.org", display_name=f"Gran Admin {i+1}"
+        )
+        fid = _seed_farm_harvest_cost(
+            sf,
+            owner_id=uid,
+            name=f"Gran Farm {i+1}",
+            yield_t_ha=Decimal(str(4.0 + i)),
+            cost_amount=Decimal(str((i + 1) * 1000)),
+            currency_code="INR",
+            revenue_amount=Decimal(str((i + 1) * 2000)),
+        )
+        farms.append((fid, tok))
+
+    # Opt in 5 farms
+    for fid, tok in farms:
+        assert (
+            client.put(
+                f"/api/v1/farms/{fid}/benchmark-opt-in",
+                headers=_auth(tok),
+                json={"is_opted_in": True, "region_code": "IN-GJ", "share_economics": True},
+            ).status_code
+            == 200
+        )
+
+    f1_id, f1_tok = farms[0]
+    f5_id, f5_tok = farms[4]
+
+    # Opted-out observer farm with "Cotton" MUST see peer_cohorts == [] and NO "winter_wheat" in /cohorts!
+    out_uid, out_tok = _create_user(
+        sf, settings, email="observer@example.org", display_name="Observer"
+    )
+    out_fid = _seed_farm_harvest_cost(
+        sf,
+        owner_id=out_uid,
+        name="Observer Cotton Farm",
+        yield_t_ha=Decimal("3.2"),
+        cost_amount=Decimal("1500"),
+    )
+    with sf() as db:
+        out_season = db.execute(select(Season).where(Season.farm_id == out_fid)).scalar_one()
+        out_season.crop_name = "Cotton"
+        db.commit()
+
+    cohorts_out = client.get(f"/api/v1/farms/{out_fid}/benchmarks/cohorts", headers=_auth(out_tok))
+    assert cohorts_out.status_code == 200
+    cohorts_json = cohorts_out.json()
+    _assert_no_leakage_keys(cohorts_json)
+    assert cohorts_json["is_opted_in"] is False
+    assert cohorts_json["peer_cohorts"] == []
+    assert [it["crop_slug"] for it in cohorts_json["items"]] == ["cotton"]
+    assert cohorts_json["items"][0]["regional_cohort_available"] is False
+    assert cohorts_json["items"][0]["national_cohort_available"] is False
+
+    # Farm 5 flips share_economics True -> False: cost_per_ha (INR) drops while yield_t_ha stays ready!
+    assert (
+        client.put(
+            f"/api/v1/farms/{f5_id}/benchmark-opt-in",
+            headers=_auth(f5_tok),
+            json={
+                "is_opted_in": True,
+                "region_code": "IN-GJ",
+                "share_yield": True,
+                "share_water_efficiency": True,
+                "share_nutrients": True,
+                "share_economics": False,
+            },
+        ).status_code
+        == 200
+    )
+    cmp_econ_down = client.get(
+        f"/api/v1/farms/{f1_id}/benchmarks/compare",
+        headers=_auth(f1_tok),
+        params={"crop_slug": "winter_wheat", "season_year": 2026, "scope": "regional"},
+    ).json()["data"]["metrics"]
+    by_m = {m["metric_code"]: m for m in cmp_econ_down}
+    assert by_m["yield_t_ha"]["status"] == "ready"
+    assert by_m["cost_per_ha"]["status"] == "insufficient_inputs"
+
+    # Farm 5 changes region_code IN-GJ -> IN-MH -> IN-GJ yield cohort immediately drops to 4 and is pruned!
+    assert (
+        client.put(
+            f"/api/v1/farms/{f5_id}/benchmark-opt-in",
+            headers=_auth(f5_tok),
+            json={"is_opted_in": True, "region_code": "IN-MH", "share_economics": True},
+        ).status_code
+        == 200
+    )
+    cmp_reg_move = client.get(
+        f"/api/v1/farms/{f1_id}/benchmarks/compare",
+        headers=_auth(f1_tok),
+        params={"crop_slug": "winter_wheat", "season_year": 2026, "scope": "regional"},
+    ).json()["data"]["metrics"]
+    assert {m["metric_code"]: m for m in cmp_reg_move}["yield_t_ha"]["status"] == "insufficient_inputs"
+
+    # Move Farm 5 back to IN-GJ (currently opted in, so no cooldown triggered), then revoke + test 429 cooldown
+    assert (
+        client.put(
+            f"/api/v1/farms/{f5_id}/benchmark-opt-in",
+            headers=_auth(f5_tok),
+            json={"is_opted_in": True, "region_code": "IN-GJ", "share_economics": True},
+        ).status_code
+        == 200
+    )
+    assert client.post(f"/api/v1/farms/{f5_id}/benchmark-opt-in/revoke", headers=_auth(f5_tok)).status_code == 200
+
+    # Immediate re-opt-in within BENCHMARK_REOPTIN_COOLDOWN_HOURS (24h) MUST return 429 rate_limited
+    reopt_blocked = client.put(
+        f"/api/v1/farms/{f5_id}/benchmark-opt-in",
+        headers=_auth(f5_tok),
+        json={"is_opted_in": True, "region_code": "IN-GJ"},
+    )
+    assert reopt_blocked.status_code == 429
+    assert reopt_blocked.json()["error"]["code"] == "rate_limited"
+    assert reopt_blocked.json()["error"]["details"]["reason"] == "benchmark_reoptin_cooldown"
+
+    # Interleaved worker benchmarks.recompute_cohorts drain MUST keep revoked Farm 5 excluded!
+    with sf() as db:
+        job = Job(
+            id=uuid.uuid4(),
+            job_type="benchmarks.recompute_cohorts",
+            payload={"country_code": "IN", "crop_slug": "winter_wheat", "season_year": 2026},
+            status=JobStatus.QUEUED,
+        )
+        db.add(job)
+        db.commit()
+
+    runner = JobRunner(
+        session_factory=sf,
+        context=WorkerContext(
+            settings=settings,
+            storage_adapter=client.app.state.storage_adapter,  # type: ignore[union-attr]
+            session_factory=sf,
+        ),
+    )
+    assert runner.drain(max_jobs=10) == 1
+
+    with sf() as db:
+        assert db.execute(select(CooperativeBenchmark)).scalars().all() == []
+
+    # Setting BENCHMARK_REOPTIN_COOLDOWN_HOURS = 0 allows immediate re-opt-in for tests
+    zero_cooldown_settings = settings.model_copy(update={"BENCHMARK_REOPTIN_COOLDOWN_HOURS": 0})
+    client.app.dependency_overrides[get_app_settings] = lambda: zero_cooldown_settings  # type: ignore[union-attr]
+    try:
+        reopt_ok = client.put(
+            f"/api/v1/farms/{f5_id}/benchmark-opt-in",
+            headers=_auth(f5_tok),
+            json={"is_opted_in": True, "region_code": "IN-GJ"},
+        )
+        assert reopt_ok.status_code == 200
+        assert reopt_ok.json()["is_opted_in"] is True
+    finally:
+        client.app.dependency_overrides.pop(get_app_settings, None)  # type: ignore[union-attr]

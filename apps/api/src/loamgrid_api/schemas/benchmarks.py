@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from loamgrid_core.benchmarks.quartiles import (
     QuartileBand,
+    coarsen_fraction_to_tenth,
     normalize_region_code,
 )
 from loamgrid_core.models.benchmarks import BenchmarkMetricCode
@@ -106,6 +107,7 @@ class BenchmarkCohortsListResponse(BaseModel):
     is_opted_in: bool
     share_economics: bool
     items: list[BenchmarkCohortOptionItem] = Field(default_factory=list)
+    peer_cohorts: list[BenchmarkCohortOptionItem] = Field(default_factory=list)
 
 
 class BenchmarkMetricComparisonItem(BaseModel):
@@ -133,6 +135,13 @@ class BenchmarkMetricComparisonItem(BaseModel):
     calibrated_farm_fraction: float | None = None
     national_fallback_available: bool = False
     computed_at: datetime | None = None
+
+    @field_validator("calibrated_farm_fraction")
+    @classmethod
+    def _coarsen_calibrated_fraction(cls, value: float | None) -> float | None:
+        if value is None:
+            return None
+        return coarsen_fraction_to_tenth(value)
 
 
 class BenchmarkCompareData(BaseModel):

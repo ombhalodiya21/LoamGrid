@@ -113,16 +113,19 @@ def test_inventory_drawdown_insufficient_conflict_reversal_and_npk_bridge(
     assert dap_resp.status_code == 201
     dap_id = dap_resp.json()["id"]
 
+    today_date = datetime.now(UTC).date()
+    today_iso = today_date.isoformat()
+
     urea_lot = client.post(
         f"/api/v1/farms/{farm_id}/inventory-lots",
         headers=_headers(owner_token),
         json={
             "input_item_id": urea_id,
-            "batch_code": "UREA-2026-A",
+            "batch_code": f"UREA-{today_date.year}-A",
             "quantity_initial": "100.0000",
             "unit_cost": "1.25",
             "currency_code": "USD",
-            "purchased_at": "2026-06-01",
+            "purchased_at": f"{today_date.year}-01-01",
         },
     )
     assert urea_lot.status_code == 201
@@ -136,7 +139,7 @@ def test_inventory_drawdown_insufficient_conflict_reversal_and_npk_bridge(
             "operation_type": "fertilization",
             "input_item_id": urea_id,
             "inventory_lot_id": urea_lot_id,
-            "applied_at": "2026-06-10T08:00:00Z",
+            "applied_at": f"{today_iso}T01:00:00Z",
             "quantity_total": "40.0000",
             "unit": "kg",
             "area_treated_ha": "2.0000",
@@ -172,7 +175,7 @@ def test_inventory_drawdown_insufficient_conflict_reversal_and_npk_bridge(
             "operation_type": "fertilization",
             "input_item_id": urea_id,
             "inventory_lot_id": urea_lot_id,
-            "applied_at": "2026-06-11T08:00:00Z",
+            "applied_at": f"{today_iso}T02:00:00Z",
             "quantity_total": "70.0000",
             "unit": "kg",
             "area_treated_ha": "2.0000",
@@ -195,7 +198,7 @@ def test_inventory_drawdown_insufficient_conflict_reversal_and_npk_bridge(
         json={
             "operation_type": "fertilization",
             "input_item_id": dap_id,
-            "applied_at": "2026-06-12T08:00:00Z",
+            "applied_at": f"{today_iso}T03:00:00Z",
             "quantity_total": "50.0000",
             "unit": "kg",
             "area_treated_ha": "2.0000",

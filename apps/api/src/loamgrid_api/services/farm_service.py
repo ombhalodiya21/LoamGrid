@@ -31,6 +31,7 @@ from loamgrid_api.schemas.farms import (
     UpdateMemberRequest,
 )
 from loamgrid_api.services.audit import record_audit_event
+from loamgrid_core.benchmarks.aggregator import recompute_cooperative_benchmarks
 from loamgrid_core.config import Settings
 from loamgrid_core.models.advisories import (
     DigestFrequency,
@@ -39,6 +40,7 @@ from loamgrid_core.models.advisories import (
     TaskStatus,
 )
 from loamgrid_core.models.auth import User
+from loamgrid_core.models.benchmarks import BenchmarkOptIn
 from loamgrid_core.models.farms import (
     Farm,
     FarmInvitation,
@@ -344,10 +346,11 @@ def archive_farm(
     ip_address: str,
     ws_broker: WebSocketBroker | None = None,
 ) -> ArchiveFarmResponse:
-    """Soft-archive a farm and revoke all pending invitations immediately."""
+    """Soft-archive a farm, revoke pending invitations, and wipe benchmark participation."""
     farm = _lock_farm_row(db, farm.id)
     now = datetime.now(UTC)
     farm.archived_at = now
+    db.flush()
 
     member_user_ids = list(
         db.execute(
@@ -366,6 +369,41 @@ def archive_farm(
         )
         .values(revoked_at=now)
     )
+
+    opt_in = (
+        db.execute(
+            select(BenchmarkOptIn)
+            .where(BenchmarkOptIn.farm_id == farm.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        .scalar_one_or_none()
+    )
+    if opt_in is not None and opt_in.is_opted_in:
+        opt_in.is_opted_in = False
+        opt_in.share_economics = False
+        opt_in.revoked_by_user_id = actor.id
+        opt_in.revoked_at = now
+        opt_in.updated_at = now
+        db.flush()
+        recompute_res = recompute_cooperative_benchmarks(
+            db,
+            scope_country_codes=[farm.country_code],
+        )
+        record_audit_event(
+            db,
+            actor_user_id=actor.id,
+            farm_id=farm.id,
+            action="benchmark_opt_in.revoke_on_farm_archive",
+            resource_type="benchmark_opt_in",
+            resource_id=str(opt_in.id),
+            request_id=request_id,
+            ip_address=ip_address,
+            detail={
+                "cohorts_published": recompute_res.cohorts_published,
+                "cohorts_pruned": recompute_res.cohorts_pruned,
+            },
+        )
 
     record_audit_event(
         db,
