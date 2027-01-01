@@ -75,6 +75,7 @@ def _ensure_fresh_rollups(
     *,
     farm_id: uuid.UUID,
     parcel_id: uuid.UUID | None = None,
+    farm_timezone: str | None = None,
 ) -> None:
     """Ensure missing or stale rollups for active seasons are materialized seamlessly."""
     parcel_stmt = select(Parcel.id).where(
@@ -91,7 +92,13 @@ def _ensure_fresh_rollups(
             select(SeasonRollup.id).where(SeasonRollup.farm_id == farm_id).limit(1)
         ).scalar_one_or_none()
         if existing_orphan is not None:
-            recompute_season_rollups(db, farm_id, parcel_id=parcel_id, stale_only=False)
+            recompute_season_rollups(
+                db,
+                farm_id,
+                parcel_id=parcel_id,
+                stale_only=True,
+                farm_timezone=farm_timezone,
+            )
             db.commit()
         return
 
@@ -122,7 +129,13 @@ def _ensure_fresh_rollups(
     has_orphan = any(sid not in active_set for sid in existing_map)
 
     if has_missing or has_stale or has_orphan:
-        recompute_season_rollups(db, farm_id, parcel_id=parcel_id, stale_only=False)
+        recompute_season_rollups(
+            db,
+            farm_id,
+            parcel_id=parcel_id,
+            stale_only=True,
+            farm_timezone=farm_timezone,
+        )
         db.commit()
 
 
@@ -314,7 +327,12 @@ def get_multi_season_analytics(
             )
 
     if auto_compute_missing:
-        _ensure_fresh_rollups(db, farm_id=farm.id, parcel_id=parcel_id)
+        _ensure_fresh_rollups(
+            db,
+            farm_id=farm.id,
+            parcel_id=parcel_id,
+            farm_timezone=farm.timezone,
+        )
 
     parcels = list(
         db.execute(
@@ -333,7 +351,11 @@ def get_multi_season_analytics(
     facet_stmt = (
         select(SeasonRollup)
         .where(SeasonRollup.farm_id == farm.id)
-        .order_by(SeasonRollup.season_year.asc(), SeasonRollup.created_at.asc())
+        .order_by(
+            SeasonRollup.season_year.asc(),
+            SeasonRollup.sowing_date.asc().nulls_last(),
+            SeasonRollup.created_at.asc(),
+        )
     )
     if parcel_id is not None:
         facet_stmt = facet_stmt.where(SeasonRollup.parcel_id == parcel_id)
@@ -704,7 +726,7 @@ def get_crop_rotation_matrix(
     farm: Farm,
 ) -> CropRotationMatrixResponse:
     """Return parcel x year crop-rotation matrix and non-prescriptive consecutive-crop alerts."""
-    _ensure_fresh_rollups(db, farm_id=farm.id)
+    _ensure_fresh_rollups(db, farm_id=farm.id, farm_timezone=farm.timezone)
 
     parcels = list(
         db.execute(
@@ -725,7 +747,11 @@ def get_crop_rotation_matrix(
         db.execute(
             select(SeasonRollup)
             .where(SeasonRollup.farm_id == farm.id)
-            .order_by(SeasonRollup.season_year.asc(), SeasonRollup.created_at.asc())
+            .order_by(
+                SeasonRollup.season_year.asc(),
+                SeasonRollup.sowing_date.asc().nulls_last(),
+                SeasonRollup.created_at.asc(),
+            )
         )
         .scalars()
         .all()
@@ -888,6 +914,7 @@ def refresh_farm_season_rollups(
         farm.id,
         parcel_id=payload.parcel_id,
         stale_only=payload.stale_only,
+        farm_timezone=farm.timezone,
     )
     record_audit_event(
         db,

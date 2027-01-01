@@ -240,6 +240,16 @@ LoamGrid is delivered across **20 incremental phases** organized into three mile
 - **Exit Gate (Verified):**
   - [x] Deterministic `pytest` (Decimal WUE, trapezoidal NDVI excluding cloudy scenes, mixed-currency isolation, crop-rotation streaks, worker drain + orphan cleanup + `season_rollups` CSV/JSON export, continuous year axis with `null` fallow gaps, live stale hooks, 4-role BOLA, offline Alembic `0019` SQL round-trip; `264 passed, 4 skipped`), Vitest (`175 passed` across 26 files), 4-viewport Playwright layout smoke (`40 passed`), `preflight_release1.py --mode repo-audit` (`10/10`), and `./scripts/check.ps1` pass cleanly with `loamgrid_core` and `apps/api` 100% free of heavy raster/ML/dataframe/MQTT dependencies.
 
+### Phase 20.5: Final Multi-Season Analytics Audit & Release 3 (`v3.0.0`) Certification
+- **Deliverables:**
+  - [x] Complete `season_rollups` stale-hook coverage (`scouting_service.py`, `parcel_service.py`, `season_service.py`, `operations_service.py`, `economics_service.py`, `calibration_service.py`, `weather_sync.py`, `satellite_discovery.py`) + immediate orphan pruning (`delete_orphaned_season_rollups`) on parcel/season archival
+  - [x] Truthful historical calibration attribution (`_resolve_season_calibration` inspecting persisted `water_balances` evidence before falling back, preventing retroactive rewriting of closed historical seasons)
+  - [x] Double-cropping same-year non-overlapping windows (`_build_parcel_season_windows` capping at `next_sowing_date - 1d`, explicit `FieldEvent.season_id` honoring, zero cost/event double-counting)
+  - [x] Transaction-scoped PostgreSQL advisory locking (`pg_advisory_xact_lock`) + constant `O(1)` batched queries (`<= 16` queries across 12 parcel-seasons)
+  - [x] Formula-safe `season_rollups.csv` (`parcel_name`, `crop_name`, `calibration_source`, `economics_by_currency_json`, `assumptions` sanitized via `sanitize_csv_cell()`), Release 3 unified `scripts/preflight_release1.py` (`13/13` checks), mobile `390x844` analytics containment, and live `apps/web/e2e/multi-season-analytics-flow.spec.ts` (`test:e2e:analytics`)
+- **Exit Gate (Verified):**
+  - [x] All Release 3 (Phases 16–20.5) invariants, Alembic `0019` round-trip, OpenAPI/TS contract sync, `./scripts/check.ps1`, `preflight_release1.py --mode repo-audit`, 4-viewport Playwright layout smoke, and live Multi-Season Analytics E2E certified complete.
+
 ### Phase 19: Performance, Accessibility (WCAG AA) & Offline Field Testing
 - **Deliverables:**
   - [ ] Bundle size audit, PostGIS query `EXPLAIN ANALYZE` verification, WCAG AA daylight contrast audit across all routes

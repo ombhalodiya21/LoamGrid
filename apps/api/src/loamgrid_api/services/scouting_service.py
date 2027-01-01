@@ -37,6 +37,7 @@ from loamgrid_api.services.geometry_service import decode_geometry_element
 from loamgrid_api.services.quota_service import QuotaService
 from loamgrid_core.adapters.jobs import JobDispatcher
 from loamgrid_core.adapters.storage import StorageAdapter
+from loamgrid_core.analytics.stale_hooks import mark_season_rollup_stale
 from loamgrid_core.config import Settings
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm
@@ -645,6 +646,7 @@ def create_field_event(
             "severity": payload.severity.value,
         },
     )
+    mark_season_rollup_stale(db, parcel.id, new_event.season_id)
     db.commit()
     db.refresh(new_event)
 
@@ -721,6 +723,7 @@ def update_field_event(
         )
 
     fields_set = payload.model_fields_set
+    old_season_id = locked.season_id
 
     if "title" in fields_set:
         if payload.title is None or not payload.title.strip():
@@ -797,6 +800,9 @@ def update_field_event(
         ip_address=ip_address,
         detail={"new_version": locked.version},
     )
+    mark_season_rollup_stale(db, parcel.id, old_season_id)
+    if locked.season_id != old_season_id:
+        mark_season_rollup_stale(db, parcel.id, locked.season_id)
     db.commit()
     db.refresh(locked)
 
@@ -868,6 +874,7 @@ def delete_field_event(
         ip_address=ip_address,
         detail={"archived_attachments": len(attachments)},
     )
+    mark_season_rollup_stale(db, event_row.parcel_id, event_row.season_id)
     db.commit()
     return ArchiveFieldEventResponse(archived=True, field_event_id=event_row.id)
 

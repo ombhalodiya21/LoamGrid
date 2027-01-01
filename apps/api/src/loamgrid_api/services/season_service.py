@@ -20,7 +20,10 @@ from loamgrid_api.schemas.parcels import (
 )
 from loamgrid_api.services.audit import record_audit_event
 from loamgrid_api.services.weather_service import recompute_parcel_season_water_balance
-from loamgrid_core.analytics.stale_hooks import mark_season_rollup_stale
+from loamgrid_core.analytics.stale_hooks import (
+    delete_orphaned_season_rollups,
+    mark_season_rollup_stale,
+)
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.parcels import CropPreset, Parcel, Season, SeasonStatus
@@ -149,7 +152,7 @@ def create_season(
         season=season,
         commit=False,
     )
-    mark_season_rollup_stale(db, parcel.id, season.id)
+    mark_season_rollup_stale(db, parcel.id)
     db.commit()
     db.refresh(season)
     return _to_season_summary(season, preset)
@@ -266,7 +269,18 @@ def update_season(
                     season=locked,
                     commit=False,
                 )
-        mark_season_rollup_stale(db, locked.parcel_id, locked.id)
+        if locked.status == SeasonStatus.ARCHIVED or locked.archived_at is not None:
+            delete_orphaned_season_rollups(db, locked.parcel_id, locked.id)
+        else:
+            date_or_crop_changed = any(
+                field in updated_fields
+                for field in ("sowing_date", "expected_harvest_date", "season_year", "crop_name", "crop_preset_id")
+            )
+            mark_season_rollup_stale(
+                db,
+                locked.parcel_id,
+                None if date_or_crop_changed else locked.id,
+            )
         db.commit()
         db.refresh(locked)
 
@@ -310,6 +324,6 @@ def archive_season(
         request_id=request_id,
         ip_address=ip_address,
     )
-    mark_season_rollup_stale(db, locked.parcel_id, locked.id)
+    delete_orphaned_season_rollups(db, locked.parcel_id, locked.id)
     db.commit()
     return ArchiveSeasonResponse(id=locked.id, parcel_id=locked.parcel_id, archived_at=now)

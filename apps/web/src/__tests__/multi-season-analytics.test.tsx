@@ -379,4 +379,65 @@ describe("Phase 20 Multi-Season Analytics UI", () => {
     expect(match).toBeDefined();
     expect(match?.id).toBe("multi_season_analytics");
   });
+
+  it("renders stacked same-year double-crop pills cleanly inside CropRotationMatrix", () => {
+    const doubleCropMatrix: CropRotationMatrixData = {
+      farm_id: FARM_ID,
+      years: [2026],
+      parcels_with_streak_count: 0,
+      parcels: [
+        {
+          parcel_id: PARCEL_ID,
+          parcel_code: "P-01",
+          parcel_name: "Irrigated Plot",
+          area_ha: "2.0000",
+          seasons: [
+            {
+              season_id: "kharif-2026",
+              season_year: 2026,
+              crop_name: "Cotton",
+              crop_slug: "cotton",
+              crop_family: "fiber",
+              yield_t_ha: "3.2000",
+              calibration_status: "default_uncalibrated",
+              taw_mm_used: 100,
+            },
+            {
+              season_id: "rabi-2026",
+              season_year: 2026,
+              crop_name: "Winter Wheat",
+              crop_slug: "winter_wheat",
+              crop_family: "cereal",
+              yield_t_ha: "5.1000",
+              calibration_status: "calibrated",
+              taw_mm_used: 165,
+            },
+          ],
+          distinct_crop_count: 2,
+          distinct_family_count: 2,
+          consecutive_same_crop_count: 0,
+          streaks: [],
+          observations: [],
+        },
+      ],
+    };
+
+    renderIntl(<CropRotationMatrix matrix={doubleCropMatrix} preferredUnits="metric" />);
+    expect(screen.getByText("Cotton")).toBeInTheDocument();
+    expect(screen.getByText("Winter Wheat")).toBeInTheDocument();
+    expect(screen.getByText("Fiber")).toBeInTheDocument();
+    expect(screen.getByText("Cereal")).toBeInTheDocument();
+  });
+
+  it("converts chart yield axis to short tons/ac when preferredUnits is imperial", () => {
+    const impOpt = buildYieldWueChartOption(SAMPLE_SERIES, "imperial", {
+      yieldLabel: "Yield (short tons/ac)",
+      wueLabel: "WUE (kg/m3)",
+    });
+    const yAxes = impOpt.yAxis as Array<{ name?: string }>;
+    expect(yAxes[0]?.name).toBe("tons/ac");
+    const firstYieldPt = (impOpt.series as Array<{ data: Array<{ value: number } | null> }>)[0]!.data[0]!;
+    // 4.0 / 2.2417023 = 1.784
+    expect(firstYieldPt.value).toBeCloseTo(1.784, 2);
+  });
 });

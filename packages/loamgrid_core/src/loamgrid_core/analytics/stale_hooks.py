@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import update
+from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from loamgrid_core.models.analytics import SeasonRollup
@@ -24,6 +24,20 @@ def mark_season_rollup_stale(
         )
         .values(is_stale=True)
     )
+    if season_id is not None:
+        stmt = stmt.where(SeasonRollup.season_id == season_id)
+
+    res = db.execute(stmt)
+    return int(getattr(res, "rowcount", 0) or 0)
+
+
+def delete_orphaned_season_rollups(
+    db: Session,
+    parcel_id: uuid.UUID,
+    season_id: uuid.UUID | None = None,
+) -> int:
+    """Immediately delete season_rollups when their parent parcel or season is archived."""
+    stmt = delete(SeasonRollup).where(SeasonRollup.parcel_id == parcel_id)
     if season_id is not None:
         stmt = stmt.where(SeasonRollup.season_id == season_id)
 

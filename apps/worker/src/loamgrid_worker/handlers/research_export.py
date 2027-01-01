@@ -304,6 +304,7 @@ def _query_bundle_and_manifest(
     parcels = list(session.execute(parcel_stmt).scalars().all())
     parcel_ids = [p.id for p in parcels]
     parcel_code_by_id = {p.id: p.parcel_code for p in parcels}
+    parcel_name_by_id = {p.id: p.name for p in parcels}
 
     # Seasons + presets (also used for parcel active_season summary)
     all_seasons: list[Season] = []
@@ -1283,7 +1284,7 @@ def _query_bundle_and_manifest(
     season_rollups_out: list[ExportSeasonRollupRecord] = []
     season_rollup_sources: set[str] = set()
     if "season_rollups" in domain_set and parcel_ids:
-        recompute_season_rollups(session, farm.id, stale_only=True)
+        recompute_season_rollups(session, farm.id, stale_only=True, farm_timezone=farm.timezone)
         rollup_stmt = (
             select(SeasonRollup)
             .where(
@@ -1356,6 +1357,8 @@ def _query_bundle_and_manifest(
                     economics_by_currency=list(r.economics_by_currency_json or []),
                     method_version=r.method_version,
                     computed_at_utc=_format_utc(r.computed_at),
+                    parcel_name=parcel_name_by_id.get(r.parcel_id, ""),
+                    assumptions=tuple(str(a) for a in (r.assumptions_json or [])),
                 )
             )
 

@@ -626,3 +626,100 @@ def test_worker_refresh_season_rollups_calibration_orphan_cleanup_and_export(
         )
         assert len(remaining) == 1
         assert remaining[0].season_id == s2026_id
+
+
+def test_season_rollups_csv_formula_injection_sanitization(
+    rollup_worker_ctx: tuple[sessionmaker[Session], JobRunner, _MemoryStorage],
+) -> None:
+    sf, runner, storage = rollup_worker_ctx
+    now_utc = datetime.now(UTC)
+    with sf() as db:
+        user = User(
+            id=uuid.uuid4(),
+            email="csv-inj@example.org",
+            password_hash=hash_password("RollupPass2026!"),
+            display_name="CSV Injection Tester",
+            email_verified_at=now_utc,
+        )
+        db.add(user)
+        db.flush()
+        farm = Farm(
+            id=uuid.uuid4(),
+            name="Safe Farm",
+            country_code="IN",
+            timezone="Asia/Kolkata",
+            owner_user_id=user.id,
+        )
+        db.add(farm)
+        db.flush()
+        db.add(
+            FarmQuota(
+                farm_id=farm.id,
+                max_parcels=25,
+                max_parcel_area_ha=500.0,
+                max_total_area_ha=2000.0,
+                max_daily_stac_jobs=20,
+                max_storage_mb=250,
+            )
+        )
+        parcel = Parcel(
+            id=uuid.uuid4(),
+            farm_id=farm.id,
+            parcel_code="P-01",
+            name="@SUM(1+1)",
+            boundary="SRID=4326;POLYGON((70.8 22.3,70.81 22.3,70.81 22.31,70.8 22.31,70.8 22.3))",
+            area_ha=1.0,
+            perimeter_m=400.0,
+            perimeter_crs_epsg=32642,
+            centroid="SRID=4326;POINT(70.805 22.305)",
+            status=ParcelStatus.ACTIVE,
+        )
+        db.add(parcel)
+        db.flush()
+        season = Season(
+            id=uuid.uuid4(),
+            parcel_id=parcel.id,
+            farm_id=farm.id,
+            season_year=2026,
+            crop_name="=cmd|' /C calc'!A0",
+            status=SeasonStatus.HARVESTED,
+        )
+        db.add(season)
+        db.flush()
+        exp = ResearchExport(
+            id=uuid.uuid4(),
+            farm_id=farm.id,
+            requested_by_user_id=user.id,
+            format=ExportFormat.CSV,
+            status=ExportStatus.QUEUED,
+            title="Formula Safety Export",
+            domains_json=["season_rollups"],
+            filters_json={"parcel_ids": [str(parcel.id)]},
+        )
+        db.add(exp)
+        db.flush()
+        db.add(
+            Job(
+                id=uuid.uuid4(),
+                job_type="export.research_bundle",
+                payload={"export_id": str(exp.id)},
+                farm_id=farm.id,
+                resource_id=exp.id,
+                status=JobStatus.QUEUED,
+            )
+        )
+        db.commit()
+        exp_id = exp.id
+
+    assert runner.drain(max_jobs=10) == 1
+    with sf() as db:
+        row = db.get(ResearchExport, exp_id)
+        assert row is not None and row.status == ExportStatus.SUCCEEDED
+        assert row.object_key is not None
+        with zipfile.ZipFile(io.BytesIO(storage.get_bytes(row.object_key)), "r") as zf:
+            csv_text = zf.read("season_rollups.csv").decode("utf-8")
+            rows = list(csv.DictReader(io.StringIO(csv_text)))
+            assert len(rows) == 1
+            assert rows[0]["crop_name"] == "'=cmd|' /C calc'!A0"
+            assert rows[0]["parcel_name"] == "'@SUM(1+1)"
+            assert "assumptions" in rows[0]

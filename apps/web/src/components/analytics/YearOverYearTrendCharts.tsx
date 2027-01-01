@@ -378,15 +378,17 @@ export function YearOverYearTrendCharts({
             </div>
 
             {availableCurrencies.length > 0 ? (
-              <Tabs value={activeCurrency} onValueChange={onSelectCurrency}>
-                <TabsList>
-                  {availableCurrencies.map((code) => (
-                    <TabsTrigger key={code} value={code} className="tabular-data px-2.5 text-xs">
-                      {code}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
+              <div className="max-w-full overflow-x-auto">
+                <Tabs value={activeCurrency} onValueChange={onSelectCurrency}>
+                  <TabsList className="flex-wrap">
+                    {availableCurrencies.map((code) => (
+                      <TabsTrigger key={code} value={code} className="tabular-data px-2.5 text-xs">
+                        {code}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              </div>
             ) : null}
           </CardHeader>
           <CardContent className="space-y-3 pt-4">

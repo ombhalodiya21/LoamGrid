@@ -41,6 +41,10 @@ from loamgrid_api.services.geometry_service import (
 from loamgrid_api.services.job_service import enqueue_parcel_enrichment_jobs
 from loamgrid_api.services.quota_service import QuotaService
 from loamgrid_core.adapters.jobs import JobDispatcher
+from loamgrid_core.analytics.stale_hooks import (
+    delete_orphaned_season_rollups,
+    mark_season_rollup_stale,
+)
 from loamgrid_core.models.auth import User
 from loamgrid_core.models.farms import Farm
 from loamgrid_core.models.infra import Job
@@ -555,6 +559,10 @@ def update_parcel(
         )
 
     if updated_fields:
+        if locked.status == ParcelStatus.ARCHIVED or locked.archived_at is not None:
+            delete_orphaned_season_rollups(db, locked.id)
+        elif "boundary" in updated_fields:
+            mark_season_rollup_stale(db, locked.id)
         record_audit_event(
             db,
             actor_user_id=actor.id,
@@ -606,6 +614,7 @@ def archive_parcel(
     now = datetime.now(UTC)
     locked.archived_at = now
     locked.status = ParcelStatus.ARCHIVED
+    delete_orphaned_season_rollups(db, locked.id)
 
     record_audit_event(
         db,
